@@ -4,12 +4,14 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.SystemClock;
 
 import com.limelight.pocket.streaming.HorizonAdaptiveMemory;
+import com.limelight.pocket.streaming.HorizonAdaptiveMemory.Route;
 
 /**
  * Adaptive stream: picks a starting bitrate that the current Wi-Fi link can actually carry.
@@ -33,35 +35,63 @@ public final class PocketAdaptive {
 
     /** Playing away from home now: through a VPN or on mobile data (not the home Wi-Fi). */
     public static boolean away(Context context) {
+        Route route = currentLink(context).route;
+        return route == Route.VPN || route == Route.CELLULAR;
+    }
+
+    private static Route routeOf(NetworkCapabilities capabilities) {
+        if (capabilities == null) return null;
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return Route.VPN;
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) return Route.CELLULAR;
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return Route.ETHERNET;
+        if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return Route.WIFI;
+        return null;
+    }
+
+    @SuppressWarnings("deprecation")
+    static Route legacyRoute(ConnectivityManager manager) {
+        NetworkInfo info = manager.getActiveNetworkInfo();
+        if (info == null || !info.isConnected()) return null;
+        switch (info.getType()) {
+            case ConnectivityManager.TYPE_VPN: return Route.VPN;
+            case ConnectivityManager.TYPE_MOBILE: return Route.CELLULAR;
+            case ConnectivityManager.TYPE_ETHERNET: return Route.ETHERNET;
+            case ConnectivityManager.TYPE_WIFI: return Route.WIFI;
+            default: return null;
+        }
+    }
+
+    private static final class ActiveLink {
+        static final ActiveLink UNKNOWN = new ActiveLink(null, 0);
+        final Route route;
+        final long handle;
+
+        ActiveLink(Route route, long handle) {
+            this.route = route;
+            this.handle = handle;
+        }
+    }
+
+    private static ActiveLink currentLink(Context context) {
         try {
-            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
-                    context.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
-            android.net.NetworkCapabilities nc = cm != null ? cm.getNetworkCapabilities(cm.getActiveNetwork()) : null;
-            return nc != null && (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
-                    || nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR));
-        } catch (RuntimeException e) {
-            return false;
+            ConnectivityManager manager = (ConnectivityManager) context.getApplicationContext()
+                    .getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (manager == null) return ActiveLink.UNKNOWN;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+                return new ActiveLink(legacyRoute(manager), 0);
+            }
+            Network active = manager.getActiveNetwork();
+            if (active == null) return ActiveLink.UNKNOWN;
+            return new ActiveLink(routeOf(manager.getNetworkCapabilities(active)), active.getNetworkHandle());
+        } catch (RuntimeException unavailable) {
+            return ActiveLink.UNKNOWN;
         }
     }
 
     public static HorizonAdaptiveMemory.Scope activeScope(Context context, String pcUuid) {
-        if (Build.VERSION.SDK_INT < 23 || pcUuid == null) return null;
-        try {
-            ConnectivityManager manager = (ConnectivityManager) context.getApplicationContext()
-                    .getSystemService(Context.CONNECTIVITY_SERVICE);
-            Network network = manager != null ? manager.getActiveNetwork() : null;
-            NetworkCapabilities capabilities = network != null ? manager.getNetworkCapabilities(network) : null;
-            if (capabilities == null) return null;
-            HorizonAdaptiveMemory.Route route;
-            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) route = HorizonAdaptiveMemory.Route.VPN;
-            else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) route = HorizonAdaptiveMemory.Route.CELLULAR;
-            else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) route = HorizonAdaptiveMemory.Route.ETHERNET;
-            else if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) route = HorizonAdaptiveMemory.Route.WIFI;
-            else return null;
-            return HorizonAdaptiveMemory.scope(pcUuid, network.getNetworkHandle(), route);
-        } catch (RuntimeException e) {
-            return null;
-        }
+        if (pcUuid == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null;
+        ActiveLink link = currentLink(context);
+        return HorizonAdaptiveMemory.scope(pcUuid, link.handle, link.route);
     }
 
     public static void remember(Context context, String pcUuid, HorizonAdaptiveMemory.Scope scope, int kbps) {
@@ -81,18 +111,21 @@ public final class PocketAdaptive {
     /** The bitrate to start a Wi-Fi stream with, never above what the player chose. */
     public static int startBitrate(Context context, int configuredKbps, HorizonAdaptiveMemory.Scope scope) {
         // Home and away: away from home, the internet in between carries less than the home Wi-Fi
+        ActiveLink link = currentLink(context);
+        Route route = link.route;
         int awayCap = awayKbps(context);
-        if (awayCap > 0 && away(context)) {
+        if (awayCap > 0 && (route == Route.VPN || route == Route.CELLULAR)) {
             configuredKbps = Math.min(configuredKbps, awayCap);
         }
         if (!PocketPrefs.adaptiveStream(context)) {
             return configuredKbps;
         }
         int result = configuredKbps;
-        if (scope == null || scope.route == HorizonAdaptiveMemory.Route.WIFI) {
+        if (route == Route.WIFI) {
             result = wifiStartCap(context, result);
         }
-        int learned = MEMORY.cap(scope, SystemClock.elapsedRealtime());
+        int learned = scope != null && scope.isOnNetwork(link.handle, route)
+                ? MEMORY.cap(scope, SystemClock.elapsedRealtime()) : 0;
         if (learned > 0) result = Math.min(result, learned);
         return Math.max(Math.min(MIN_KBPS, configuredKbps), Math.min(configuredKbps, result));
     }
@@ -102,13 +135,15 @@ public final class PocketAdaptive {
             WifiManager wifi = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
             @SuppressWarnings("deprecation")
             WifiInfo info = wifi != null ? wifi.getConnectionInfo() : null;
-            if (info != null && info.getNetworkId() != -1) {
+            if (info != null) {
                 int linkMbps = info.getLinkSpeed();
                 int rssi = info.getRssi();
                 if (linkMbps > 0) {
                     // Real throughput is about half the link rate, and the stream needs headroom
                     result = (int) Math.min(result, linkMbps * 450L);
                 }
+                // Android may hide the network ID while exposing valid link measurements.
+                if (rssi <= -127 || rssi >= 0) return result;
                 if (rssi < -75) {
                     result = Math.min(result, 20000);
                 }

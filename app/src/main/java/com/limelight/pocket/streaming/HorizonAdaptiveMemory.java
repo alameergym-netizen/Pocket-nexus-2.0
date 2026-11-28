@@ -22,10 +22,14 @@ public final class HorizonAdaptiveMemory {
             this.route = route;
         }
 
+        public boolean isOnNetwork(long handle, Route currentRoute) {
+            return networkHandle == handle && route == currentRoute;
+        }
+
         @Override public boolean equals(Object other) {
             if (!(other instanceof Scope)) return false;
             Scope scope = (Scope) other;
-            return networkHandle == scope.networkHandle && route == scope.route && host.equals(scope.host);
+            return isOnNetwork(scope.networkHandle, scope.route) && host.equals(scope.host);
         }
 
         @Override public int hashCode() {
