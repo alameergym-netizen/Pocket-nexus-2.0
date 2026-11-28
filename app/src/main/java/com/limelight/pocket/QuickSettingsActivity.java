@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
@@ -76,6 +77,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private final List<Runnable> rowRefreshers = new ArrayList<>();
     private View panelReturnFocus;
     private boolean movingFocus;
+    private CancellationSignal panelRead;
     private final com.limelight.pocket.romm.RomMCatalog rommCatalog = new com.limelight.pocket.romm.RomMCatalog(this);
     private LinearLayout rowsContainer;
     private ScrollView rowsScroll;
@@ -193,12 +195,21 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     @Override
     protected void onStop() {
-        if (rommCatalog.close()) hideConsolePanel();
+        boolean closePanel = rommCatalog.close();
+        if (cancelPanelRead() || closePanel) hideConsolePanel();
         super.onStop();
+    }
+
+    private boolean cancelPanelRead() {
+        if (panelRead == null) return false;
+        panelRead.cancel();
+        panelRead = null;
+        return true;
     }
 
     @Override
     public void showConsolePanel(String title, String subtitle, String stats, List<StreamMenuView.Item> items) {
+        cancelPanelRead();
         if (!isConsolePanelShowing()) panelReturnFocus = getCurrentFocus();
         boolean previous = movingFocus;
         movingFocus = true;
@@ -210,6 +221,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     @Override
     protected void onConsolePanelClosed() {
+        cancelPanelRead();
         rommCatalog.close();
         View previous = panelReturnFocus;
         panelReturnFocus = null;
@@ -2051,7 +2063,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
         wait.add(com.limelight.pocket.ui.StreamMenuView.Item.note(getString(R.string.pocket_cc_checking)));
         PocketSounds.play(this, PocketSounds.OPEN);
         showConsolePanel(getString(R.string.pocket_cc_title), null, null, wait);
-        ConnectionCheck.run(this, com.limelight.pocket.home.HomeStore.computers(this), r -> {
+        CancellationSignal read = panelRead = new CancellationSignal();
+        ConnectionCheck.run(this, com.limelight.pocket.home.HomeStore.computers(this), read, r -> {
             if (isFinishing() || !isConsolePanelShowing()) {
                 return;
             }
@@ -2122,26 +2135,27 @@ public class QuickSettingsActivity extends ConsoleActivity {
         java.util.List<com.limelight.pocket.ui.StreamMenuView.Item> wait = new java.util.ArrayList<>();
         wait.add(com.limelight.pocket.ui.StreamMenuView.Item.note(getString(R.string.pocket_store_counting)));
         showConsolePanel(getString(R.string.pocket_store_title), null, null, wait);
+        CancellationSignal read = panelRead = new CancellationSignal();
         final android.content.Context app = getApplicationContext();
         new Thread(() -> {
             final java.io.File files = app.getFilesDir();
-            final long art = size(new java.io.File(files, "pocket_art"));
-            final long info = size(new java.io.File(files, "pocket_info"));
-            final long cache = size(app.getCacheDir()) + size(app.getExternalCacheDir());
+            final long art = size(read, new java.io.File(files, "pocket_art"));
+            final long info = size(read, new java.io.File(files, "pocket_info"));
+            final long cache = size(read, app.getCacheDir()) + size(read, app.getExternalCacheDir());
             long web = 0;
             java.io.File data = files.getParentFile();
             java.io.File[] all = data != null ? data.listFiles() : null;
             if (all != null) {
                 for (java.io.File f : all) {
                     if (f.getName().startsWith("app_webview")) {
-                        web += size(f);
+                        web += size(read, f);
                     }
                 }
             }
-            final long everything = size(data) + size(app.getExternalCacheDir()) + size(app.getExternalFilesDir(null));
+            final long everything = size(read, data) + size(read, app.getExternalCacheDir()) + size(read, app.getExternalFilesDir(null));
             final long webTotal = web;
             runOnUiThread(() -> {
-                if (isFinishing() || !isConsolePanelShowing()) {
+                if (read.isCanceled() || isFinishing() || !isConsolePanelShowing()) {
                     return;
                 }
                 java.util.List<com.limelight.pocket.ui.StreamMenuView.Item> items = new java.util.ArrayList<>();
@@ -2172,8 +2186,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
         return android.text.format.Formatter.formatShortFileSize(this, bytes);
     }
 
-    private static long size(java.io.File f) {
-        if (f == null || !f.exists()) {
+    private static long size(CancellationSignal read, java.io.File f) {
+        if (read.isCanceled() || f == null || !f.exists()) {
             return 0;
         }
         if (f.isFile()) {
@@ -2183,7 +2197,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
         java.io.File[] kids = f.listFiles();
         if (kids != null) {
             for (java.io.File k : kids) {
-                sum += size(k);
+                if (read.isCanceled()) break;
+                sum += size(read, k);
             }
         }
         return sum;
