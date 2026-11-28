@@ -17,6 +17,7 @@ public final class HorizonAudioRoute {
     private static final class Session {
         final WeakReference<AudioTrack> track;
         final HorizonAudioStats delivery;
+        AudioDeviceInfo preferred;
 
         Session(AudioTrack track, HorizonAudioStats delivery) {
             this.track = new WeakReference<>(track);
@@ -28,8 +29,27 @@ public final class HorizonAudioRoute {
         if (track != null && delivery != null) active = new Session(track, delivery);
     }
 
+    static synchronized boolean owns(AudioTrack track) {
+        return track != null && active != null && active.track.get() == track;
+    }
+
+    static synchronized boolean replace(AudioTrack lost, AudioTrack replacement, HorizonAudioStats delivery) {
+        if (!owns(lost)) return false;
+        Session next = new Session(replacement, delivery);
+        if (Build.VERSION.SDK_INT >= 23 && active.preferred != null) {
+            try {
+                if (replacement.setPreferredDevice(active.preferred)) next.preferred = active.preferred;
+            } catch (RuntimeException disconnected) {
+                // Android selects the available system output if the preferred device disappeared.
+            }
+        }
+        delivery.resetPlaybackPosition();
+        active = next;
+        return true;
+    }
+
     static synchronized void clear(AudioTrack track) {
-        if (track != null && active != null && active.track.get() == track) active = null;
+        if (owns(track)) active = null;
     }
 
     private static synchronized Session current() {
@@ -121,8 +141,10 @@ public final class HorizonAudioRoute {
             synchronized (HorizonAudioRoute.class) {
                 if (active != owner.session) return false;
                 AudioTrack track = active.track.get();
-                return track != null && track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING
-                        && track.setPreferredDevice(current);
+                if (track == null || track.getPlayState() != AudioTrack.PLAYSTATE_PLAYING
+                        || !track.setPreferredDevice(current)) return false;
+                active.preferred = current;
+                return true;
             }
         } catch (RuntimeException unavailable) {
             return false;
