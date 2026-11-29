@@ -29,6 +29,20 @@ public class HostCodecDetailsTest {
         return http.getComputerDetails(report);
     }
 
+    @Test public void formattedPortHintsAndLegacyDefaultsPreserveConfiguredHostAccess() {
+        NvHTTP http = new NvHTTP(new ComputerDetails.AddressTuple("127.0.0.1", 50000), 0,
+                "fixture", null, mock(LimelightCryptoProvider.class));
+        String root = "<root status_code=\"200\">";
+        assertEquals(50001, http.getHttpsPort(root + "<HttpsPort> 50001 </HttpsPort></root>"));
+        assertEquals(65535, http.getExternalPort(root + "<ExternalPort>65535</ExternalPort></root>"));
+        for (String hint : new String[]{"", "auto", "0", "65536"}) {
+            String report = root + "<HttpsPort>" + hint + "</HttpsPort><ExternalPort>" + hint + "</ExternalPort></root>";
+            assertEquals(47984, http.getHttpsPort(report));
+            assertEquals(50000, http.getExternalPort(report));
+        }
+        assertEquals(50000, http.getExternalPort(root + "</root>"));
+    }
+
     private String codecLine(ComputerDetails details) {
         String prefix = "Host-advertised video codecs: ";
         for (String line : details.toString().split("\n")) {

@@ -655,30 +655,25 @@ public class NvHTTP {
         }
     }
 
-    public int getHttpsPort(String serverInfo) {
+    private int advertisedPort(String serverInfo, String element, int fallback) {
         try {
-            return Integer.parseInt(getXmlString(serverInfo, "HttpsPort", true));
-        } catch (XmlPullParserException e) {
-            e.printStackTrace();
-            return DEFAULT_HTTPS_PORT;
-        } catch (IOException e) {
-            e.printStackTrace();
-            return DEFAULT_HTTPS_PORT;
+            String value = getXmlString(serverInfo, element, false);
+            if (value != null) {
+                int port = Integer.parseInt(value.trim());
+                if (port >= 1 && port <= 65535) return port;
+            }
+        } catch (IOException | XmlPullParserException | NumberFormatException unavailable) {
+            // Legacy servers can omit these hints. Keep the previously supported endpoint.
         }
+        return fallback;
+    }
+
+    public int getHttpsPort(String serverInfo) {
+        return advertisedPort(serverInfo, "HttpsPort", DEFAULT_HTTPS_PORT);
     }
 
     public int getExternalPort(String serverInfo) {
-        // This is an extension which is not present in GFE. It is present for Sunshine to be able
-        // to support dynamic HTTP WAN ports without requiring the user to manually enter the port.
-        try {
-            return Integer.parseInt(getXmlString(serverInfo, "ExternalPort", true));
-        } catch (XmlPullParserException e) {
-            // Expected on non-Sunshine servers
-            return baseUrlHttp.port();
-        } catch (IOException e) {
-            e.printStackTrace();
-            return baseUrlHttp.port();
-        }
+        return advertisedPort(serverInfo, "ExternalPort", baseUrlHttp.port());
     }
 
     /**
