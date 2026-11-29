@@ -24,6 +24,11 @@ public final class HorizonAudioStats {
         return false;
     }
 
+    // A replacement track starts its frame counter at zero. Session event totals survive the switch.
+    void resetPlaybackPosition() {
+        submittedSamples = 0;
+    }
+
     public Snapshot snapshot() {
         return new Snapshot(highestQueueMs, droppedBlocks, partialWrites, writeErrors, submittedSamples);
     }
