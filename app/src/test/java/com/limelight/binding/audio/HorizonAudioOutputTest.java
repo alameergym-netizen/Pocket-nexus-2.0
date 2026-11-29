@@ -1,6 +1,7 @@
 package com.limelight.binding.audio;
 
 import android.app.Application;
+import android.content.Context;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
@@ -17,11 +18,14 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowSystemClock;
+import org.robolectric.shadows.AudioDeviceInfoBuilder;
+import static org.robolectric.Shadows.shadowOf;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertSame;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33, application = Application.class)
@@ -60,6 +64,11 @@ public class HorizonAudioOutputTest {
             renderer.open();
             RoutingTrack initial = renderer.outputs.get(0);
             HorizonAudioRoute.Snapshot oldPanel = HorizonAudioRoute.snapshot();
+            Context context = RuntimeEnvironment.getApplication();
+            AudioDeviceInfo headset = AudioDeviceInfoBuilder.newBuilder().setType(AudioDeviceInfo.TYPE_USB_HEADSET).build();
+            AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+            shadowOf(manager).addOutputDevice(headset, false);
+            assertTrue(HorizonAudioRoute.requestOutput(context, oldPanel, headset));
             renderer.playDecodedAudio(new short[]{1, 2}, 0);
             initial.dead = true;
             renderer.playDecodedAudio(new short[]{3, 4}, 0);
@@ -72,6 +81,8 @@ public class HorizonAudioOutputTest {
             assertEquals(1, recovered.delivery.writeErrors);
             assertEquals(-1, recovered.delivery.queuedAudioMs(2, 48000, 0, 1, 1), 0);
             RoutingTrack current = renderer.outputs.get(1);
+            assertSame(headset, current.preferred);
+            assertEquals(1, current.requests);
             assertEquals(0, current.writes);
             renderer.playDecodedAudio(new short[]{5, 6}, 0);
             assertEquals(1, current.writes);
@@ -167,6 +178,7 @@ public class HorizonAudioOutputTest {
             return dead ? AudioTrack.ERROR_DEAD_OBJECT : length;
         }
         boolean accepts = true;
+        AudioDeviceInfo preferred;
 
         RoutingTrack() {
             super(AudioManager.STREAM_MUSIC, 48000, AudioFormat.CHANNEL_OUT_STEREO,
@@ -175,6 +187,7 @@ public class HorizonAudioOutputTest {
 
         @Override public boolean setPreferredDevice(AudioDeviceInfo device) {
             requests++;
+            if (accepts) preferred = device;
             return accepts;
         }
     }
