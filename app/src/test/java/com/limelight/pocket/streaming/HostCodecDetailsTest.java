@@ -29,7 +29,7 @@ public class HostCodecDetailsTest {
         return http.getComputerDetails(report);
     }
 
-    @Test public void formattedPortHintsAndLegacyDefaultsPreserveConfiguredHostAccess() {
+    @Test public void formattedPortHintsAndLegacyDefaultsPreserveConfiguredHostAccess() throws Exception {
         NvHTTP http = new NvHTTP(new ComputerDetails.AddressTuple("127.0.0.1", 50000), 0,
                 "fixture", null, mock(LimelightCryptoProvider.class));
         String root = "<root status_code=\"200\">";
