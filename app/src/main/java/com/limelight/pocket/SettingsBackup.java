@@ -3,6 +3,7 @@ package com.limelight.pocket;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.util.JsonWriter;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -10,6 +11,8 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Map;
@@ -46,61 +49,48 @@ public final class SettingsBackup {
     /** Writes it all to the file; the number of settings written (or -1). */
     public static int write(Context c, Uri to) {
         try {
-            JSONObject root = new JSONObject();
-            root.put("app", "Pocket Nexus 2.0");
-            root.put("version", VERSION);
-            root.put("at", System.currentTimeMillis());
+            // Keep a bounded UTF-8 document in memory until it is safe to replace the SAF file.
+            ByteArrayOutputStream encoded = new ByteArrayOutputStream() {
+                @Override public synchronized void write(byte[] bytes, int offset, int length) {
+                    if (length > MAX_BYTES - size()) throw new IllegalStateException("Settings backup too large");
+                    super.write(bytes, offset, length);
+                }
+                @Override public synchronized void write(int value) {
+                    if (size() == MAX_BYTES) throw new IllegalStateException("Settings backup too large");
+                    super.write(value);
+                }
+            };
             int count = 0;
-            JSONObject files = new JSONObject();
-            for (String name : FILES) {
-                JSONObject one = new JSONObject();
-                for (Map.Entry<String, ?> e : prefs(c, name).getAll().entrySet()) {
-                    if (excluded(e.getKey()) || e.getValue() == null) {
-                        continue;
+            try (JsonWriter writer = new JsonWriter(new OutputStreamWriter(encoded, StandardCharsets.UTF_8))) {
+                writer.beginObject().name("app").value("Pocket Nexus 2.0").name("version").value(VERSION)
+                        .name("at").value(System.currentTimeMillis()).name("files").beginObject();
+                for (String name : FILES) {
+                    writer.name(name == null ? "main" : name).beginObject();
+                    for (Map.Entry<String, ?> entry : prefs(c, name).getAll().entrySet()) {
+                        String key = entry.getKey();
+                        if (excluded(key) || entry.getValue() == null) continue;
+                        Object value = portableValue(key, entry.getValue());
+                        if (!validEntry(key, ++count)) return -1;
+                        writer.name(key).beginObject();
+                        if (value instanceof Boolean) writer.name("b").value((Boolean) value);
+                        else if (value instanceof Integer) writer.name("i").value((Integer) value);
+                        else if (value instanceof Long) writer.name("l").value((Long) value);
+                        else if (value instanceof Float) writer.name("f").value(((Float) value).doubleValue());
+                        else if (value instanceof String) writer.name("s").value((String) value);
+                        else if (value instanceof Set) {
+                            writer.name("set").beginArray();
+                            for (Object element : (Set<?>) value) writer.value(String.valueOf(element));
+                            writer.endArray();
+                        } else return -1;
+                        writer.endObject();
                     }
-                    Object v = portableValue(e.getKey(), e.getValue());
-                    JSONObject typed = new JSONObject();
-                    if (v instanceof Boolean) {
-                        typed.put("b", v);
-                    }
-                    else if (v instanceof Integer) {
-                        typed.put("i", v);
-                    }
-                    else if (v instanceof Long) {
-                        typed.put("l", v);
-                    }
-                    else if (v instanceof Float) {
-                        typed.put("f", ((Float) v).doubleValue());
-                    }
-                    else if (v instanceof String) {
-                        typed.put("s", v);
-                    }
-                    else if (v instanceof Set) {
-                        JSONArray a = new JSONArray();
-                        for (Object o : (Set<?>) v) {
-                            a.put(String.valueOf(o));
-                        }
-                        typed.put("set", a);
-                    }
-                    else {
-                        continue;
-                    }
-                    if (!validEntry(e.getKey(), ++count)) return -1;
-                    one.put(e.getKey(), typed);
+                    writer.endObject();
                 }
-                files.put(name == null ? "main" : name, one);
+                writer.endObject().endObject();
             }
-            root.put("files", files);
-            // Validate the complete portable document before asking SAF to truncate the destination.
-            String document = root.toString();
-            if (document == null || document.length() > MAX_BYTES) return -1;
-            byte[] encoded = document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            if (encoded.length > MAX_BYTES) return -1;
             try (OutputStream out = c.getContentResolver().openOutputStream(to, "wt")) {
-                if (out == null) {
-                    return -1;
-                }
-                out.write(encoded);
+                if (out == null) return -1;
+                encoded.writeTo(out);
             }
             return count;
         } catch (Exception e) {
