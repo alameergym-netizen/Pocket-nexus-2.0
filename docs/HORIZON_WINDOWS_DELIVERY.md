@@ -39,3 +39,13 @@ Close the game and use `Save-NexusGameBackup.ps1 -Ludusavi <path-to-ludusavi.exe
 To inspect a snapshot in Ludusavi, select the `NexusSave-*` directory as the restore source and preview the exact game. Restore to live Windows paths remains a deliberate action in Ludusavi. The Windows runtime CI option checks the official pinned Ludusavi 0.31.0 binary against synthetic saves. [Ludusavi backup structure](https://github.com/mtkennerly/ludusavi/blob/v0.31.0/docs/help/backup-structure.md)
 
 G01 remains pending owner signing and physical upgrade/migration checks. Windows production installer, signed distribution, actual GUI validation, encrypted transport and host compatibility remain release work.
+
+### Assemble an integrated development kit
+
+Download the original artifact ZIPs for the ARM64 Foundation APK, Windows Companion and x64 MSI from successful push or manual workflows on the same commit. Keep the outer GitHub ZIPs intact. From a shell with Python 3.10+, GitHub CLI and Android Build Tools, run the command below with the full 40-character commit and the three artifact IDs. On Windows, pass the trusted SDK paths for `--apksigner` and `--aapt` if needed.
+
+```text
+python tools/assemble_beta_kit.py --commit COMMIT --android APK_ID apk-artifact.zip --windows ZIP_ID windows-artifact.zip --msi MSI_ID msi-artifact.zip --output Pocket-Nexus-beta.zip
+```
+
+The assembler verifies GitHub's archive hashes, the Windows checksums and internal manifest, and the Android package, ABI and signing certificate before publishing the kit. It preserves existing output files. The kit includes the source and run receipts in BUILD.json and file hashes in SHA256SUMS. Compare the APK signing identity with the actual installation before upgrading.
