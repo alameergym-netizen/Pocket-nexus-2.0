@@ -54,7 +54,7 @@ def build_source(payload, version, source):
     element(product, "Property", Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX", Value="1")
     element(product, "Property", Id="WixShellExecTarget", Value=f"[#{launcher_id}]")
     element(product, "CustomAction", Id="LaunchNexus", BinaryKey="WixCA", DllEntry="WixShellExec",
-            Impersonate="yes", Return="asyncNoWait")
+            Impersonate="yes", Return="check")
     ui = element(product, "UI")
     element(ui, "Publish", Dialog="ExitDialog", Control="Finish", Event="DoAction",
             Value="LaunchNexus", Order="1").text = "WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed"
