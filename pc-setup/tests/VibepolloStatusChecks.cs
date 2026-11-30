@@ -104,8 +104,10 @@ namespace PocketNexus
                 if (File.Exists(settings)) throw new Exception("Worker published unclaimed settings");
                 verified.Save(settings);
                 string previous = File.ReadAllText(settings);
-                foreach (bool verify in new[] { false, true })
+                foreach (string action in new[] { "Close refresh", "Close verify", "Finish verify" })
                 {
+                    bool verify = action != "Close refresh";
+                    bool finish = action == "Finish verify";
                     release.Reset();
                     received.Reset();
                     int stage = 0;
@@ -133,14 +135,23 @@ namespace PocketNexus
                                     stage = 1;
                                     (verify ? verifyButton : refresh).PerformClick();
                                 }
-                                else if (received.WaitOne(0))
+                                else if (stage == 1 && received.WaitOne(0))
                                 {
                                     var close = fields.OfType<Button>().Single(b => b.Text == "Close");
                                     if (refresh.Enabled || verifyButton.Enabled || !close.Enabled ||
                                             (verify && fields.OfType<TextBox>().Single(t => t.UseSystemPasswordChar).TextLength != 0))
                                         throw new Exception("Busy window availability or credential clearing failed");
                                     stage = 2;
-                                    close.PerformClick();
+                                    if (finish) release.Set();
+                                    else close.PerformClick();
+                                }
+                                else if (stage == 2 && finish && verifyButton.Enabled)
+                                {
+                                    var details = fields.OfType<TextBox>().Single(t => t.AccessibleName == "Vibepollo status result");
+                                    if (!refresh.Enabled || !details.Text.Contains("Host version: 2.18.9"))
+                                        throw new Exception("Completed verification did not return control to the dialog");
+                                    stage = 3;
+                                    form.Close();
                                 }
                             }
                             catch (Exception error) { failure = error; form.Close(); }
@@ -150,7 +161,10 @@ namespace PocketNexus
                         finally { heartbeat.Stop(); release.Set(); }
                     }
                     if (failure != null) throw failure;
-                    if (stage != 2 || File.ReadAllText(settings) != previous)
+                    string current = File.ReadAllText(settings);
+                    if (finish && (stage != 3 || current == previous || current.Contains(Token)))
+                        throw new Exception("Completed dialog did not commit protected settings");
+                    if (!finish && (stage != 2 || current != previous))
                         throw new Exception("Closing a pending lookup changed saved credentials");
                     // Drain the single-threaded fixture before blocking its next response.
                     NexusVibepollo.CheckSavedAsync(settings, CancellationToken.None).GetAwaiter().GetResult();
