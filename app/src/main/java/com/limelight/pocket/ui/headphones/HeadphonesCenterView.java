@@ -364,6 +364,7 @@ public final class HeadphonesCenterView extends LinearLayout {
             case UNVERIFIED: return c.getString(R.string.horizon_hp_phase_unverified);
             case UNREACHABLE: return c.getString(R.string.horizon_hp_phase_unreachable);
             case PAUSED: return c.getString(R.string.horizon_hp_phase_paused);
+            case STOPPED: return c.getString(R.string.horizon_hp_phase_stopped);
             case DETECTING:
             default: return c.getString(R.string.horizon_hp_phase_detecting);
         }

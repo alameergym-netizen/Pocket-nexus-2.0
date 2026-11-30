@@ -154,6 +154,19 @@ public class HeadphonesCenterViewTest {
     }
 
     @Test
+    public void aCancelledReadSaysStoppedMarksNothingAndOffersRefresh() {
+        view.bind(new State(Phase.READING, "Buds", null, null, null, null, null, null, 0));
+        assertEquals("busy: the button cancels", activity.getString(R.string.horizon_hp_cancel),
+                v(R.id.horizon_hp_refresh).getText().toString());
+        view.bind(new State(Phase.STOPPED, "Buds", null, null, null, Mode.ANC, Level.DEEP, null, 5));
+        assertEquals(activity.getString(R.string.horizon_hp_phase_stopped), v(R.id.horizon_hp_status).getText());
+        assertTrue(!v(R.id.horizon_hp_mode_anc).isSelected());
+        assertEquals(activity.getString(R.string.horizon_hp_refresh), v(R.id.horizon_hp_refresh).getText().toString());
+        v(R.id.horizon_hp_refresh).performClick();
+        assertEquals("refresh", asked.get(0));
+    }
+
+    @Test
     public void permissionShowsOnlyTheWayForward() {
         view.bind(new State(Phase.PERMISSION, null, null, null, null, null, null, null, 0));
         assertEquals(View.VISIBLE, v(R.id.horizon_hp_allow).getVisibility());

@@ -40,6 +40,8 @@ public final class HeadphonesCenterModel {
         UNVERIFIED,
         /** The earbuds didn't answer (out of the case, off, or busy with another app). */
         UNREACHABLE,
+        /** The user cancelled a read or a command; nothing runs until Refresh. */
+        STOPPED,
         /** The screen lost focus; reading resumes on return. */
         PAUSED
     }
