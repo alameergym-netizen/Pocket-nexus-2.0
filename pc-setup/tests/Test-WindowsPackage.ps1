@@ -43,6 +43,10 @@ try {
     $staged = & $candidate -Archive $source -ExpectedSha256 $digest -StageRoot $stageRoot
     Check ((Test-Path -LiteralPath (Join-Path $staged.StagedPath 'PocketNexus-PC.bat')) -and
         (Test-Path -LiteralPath (Join-Path $staged.StagedPath 'playnite/extension.yaml'))) 'verified archive stages with nested files'
+    $exe = Join-Path $staged.StagedPath 'PocketNexus.exe'
+    Check ([IO.File]::Exists($exe)) 'portable archive contains PocketNexus.exe'
+    $smoke = Start-Process -FilePath $exe -WorkingDirectory $staged.StagedPath -ArgumentList '--smoke-test' -Wait -PassThru
+    Check ($smoke.ExitCode -eq 0) 'portable native launcher opens the real dashboard in isolated UI smoke mode'
     $sentinel = Join-Path $staged.StagedPath 'existing.txt'
     [IO.File]::WriteAllText($sentinel, 'preserve me')
     Expect-Rejected { & $candidate -Archive $source -ExpectedSha256 $digest -StageRoot $stageRoot } 'destination already exists'
