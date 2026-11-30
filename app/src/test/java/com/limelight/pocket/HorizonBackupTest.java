@@ -134,6 +134,64 @@ public class HorizonBackupTest {
         }
     }
 
+    @Test public void failedExportKeepsThePreviousRestorableFile() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs = PocketPrefs.prefs(c);
+        java.io.File file = java.io.File.createTempFile("nexus-retained-", ".json", c.getCacheDir());
+        android.net.Uri uri = android.net.Uri.fromFile(file);
+        prefs.edit().clear().putString("mapping", "keep").commit();
+        try {
+            assertTrue(SettingsBackup.write(c, uri) >= 1);
+            byte[] original = java.nio.file.Files.readAllBytes(file.toPath());
+            // UTF-8 exceeds 8 MiB while the Java string length remains below the limit.
+            char[] characters = new char[3 * 1024 * 1024];
+            java.util.Arrays.fill(characters, '界');
+            prefs.edit().putString("art", new String(characters)).commit();
+            assertEquals(-1, SettingsBackup.write(c, uri));
+            assertArrayEquals(original, java.nio.file.Files.readAllBytes(file.toPath()));
+
+            prefs.edit().remove("art").putBoolean("", true).commit();
+            assertEquals(-1, SettingsBackup.write(c, uri));
+            assertArrayEquals(original, java.nio.file.Files.readAllBytes(file.toPath()));
+            prefs.edit().clear().commit();
+            assertTrue(SettingsBackup.read(c, uri) >= 1);
+            assertEquals("keep", prefs.getString("mapping", null));
+        } finally {
+            prefs.edit().clear().commit();
+            file.delete();
+        }
+    }
+
+    @Test public void exportUsesTheReadersEntryLimitAcrossStores() throws Exception {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        android.content.SharedPreferences prefs = PocketPrefs.prefs(c);
+        android.content.SharedPreferences profiles = c.getSharedPreferences("pocket_game_profiles", 0);
+        android.content.SharedPreferences cloud = c.getSharedPreferences("pocket_cloud_clients", 0);
+        java.io.File file = java.io.File.createTempFile("nexus-key-limit-", ".json", c.getCacheDir());
+        android.net.Uri uri = android.net.Uri.fromFile(file);
+        try {
+            android.content.SharedPreferences.Editor edit = prefs.edit().clear();
+            for (int i = 0; i < 49999; i++) edit.putInt("k" + i, i);
+            edit.commit();
+            profiles.edit().clear().putString("profile", "baseline").commit();
+            cloud.edit().clear().commit();
+            assertEquals(50000, SettingsBackup.write(c, uri));
+            byte[] previous = java.nio.file.Files.readAllBytes(file.toPath());
+            cloud.edit().putBoolean("extra", true).commit();
+            assertEquals(-1, SettingsBackup.write(c, uri));
+            assertArrayEquals(previous, java.nio.file.Files.readAllBytes(file.toPath()));
+            prefs.edit().clear().commit();
+            assertEquals(50000, SettingsBackup.read(c, uri));
+            assertEquals(49998, prefs.getInt("k49998", -1));
+            assertTrue(cloud.getBoolean("extra", false));
+        } finally {
+            prefs.edit().clear().commit();
+            profiles.edit().clear().commit();
+            cloud.edit().clear().commit();
+            file.delete();
+        }
+    }
+
     @Test public void acceptsNewVersion() throws Exception {
         JSONObject root = backup("{\"x\":{\"i\":42}}").put("version",2).put("app","Pocket Nexus 2.0");
         assertEquals(42, SettingsBackup.decode(root).get("main").get("x"));

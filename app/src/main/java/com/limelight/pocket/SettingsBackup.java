@@ -23,6 +23,9 @@ import java.util.Set;
 public final class SettingsBackup {
 
     private static final int VERSION = 2;
+    private static final int MAX_BYTES = 8 * 1024 * 1024;
+    private static final int MAX_ENTRIES = 50000;
+    private static final int MAX_KEY_LENGTH = 4096;
     /** What's kept: the app's settings and the stores that are settings too. */
     private static final String[] FILES = {null, "pocket_game_profiles", "pocket_cloud_clients"};
 
@@ -82,17 +85,22 @@ public final class SettingsBackup {
                     else {
                         continue;
                     }
+                    if (!validEntry(e.getKey(), ++count)) return -1;
                     one.put(e.getKey(), typed);
-                    count++;
                 }
                 files.put(name == null ? "main" : name, one);
             }
             root.put("files", files);
+            // Validate the complete portable document before asking SAF to truncate the destination.
+            String document = root.toString();
+            if (document == null || document.length() > MAX_BYTES) return -1;
+            byte[] encoded = document.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (encoded.length > MAX_BYTES) return -1;
             try (OutputStream out = c.getContentResolver().openOutputStream(to, "wt")) {
                 if (out == null) {
                     return -1;
                 }
-                out.write(root.toString(1).getBytes("UTF-8"));
+                out.write(encoded);
             }
             return count;
         } catch (Exception e) {
@@ -112,10 +120,10 @@ public final class SettingsBackup {
                 byte[] b = new byte[8192];
                 int r;
                 while ((r = in.read(b)) > 0) {
-                    buf.write(b, 0, r);
-                    if (buf.size() > 8 * 1024 * 1024) {
+                    if (r > MAX_BYTES - buf.size()) {
                         return -1;
                     }
+                    buf.write(b, 0, r);
                 }
                 text = buf.toString("UTF-8");
             }
@@ -220,6 +228,10 @@ public final class SettingsBackup {
         return value;
     }
 
+    private static boolean validEntry(String key, int count) {
+        return count <= MAX_ENTRIES && !key.isEmpty() && key.length() <= MAX_KEY_LENGTH;
+    }
+
     private static boolean sameType(Object a, Object b) {
         return a instanceof Set ? b instanceof Set : a.getClass().equals(b.getClass());
     }
@@ -244,7 +256,7 @@ public final class SettingsBackup {
             while (keys.hasNext()) {
                 String key = keys.next();
                 if (excluded(key)) { continue; }
-                if (++count > 50000 || key.isEmpty() || key.length() > 4096) {
+                if (!validEntry(key, ++count)) {
                     throw new org.json.JSONException("Invalid preference key or too many entries");
                 }
                 JSONObject typed = one.getJSONObject(key);
