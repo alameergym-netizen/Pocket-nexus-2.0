@@ -110,6 +110,35 @@ public class VerifiedSaveCopyTest {
         assertArrayEquals(new byte[] {5}, Files.readAllBytes(new File(recovery, "slot.sav").toPath()));
     }
 
+    @Test public void anInPlaceRewriteWithTheSameSizeAndTimestampRetainsTheLiveSave() throws IOException {
+        File save = directory.newFile("slot.sav");
+        File cache = directory.newFolder("cache");
+        File vault = directory.newFolder("vault");
+        byte[] latest = {7, 8, 9};
+        Files.write(save.toPath(), new byte[] {1, 2, 3});
+        long originalTime = save.lastModified();
+        // Advance the game's save between the archive write and the normal source recheck.
+        File live = new File(save.getPath()) {
+            private static final long serialVersionUID = 1L;
+            private int reads;
+            @Override public long lastModified() {
+                if (++reads == 2) {
+                    try {
+                        Files.write(save.toPath(), latest);
+                        assertTrue(save.setLastModified(originalTime));
+                    } catch (IOException failure) { throw new AssertionError(failure); }
+                }
+                return super.lastModified();
+            }
+        };
+        assertThrows(IOException.class, () -> VerifiedSaveCopy.create(live, vault, cache));
+        assertArrayEquals(latest, Files.readAllBytes(save.toPath()));
+        assertArrayEquals(new String[0], vault.list());
+        assertArrayEquals(new String[0], cache.list());
+        VerifiedSaveCopy.create(save, vault, cache);
+        assertEquals(1, vault.list().length);
+    }
+
     @Test public void oversizedAndCancelledBackupsLeaveNoStagingOrDestination() throws IOException {
         File source = directory.newFile("slot.sav");
         File cache = directory.newFolder("cache");

@@ -24,7 +24,7 @@
 #   adb reverse   handheld 127.0.0.1:47100             -> the bridge (stream packets)
 #   adb reverse   handheld 127.0.0.1:47110             -> the PC helper (on its Wi-Fi port)
 
-param([switch]$Autostart, [switch]$Background, [switch]$Console, [switch]$SelfTest, [int]$WifiPort = 0)
+param([switch]$Autostart, [switch]$Background, [switch]$Console, [switch]$SelfTest, [switch]$ShowDashboard, [switch]$LaunchSmokeTest, [int]$WifiPort = 0)
 
 $ErrorActionPreference = "Continue"
 if ($Autostart) { $Background = $true }
@@ -35,7 +35,7 @@ $DefaultCompanionPort = 47110
 $SecureStatusPort = 47111
 $TcpPorts = @(47984, 47989, 48010, 47990)
 $DataDir = "$env:LOCALAPPDATA\ArtemisPocket"
-if ($SelfTest) {
+if ($SelfTest -or $LaunchSmokeTest) {
     $DataDir = Join-Path ([IO.Path]::GetTempPath()) ("nexus-host-test-" + [Guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $DataDir -ErrorAction Stop | Out-Null
 } else {
@@ -2287,20 +2287,52 @@ function Show-NexusVibepollo {
     $actions = New-Object System.Windows.Forms.FlowLayoutPanel
     $actions.Dock = "Fill"
     $actions.WrapContents = $false
+    $poll = New-Object System.Windows.Forms.Timer
+    $poll.Interval = 100
+    $pending = @{ Task = $null; Cancellation = $null; Verify = $false }
+    $inputs = New-Object "System.Collections.Generic.List[System.Windows.Forms.Control]"
+    foreach ($field in @($port, $browse, $token)) { $inputs.Add($field) }
+    $setBusy = {
+        param([bool]$busy)
+        foreach ($control in $inputs) { $control.Enabled = -not $busy }
+    }.GetNewClosure()
+    $poll.add_Tick({
+        if ($null -eq $pending.Task -or -not $pending.Task.IsCompleted) { return }
+        $poll.Stop()
+        try {
+            $result = $pending.Task.GetAwaiter().GetResult()
+            $details.Text = if ($pending.Verify) { $result.Save($settings) } else { $result }
+        } catch { $details.Text = $_.Exception.GetBaseException().Message }
+        finally {
+            $pending.Task = $null
+            $pending.Cancellation.Dispose()
+            $pending.Cancellation = $null
+            & $setBusy $false
+        }
+    }.GetNewClosure())
+    $start = {
+        param([bool]$verify)
+        if ($null -ne $pending.Task) { return }
+        $pending.Verify = $verify
+        $pending.Cancellation = New-Object System.Threading.CancellationTokenSource
+        try {
+            if ($verify) {
+                $pending.Task = [PocketNexus.NexusVibepollo]::VerifyAsync([int]$port.Value, $certificate.Text, $token.Text, $pending.Cancellation.Token)
+            } else {
+                $pending.Task = [PocketNexus.NexusVibepollo]::CheckSavedAsync($settings, $pending.Cancellation.Token)
+            }
+            $details.Text = "Checking the local host..."
+            & $setBusy $true
+            $poll.Start()
+        } catch {
+            $details.Text = $_.Exception.GetBaseException().Message
+            $pending.Cancellation.Dispose()
+            $pending.Cancellation = $null
+        } finally { if ($verify) { $token.Clear() } }
+    }.GetNewClosure()
     $commands = @(
-        @{ Label = "Verify and save"; Handler = {
-            $dialog.UseWaitCursor = $true
-            try {
-                $details.Text = [PocketNexus.NexusVibepollo]::Configure($settings, [int]$port.Value, $certificate.Text, $token.Text)
-            } catch { $details.Text = $_.Exception.GetBaseException().Message }
-            finally { $token.Clear(); $dialog.UseWaitCursor = $false }
-        } },
-        @{ Label = "Refresh saved"; Handler = {
-            $dialog.UseWaitCursor = $true
-            try { $details.Text = [PocketNexus.NexusVibepollo]::CheckSaved($settings) }
-            catch { $details.Text = $_.Exception.GetBaseException().Message }
-            finally { $dialog.UseWaitCursor = $false }
-        } },
+        @{ Label = "Verify and save"; Handler = { & $start $true } },
+        @{ Label = "Refresh saved"; Handler = { & $start $false } },
         @{ Label = "Forget"; Handler = {
             try {
                 [IO.File]::Delete($settings)
@@ -2313,6 +2345,7 @@ function Show-NexusVibepollo {
         $button = New-Object System.Windows.Forms.Button
         $button.Text = $command.Label
         $button.AutoSize = $true
+        if ($command.Label -ne "Close") { $inputs.Add($button) }
         $button.add_Click($command.Handler.GetNewClosure())
         $actions.Controls.Add($button)
     }
@@ -2320,7 +2353,15 @@ function Show-NexusVibepollo {
     $layout.SetColumnSpan($actions, 2)
     $dialog.Controls.Add($layout)
     try { [void]$dialog.ShowDialog($script:hostDashboard) }
-    finally { $dialog.Dispose() }
+    finally {
+        $poll.Stop()
+        $poll.Dispose()
+        if ($null -ne $pending.Cancellation) {
+            $pending.Cancellation.Cancel()
+            $pending.Cancellation.Dispose()
+        }
+        $dialog.Dispose()
+    }
 }
 
 function Show-HostGpuTelemetry {
@@ -2545,14 +2586,28 @@ function Start-Tray {
 
     $script:timer = New-Object System.Windows.Forms.Timer
     $script:timer.Interval = 2000
-    $script:timer.add_Tick({ try { Invoke-Tick } catch { Write-Log ("Tick: " + $_.Exception.Message) } })
+    $script:dashboardActivation = $null
+    if ($ShowDashboard) {
+        try { $script:dashboardActivation = [Threading.EventWaitHandle]::OpenExisting('Local\PocketNexus.Host.Dashboard.v1') } catch { }
+    }
+    $script:timer.add_Tick({
+        try {
+            if ($script:dashboardActivation -and $script:dashboardActivation.WaitOne(0)) { Show-HostDashboard }
+            Invoke-Tick
+        } catch { Write-Log ("Tick: " + $_.Exception.Message) }
+    })
     $script:timer.Start()
 
     if (Test-Path "$DataDir\hello") {
         Remove-Item "$DataDir\hello" -ErrorAction SilentlyContinue
         $script:tray.ShowBalloonTip(6000, "Pocket Nexus PC", "Running in the background. Wi-Fi link PIN: " + $script:pin, [System.Windows.Forms.ToolTipIcon]::Info)
     }
-    [System.Windows.Forms.Application]::Run()
+    try {
+        if ($ShowDashboard) { Show-HostDashboard }
+        [System.Windows.Forms.Application]::Run()
+    } finally {
+        if ($script:dashboardActivation) { $script:dashboardActivation.Dispose() }
+    }
 }
 
 # ---- Self-test (CI on a real Windows: everything compiles and answers) ------------------------
@@ -2752,7 +2807,7 @@ function Invoke-SelfTest {
 }
 
 # ==== Setup (double-clicked): close older helpers, set things up, start it in the background ====
-if (-not $Background -and -not $Console -and -not $SelfTest) {
+if (-not $Background -and -not $Console -and -not $SelfTest -and -not $LaunchSmokeTest) {
     Write-Host ""
     Write-Host "  POCKET NEXUS PC" -ForegroundColor White
     Write-Host ""
@@ -2837,7 +2892,7 @@ if (-not $Background -and -not $Console -and -not $SelfTest) {
 }
 
 # ==== The helper itself (hidden in the background, or in this window with -Console) ============
-if (-not $SelfTest) {
+if (-not $SelfTest -and -not $LaunchSmokeTest) {
     [void](Stop-OtherHelpers $true)
     if ($Console) {
         Write-Host ""
@@ -2850,13 +2905,29 @@ try {
     Load-Types
 } catch {
     Say ("Couldn't start: " + $_.Exception.Message) "Red"
-    if ($SelfTest) { Write-Host "SELFTEST FAILED: compile"; Remove-Item -LiteralPath $DataDir -Recurse -Force -ErrorAction SilentlyContinue; exit 1 }
+    if ($SelfTest -or $LaunchSmokeTest) { Write-Host "SELFTEST FAILED: compile"; Remove-Item -LiteralPath $DataDir -Recurse -Force -ErrorAction SilentlyContinue; exit 1 }
     if ($Console) { Read-Host "  Press Enter to close" | Out-Null }
     exit 1
 }
 if ($SelfTest) {
     $result = 1
     try { $result = Invoke-SelfTest }
+    finally { Remove-Item -LiteralPath $DataDir -Recurse -Force -ErrorAction SilentlyContinue }
+    exit $result
+}
+
+if ($LaunchSmokeTest) {
+    $result = 1
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        Show-HostDashboard
+        [System.Windows.Forms.Application]::DoEvents()
+        if ($script:hostDashboard -and $script:hostDashboard.Visible -and $script:hostDashboard.IsHandleCreated) {
+            $script:hostDashboard.Close()
+            $result = 0
+        }
+    } catch { Write-Log ("Launch smoke: " + $_.Exception.Message) }
     finally { Remove-Item -LiteralPath $DataDir -Recurse -Force -ErrorAction SilentlyContinue }
     exit $result
 }
@@ -2890,5 +2961,6 @@ if ($Console) {
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-Start-Tray
+try { Start-Tray }
+catch { Write-Log ("Dashboard startup: " + $_.Exception.Message); exit 1 }
 Write-Log "Stopped"

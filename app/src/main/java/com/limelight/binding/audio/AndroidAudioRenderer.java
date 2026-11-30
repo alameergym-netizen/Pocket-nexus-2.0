@@ -8,6 +8,7 @@ import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.audiofx.AudioEffect;
 import android.os.Build;
+import android.os.SystemClock;
 
 import com.limelight.LimeLog;
 import com.limelight.nvstream.av.audio.AudioRenderer;
@@ -18,7 +19,12 @@ public class AndroidAudioRenderer implements AudioRenderer {
     private final Context context;
     private final boolean enableAudioFx;
 
-    private AudioTrack track;
+    private volatile AudioTrack track;
+    private volatile AudioTrack deadTrack;
+    private volatile boolean started;
+    private int outputChannels, outputRate, outputBufferBytes;
+    private boolean outputLowLatency;
+    private long nextRecoveryMs;
     private HorizonStreamDsp dsp;
     private HorizonAudioStats delivery;
     private short[] dspBuffer;
@@ -29,7 +35,7 @@ public class AndroidAudioRenderer implements AudioRenderer {
         this.enableAudioFx = enableAudioFx;
     }
 
-    private AudioTrack createAudioTrack(int channelConfig, int sampleRate, int bufferSize, boolean lowLatency) {
+    AudioTrack createAudioTrack(int channelConfig, int sampleRate, int bufferSize, boolean lowLatency) {
         AudioAttributes.Builder attributesBuilder = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME);
         AudioFormat format = new AudioFormat.Builder()
@@ -168,6 +174,10 @@ public class AndroidAudioRenderer implements AudioRenderer {
             try {
                 track = createAudioTrack(channelConfig, sampleRate, bufferSize, lowLatency);
                 track.play();
+                outputChannels = channelConfig;
+                outputRate = sampleRate;
+                outputBufferBytes = bufferSize;
+                outputLowLatency = lowLatency;
 
                 // Successfully created working AudioTrack. We're done here.
                 LimeLog.info("Audio track configuration: "+bufferSize+" "+lowLatency);
@@ -200,12 +210,21 @@ public class AndroidAudioRenderer implements AudioRenderer {
 
     @Override
     public void playDecodedAudio(short[] audioData) {
+        if (audioData == null || audioData.length == 0 || !started) return;
+        playDecodedAudio(audioData, MoonBridge.getPendingAudioDuration());
+    }
+
+    void playDecodedAudio(short[] audioData, int pendingMs) {
         AudioTrack output = track;
         HorizonAudioStats stats = delivery;
-        if (output == null || stats == null || audioData == null || audioData.length == 0) return;
+        if (output == null || stats == null || !started) return;
+        if (deadTrack == output) {
+            if (SystemClock.elapsedRealtime() >= nextRecoveryMs) recoverOutput(output);
+            return;
+        }
 
         HorizonStreamDsp eq = dsp;
-        if (!stats.allowWrite(MoonBridge.getPendingAudioDuration())) {
+        if (!stats.allowWrite(pendingMs)) {
             if (eq != null) eq.reset();
             return;
         }
@@ -218,12 +237,48 @@ public class AndroidAudioRenderer implements AudioRenderer {
         }
         // Preserve blocking writes. A short or failed write is a discontinuity for the EQ.
         int written = output.write(pcm, 0, audioData.length);
-        if (!stats.completeWrite(audioData.length, written) && eq != null) eq.reset();
+        if (!stats.completeWrite(audioData.length, written)) {
+            if (eq != null) eq.reset();
+            if (written == AudioTrack.ERROR_DEAD_OBJECT) recoverOutput(output);
+        }
+    }
+
+    // A dead AudioTrack never becomes writable again. Drop that block and resume with fresh PCM.
+    private synchronized void recoverOutput(AudioTrack lost) {
+        if (!started || track != lost || !HorizonAudioRoute.owns(lost)) return;
+        deadTrack = lost;
+        long now = SystemClock.elapsedRealtime();
+        if (now < nextRecoveryMs) return;
+        nextRecoveryMs = now + 1000;
+
+        AudioTrack replacement = null;
+        boolean installed = false;
+        try {
+            replacement = createAudioTrack(outputChannels, outputRate, outputBufferBytes, outputLowLatency);
+            replacement.play();
+            installed = HorizonAudioRoute.replace(lost, replacement, delivery);
+            if (!installed) return;
+        } catch (RuntimeException unavailable) {
+            return;
+        } finally {
+            if (replacement != null && !installed) replacement.release();
+        }
+
+        closeEffectSession();
+        track = replacement;
+        deadTrack = null;
+        lost.release();
+        openEffectSession();
     }
 
     @Override
-    public void start() {
+    public synchronized void start() {
+        started = true;
         HorizonAudioRoute.register(track, delivery);
+        openEffectSession();
+    }
+
+    private void openEffectSession() {
         if (enableAudioFx && track != null && openedEffectSession < 0) {
             int session = track.getAudioSessionId();
             if (session <= 0) { return; }
@@ -241,7 +296,8 @@ public class AndroidAudioRenderer implements AudioRenderer {
     }
 
     @Override
-    public void stop() {
+    public synchronized void stop() {
+        started = false;
         HorizonAudioRoute.clear(track);
         closeEffectSession();
     }
@@ -261,7 +317,10 @@ public class AndroidAudioRenderer implements AudioRenderer {
     }
 
     @Override
-    public void cleanup() {
+    public synchronized void cleanup() {
+        started = false;
+        deadTrack = null;
+        nextRecoveryMs = 0;
         closeEffectSession();
         // Immediately drop pending data, even if setup did not finish.
         AudioTrack closing = track;

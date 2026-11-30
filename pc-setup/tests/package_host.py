@@ -2,6 +2,9 @@
 from pathlib import Path
 import hashlib
 import json
+import os
+import subprocess
+import tempfile
 import sys
 import zipfile
 
@@ -35,12 +38,13 @@ FILES = (
     "docs/HORIZON_WINDOWS_DELIVERY.md",
 )
 
-def build(output):
+def build(output, launcher):
     entries = {}
     for name in FILES:
         path = ROOT / name
         target = name.removeprefix("pc-setup/")
         entries[target] = path.read_bytes()
+    entries["PocketNexus.exe"] = launcher
     manifest = {"format": 1, "channel": "development", "files": {
         k: hashlib.sha256(v).hexdigest() for k, v in sorted(entries.items())
     }}
@@ -65,8 +69,15 @@ if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit("Usage: package_host.py OUTPUT.zip")
     path = Path(sys.argv[1])
-    first = build(path)
-    second = build(path)
+    compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET" / "Framework64" / "v4.0.30319" / "csc.exe"
+    with tempfile.TemporaryDirectory(prefix="nexus-launcher-") as tmp:
+        exe = Path(tmp) / "PocketNexus.exe"
+        subprocess.run([str(compiler), "/nologo", "/target:winexe", "/platform:x64",
+                        "/reference:System.Windows.Forms.dll", "/out:" + str(exe),
+                        str(ROOT / "pc-setup/launcher/NexusLauncher.cs")], check=True)
+        launcher = exe.read_bytes()
+        first = build(path, launcher)
+        second = build(path, launcher)
     if first != second:
         raise SystemExit("Non-deterministic ZIP")
     path.with_suffix(".zip.sha256").write_text(first + "  " + path.name + "\n", encoding="ascii")

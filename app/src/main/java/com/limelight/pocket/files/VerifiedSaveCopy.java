@@ -58,9 +58,11 @@ final class VerifiedSaveCopy {
         File staging = stage(cache);
         File archive = new File(staging, "Backup - " + source.getName() + EXTENSION);
         try {
-            write(source, archive, name, size);
+            byte[] buffer = new byte[BUFFER_BYTES];
+            byte[] copied = write(source, archive, name, size, buffer);
             VerifiedFileTransfer.requireOrdinary(source);
-            if (!source.isFile() || source.length() != size || source.lastModified() != modified) {
+            if (!source.isFile() || source.length() != size || source.lastModified() != modified
+                    || !MessageDigest.isEqual(copied, VerifiedFileTransfer.readDigest(source, buffer))) {
                 throw new IOException("Save changed during backup");
             }
             read(archive, null);
@@ -87,9 +89,10 @@ final class VerifiedSaveCopy {
         }
     }
 
-    private static void write(File source, File archive, byte[] name, long size) throws IOException {
+    private static byte[] write(File source, File archive, byte[] name, long size, byte[] buffer) throws IOException {
         MessageDigest digest = VerifiedFileTransfer.sha256();
-        try (InputStream input = new FileInputStream(source);
+        MessageDigest payload = VerifiedFileTransfer.sha256();
+        try (InputStream input = new DigestInputStream(new FileInputStream(source), payload);
              FileOutputStream file = new FileOutputStream(archive);
              DigestOutputStream checked = new DigestOutputStream(new BufferedOutputStream(file), digest);
              DataOutputStream output = new DataOutputStream(checked)) {
@@ -99,13 +102,14 @@ final class VerifiedSaveCopy {
             output.writeShort(name.length);
             output.write(name);
             output.writeLong(size);
-            copyPayload(input, output, size, new byte[BUFFER_BYTES]);
+            copyPayload(input, output, size, buffer);
             if (input.read() != -1) throw new IOException("Save grew during backup");
             checked.on(false);
             output.write(digest.digest());
             output.flush();
             file.getFD().sync();
         }
+        return payload.digest();
     }
 
     private static Preview read(File archive, File staging) throws IOException {

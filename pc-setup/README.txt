@@ -1,9 +1,12 @@
 POCKET NEXUS - PC TOOLS
 =======================
 
-Double-click  PocketNexus-PC.bat  and leave the window open (you can minimise it).
-It can start with Windows (it asks once). It replaces "Artemis Pocket PC": close the old
-window first (its Windows startup shortcut is swapped for the new one by itself).
+Extract the entire NexusHost-dev.zip (inside the GitHub artifact ZIP) to a local folder.
+Double-click PocketNexus.exe to open the Nexus Host dashboard. Keep all files together.
+The tray icon remains available while the companion runs; choose Quit to stop it.
+Start with Windows is optional from the tray. For diagnostics run PocketNexus-PC.bat -Console.
+Startup failures show an error and the log path. MSI installs for the current user and
+provides Start menu and desktop shortcuts; use the interactive launch option after install.
 
 What it does
   - USB-C streaming: plug the Retroid in with USB debugging on. Downloads ADB by itself.

@@ -47,6 +47,17 @@ def build_source(payload, version, source):
     element(product, "MajorUpgrade", Schedule="afterInstallInitialize",
             DowngradeErrorMessage="A newer Pocket Nexus Host development MSI is installed.")
     element(product, "Property", Id="MSIRESTARTMANAGERCONTROL", Value="Disable")
+    element(product, "UIRef", Id="WixUI_Minimal")
+    element(product, "WixVariable", Id="WixUILicenseRtf", Value=str(source.with_name("License.rtf")))
+    launcher_id = identifier("fil_", "PocketNexus.exe")
+    element(product, "Property", Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT", Value="Launch Pocket Nexus")
+    element(product, "Property", Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX", Value="1")
+    element(product, "Property", Id="WixShellExecTarget", Value=f"[#{launcher_id}]")
+    element(product, "CustomAction", Id="LaunchNexus", BinaryKey="WixCA", DllEntry="WixShellExec",
+            Impersonate="yes", Return="check")
+    ui = element(product, "UI")
+    element(ui, "Publish", Dialog="ExitDialog", Control="Finish", Event="DoAction",
+            Value="LaunchNexus", Order="1").text = "WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed"
 
     target = element(product, "Directory", Id="TARGETDIR", Name="SourceDir")
     local = element(target, "Directory", Id="LocalAppDataFolder")
@@ -54,7 +65,7 @@ def build_source(payload, version, source):
     install = element(vendor, "Directory", Id="INSTALLFOLDER", Name="NexusHost-msi-dev")
     programs = element(target, "Directory", Id="ProgramMenuFolder")
     shortcuts = element(programs, "Directory", Id="NexusPrograms", Name="Pocket Nexus Host Development")
-    element(target, "Directory", Id="System64Folder")
+    desktop = element(target, "Directory", Id="DesktopFolder")
     feature = element(product, "Feature", Id="NexusHost", Title="Pocket Nexus Host", Level="1")
 
     def component(directory, item):
@@ -90,11 +101,13 @@ def build_source(payload, version, source):
     remove_empty_directory(install)
     add_files(install, payload)
     start_link = component(shortcuts, "start-menu-shortcut")
-    script = identifier("fil_", "PocketNexus-PC.ps1")
     element(start_link, "Shortcut", Id="NexusDevStart", Name="Pocket Nexus Host Development",
-            Target=r"[System64Folder]WindowsPowerShell\v1.0\powershell.exe",
-            Arguments=f'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "[#{script}]" -Background',
-            WorkingDirectory="INSTALLFOLDER", Description="Start the Pocket Nexus Host development companion")
+            Target=f"[#{launcher_id}]", WorkingDirectory="INSTALLFOLDER",
+            Description="Open Pocket Nexus Host")
+    desktop_link = component(desktop, "desktop-shortcut")
+    element(desktop_link, "Shortcut", Id="NexusDevDesktop", Name="Pocket Nexus Host Development",
+            Target=f"[#{launcher_id}]", WorkingDirectory="INSTALLFOLDER",
+            Description="Open Pocket Nexus Host")
     element(start_link, "RemoveFolder", Id="RemoveNexusPrograms", On="uninstall")
     ET.indent(root)
     ET.ElementTree(root).write(source, encoding="utf-8", xml_declaration=True)
@@ -108,7 +121,7 @@ def main():
     parser.add_argument("--wix-bin", type=Path, required=True)
     args = parser.parse_args()
     payload = args.payload.resolve(strict=True)
-    for path in ("PocketNexus-PC.ps1", "NexusSecureHost.cs", "SHA256-MANIFEST.json"):
+    for path in ("PocketNexus.exe", "PocketNexus-PC.ps1", "NexusSecureHost.cs", "SHA256-MANIFEST.json", "LICENSE.txt"):
         if not (payload / path).is_file():
             parser.error(f"Missing staging file: {path}")
     output = args.output.resolve()
@@ -118,9 +131,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="nexus-wix-") as temporary:
         source = Path(temporary) / "NexusHost.wxs"
         obj = Path(temporary) / "NexusHost.wixobj"
+        license_text = (payload / "LICENSE.txt").read_text(encoding="utf-8")
+        rtf = license_text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", "\\par\n")
+        rtf = "".join(c if ord(c) < 128 else "?" for c in rtf)
+        source.with_name("License.rtf").write_text("{\\rtf1\\ansi\\fs20 " + rtf + "}", encoding="ascii")
         build_source(payload, args.version, source)
         subprocess.run([args.wix_bin / "candle.exe", "-nologo", "-arch", "x64", "-out", obj, source], check=True)
-        subprocess.run([args.wix_bin / "light.exe", "-nologo", "-out", output, obj], check=True)
+        subprocess.run([args.wix_bin / "light.exe", "-nologo", "-ext", "WixUIExtension", "-ext", "WixUtilExtension", "-out", output, obj], check=True)
 
 
 if __name__ == "__main__":
