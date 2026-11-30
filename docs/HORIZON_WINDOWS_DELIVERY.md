@@ -24,6 +24,8 @@ For an authorized release, use `tools/Sign-NexusHostMsi.ps1` from the trusted ch
 
 CI signs a disposable fixture using a temporary test certificate and uploads the original unsigned development package. Production certificates, signing access and final Windows installer distribution stay with the owner.
 
+Compare two downloaded Android builds on Windows before connecting a device. Run `Test-NexusUpgrade.ps1 -PreviousApk .\previous.apk -Apk .\candidate.apk` with trusted SDK tools on PATH, or supply their paths with `-Aapt` and `-ApkSigner`. Both signatures are verified. The output identifies both packages, version codes and public certificate hashes. Exit code 0 means the current signer set and package match and the candidate version increased. Exit code 2 identifies an incompatible pair. A trusted copy of the actual installed APK or the connected-device preflight below is necessary to assess a specific installation.
+
 Optional Android preflight: from a Windows PowerShell terminal, run Test-NexusUpgrade.ps1 with -Apk and trusted Android SDK paths for -Adb, -Aapt and -ApkSigner. If multiple devices are attached, select -Serial locally. Authorize USB debugging only on your trusted computer. It reads the installed base APK into a temporary directory, verifies both APK signatures and compares package, current signer set and version code. It never calls install/uninstall/clear. It rejects signer mismatch, different package and non-newer version, and does not prove actual installation or settings compatibility. The extracted base APK is deleted in a finally block. Run -SelfTest without a device to test policy. Fresh installs require a separate procedure.
 
 ### Optional Windows save preview
@@ -37,3 +39,13 @@ Close the game and use `Save-NexusGameBackup.ps1 -Ludusavi <path-to-ludusavi.exe
 To inspect a snapshot in Ludusavi, select the `NexusSave-*` directory as the restore source and preview the exact game. Restore to live Windows paths remains a deliberate action in Ludusavi. The Windows runtime CI option checks the official pinned Ludusavi 0.31.0 binary against synthetic saves. [Ludusavi backup structure](https://github.com/mtkennerly/ludusavi/blob/v0.31.0/docs/help/backup-structure.md)
 
 G01 remains pending owner signing and physical upgrade/migration checks. Windows production installer, signed distribution, actual GUI validation, encrypted transport and host compatibility remain release work.
+
+### Assemble an integrated development kit
+
+Download the original artifact ZIPs for the ARM64 Foundation APK, Windows Companion and x64 MSI from successful push or manual workflows on the same commit. Keep the outer GitHub ZIPs intact. From a shell with Python 3.10+, GitHub CLI and Android Build Tools, run the command below with the full 40-character commit and the three artifact IDs. On Windows, pass the trusted SDK paths for `--apksigner` and `--aapt` if needed.
+
+```text
+python tools/assemble_beta_kit.py --commit COMMIT --android APK_ID apk-artifact.zip --windows ZIP_ID windows-artifact.zip --msi MSI_ID msi-artifact.zip --output Pocket-Nexus-beta.zip
+```
+
+The assembler verifies GitHub's archive hashes, the Windows checksums and internal manifest, and the Android package, ABI and signing certificate before publishing the kit. It preserves existing output files. The kit includes the source and run receipts in BUILD.json and file hashes in SHA256SUMS. Compare the APK signing identity with the actual installation before upgrading.

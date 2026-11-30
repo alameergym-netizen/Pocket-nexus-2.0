@@ -2287,20 +2287,52 @@ function Show-NexusVibepollo {
     $actions = New-Object System.Windows.Forms.FlowLayoutPanel
     $actions.Dock = "Fill"
     $actions.WrapContents = $false
+    $poll = New-Object System.Windows.Forms.Timer
+    $poll.Interval = 100
+    $pending = @{ Task = $null; Cancellation = $null; Verify = $false }
+    $inputs = New-Object "System.Collections.Generic.List[System.Windows.Forms.Control]"
+    foreach ($field in @($port, $browse, $token)) { $inputs.Add($field) }
+    $setBusy = {
+        param([bool]$busy)
+        foreach ($control in $inputs) { $control.Enabled = -not $busy }
+    }.GetNewClosure()
+    $poll.add_Tick({
+        if ($null -eq $pending.Task -or -not $pending.Task.IsCompleted) { return }
+        $poll.Stop()
+        try {
+            $result = $pending.Task.GetAwaiter().GetResult()
+            $details.Text = if ($pending.Verify) { $result.Save($settings) } else { $result }
+        } catch { $details.Text = $_.Exception.GetBaseException().Message }
+        finally {
+            $pending.Task = $null
+            $pending.Cancellation.Dispose()
+            $pending.Cancellation = $null
+            & $setBusy $false
+        }
+    }.GetNewClosure())
+    $start = {
+        param([bool]$verify)
+        if ($null -ne $pending.Task) { return }
+        $pending.Verify = $verify
+        $pending.Cancellation = New-Object System.Threading.CancellationTokenSource
+        try {
+            if ($verify) {
+                $pending.Task = [PocketNexus.NexusVibepollo]::VerifyAsync([int]$port.Value, $certificate.Text, $token.Text, $pending.Cancellation.Token)
+            } else {
+                $pending.Task = [PocketNexus.NexusVibepollo]::CheckSavedAsync($settings, $pending.Cancellation.Token)
+            }
+            $details.Text = "Checking the local host..."
+            & $setBusy $true
+            $poll.Start()
+        } catch {
+            $details.Text = $_.Exception.GetBaseException().Message
+            $pending.Cancellation.Dispose()
+            $pending.Cancellation = $null
+        } finally { if ($verify) { $token.Clear() } }
+    }.GetNewClosure()
     $commands = @(
-        @{ Label = "Verify and save"; Handler = {
-            $dialog.UseWaitCursor = $true
-            try {
-                $details.Text = [PocketNexus.NexusVibepollo]::Configure($settings, [int]$port.Value, $certificate.Text, $token.Text)
-            } catch { $details.Text = $_.Exception.GetBaseException().Message }
-            finally { $token.Clear(); $dialog.UseWaitCursor = $false }
-        } },
-        @{ Label = "Refresh saved"; Handler = {
-            $dialog.UseWaitCursor = $true
-            try { $details.Text = [PocketNexus.NexusVibepollo]::CheckSaved($settings) }
-            catch { $details.Text = $_.Exception.GetBaseException().Message }
-            finally { $dialog.UseWaitCursor = $false }
-        } },
+        @{ Label = "Verify and save"; Handler = { & $start $true } },
+        @{ Label = "Refresh saved"; Handler = { & $start $false } },
         @{ Label = "Forget"; Handler = {
             try {
                 [IO.File]::Delete($settings)
@@ -2313,6 +2345,7 @@ function Show-NexusVibepollo {
         $button = New-Object System.Windows.Forms.Button
         $button.Text = $command.Label
         $button.AutoSize = $true
+        if ($command.Label -ne "Close") { $inputs.Add($button) }
         $button.add_Click($command.Handler.GetNewClosure())
         $actions.Controls.Add($button)
     }
@@ -2320,7 +2353,15 @@ function Show-NexusVibepollo {
     $layout.SetColumnSpan($actions, 2)
     $dialog.Controls.Add($layout)
     try { [void]$dialog.ShowDialog($script:hostDashboard) }
-    finally { $dialog.Dispose() }
+    finally {
+        $poll.Stop()
+        $poll.Dispose()
+        if ($null -ne $pending.Cancellation) {
+            $pending.Cancellation.Cancel()
+            $pending.Cancellation.Dispose()
+        }
+        $dialog.Dispose()
+    }
 }
 
 function Show-HostGpuTelemetry {
