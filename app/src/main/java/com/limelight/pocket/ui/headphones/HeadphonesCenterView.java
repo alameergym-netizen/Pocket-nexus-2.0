@@ -126,6 +126,8 @@ public final class HeadphonesCenterView extends LinearLayout {
 
         LinearLayout cells = new LinearLayout(context);
         cells.setOrientation(HORIZONTAL);
+        // Left stays on the left and Right on the right in every language: they name the ears
+        cells.setLayoutDirection(LAYOUT_DIRECTION_LTR);
         left = new BatteryCell(context, R.string.horizon_hp_left, R.id.horizon_hp_left);
         box = new BatteryCell(context, R.string.horizon_hp_case, R.id.horizon_hp_case);
         right = new BatteryCell(context, R.string.horizon_hp_right, R.id.horizon_hp_right);

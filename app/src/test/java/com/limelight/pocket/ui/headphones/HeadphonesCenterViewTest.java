@@ -167,6 +167,19 @@ public class HeadphonesCenterViewTest {
     }
 
     @Test
+    @Config(qualifiers = "ar-w640dp-h360dp-land-xhdpi")
+    public void theLeftEarbudStaysOnTheLeftInRightToLeftLanguages() {
+        view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        view.bind(live(Mode.OFF, null));
+        heightDp();
+        int[] left = new int[2];
+        int[] right = new int[2];
+        view.findViewById(R.id.horizon_hp_left).getLocationInWindow(left);
+        view.findViewById(R.id.horizon_hp_right).getLocationInWindow(right);
+        assertTrue("left " + left[0] + " vs right " + right[0], left[0] < right[0]);
+    }
+
+    @Test
     public void permissionShowsOnlyTheWayForward() {
         view.bind(new State(Phase.PERMISSION, null, null, null, null, null, null, null, 0));
         assertEquals(View.VISIBLE, v(R.id.horizon_hp_allow).getVisibility());
