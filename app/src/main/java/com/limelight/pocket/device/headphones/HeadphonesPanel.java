@@ -130,7 +130,7 @@ public final class HeadphonesPanel {
 
     /** Two panes when the menu card can be wide enough (it widens to the screen, up to 660 dp). */
     private static boolean wideFor(Activity a) {
-        return a.getResources().getConfiguration().screenWidthDp - 24 >= 520;
+        return a.getResources().getConfiguration().screenWidthDp - 24 >= 560;
     }
 
     // ---- Opening ---------------------------------------------------------------------------
