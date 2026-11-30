@@ -331,7 +331,14 @@ public class StreamMenuView extends FrameLayout {
     public void setPlacement(boolean atEnd, int widthDp) {
         endSide = atEnd;
         LayoutParams lp = (LayoutParams) card.getLayoutParams();
-        lp.width = dp(widthDp);
+        if (showing && !stack.isEmpty() && page().content != null) {
+            // A view page is open: it keeps its width; this becomes the width to return to
+            savedCardWidth = dp(widthDp);
+        } else {
+            // A new placement replaces any width remembered from an earlier view page
+            savedCardWidth = Integer.MIN_VALUE;
+            lp.width = dp(widthDp);
+        }
         lp.gravity = atEnd ? Gravity.END : Gravity.START;
         lp.setMargins(atEnd ? 0 : dp(10), dp(10), atEnd ? dp(10) : 0, dp(10));
         lp.setMarginStart(atEnd ? 0 : dp(10));

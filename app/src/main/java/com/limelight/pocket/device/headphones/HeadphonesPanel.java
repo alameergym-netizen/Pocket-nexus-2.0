@@ -130,7 +130,7 @@ public final class HeadphonesPanel {
 
     /** Two panes when the menu card can be wide enough (it widens to the screen, up to 660 dp). */
     private static boolean wideFor(Activity a) {
-        return a.getResources().getConfiguration().screenWidthDp - 24 >= 520;
+        return a.getResources().getConfiguration().screenWidthDp - 24 >= 560;
     }
 
     // ---- Opening ---------------------------------------------------------------------------
@@ -379,6 +379,16 @@ public final class HeadphonesPanel {
         pending = null;
         boolean observed = r.noise != null && (r.status == HeadphonesBluetooth.Status.OBSERVED
                 || r.status == HeadphonesBluetooth.Status.PARTIAL);
+        if (cancelled && !observed) {
+            // The user pressed Cancel: say so, not "no answer"; nothing marks a mode until Refresh
+            if (wasWrite && r.noise != null) noise = r.noise;
+            ready = false;
+            auto = false;
+            queued = null;
+            phase = Phase.STOPPED;
+            publish();
+            return;
+        }
         if (wasWrite) {
             // The write's own readback is the truth until the follow-up read
             if (r.noise != null) noise = r.noise;

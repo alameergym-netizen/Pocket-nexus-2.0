@@ -37,6 +37,8 @@ Controller mappings that must stay unchanged:
 - [ ] The same Center opens from Home (Up from the hero to the "Buds" chip, then A), from Settings → Device and Audio, and from the in-stream menu. B returns the stream with no button reaching the game.
 - [ ] Leaving the Center mid-command, or pressing Home, cancels the command, and the earbuds stay on a mode they report.
 - [ ] TalkBack reads each mode with its state, and each battery as one item (for example "Case, 40 percent, charging").
+- [ ] Pressing Cancel during a read or a mode change shows "Stopped · press Refresh to read the earbuds again" (not "No answer") with no mode filled, and Refresh reads again.
+- [ ] After leaving the Center, the next Settings, Device or in-stream menu opens at its usual width, not the Center's wider one.
 
 ## Accessibility and motion (#141 and earlier)
 - [ ] Android "Remove animations" on: Home, Library and Studio crossfades stop, and the Look tab's Animations row explains why.

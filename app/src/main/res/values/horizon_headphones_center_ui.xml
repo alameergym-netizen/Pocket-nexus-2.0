@@ -67,6 +67,7 @@
     <string name="horizon_hp_phase_applying">Applying %1$s…</string>
     <string name="horizon_hp_phase_unverified">Connected, but this model can\'t be controlled here</string>
     <string name="horizon_hp_phase_unreachable">No answer · take the earbuds out of the case</string>
+    <string name="horizon_hp_phase_stopped">Stopped · press Refresh to read the earbuds again</string>
     <string name="horizon_hp_phase_paused">Paused while another screen is open</string>
 
     <string name="horizon_hp_fresh_none">Not read yet · refreshes on its own</string>

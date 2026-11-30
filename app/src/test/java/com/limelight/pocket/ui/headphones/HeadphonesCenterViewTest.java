@@ -154,6 +154,32 @@ public class HeadphonesCenterViewTest {
     }
 
     @Test
+    public void aCancelledReadSaysStoppedMarksNothingAndOffersRefresh() {
+        view.bind(new State(Phase.READING, "Buds", null, null, null, null, null, null, 0));
+        assertEquals("busy: the button cancels", activity.getString(R.string.horizon_hp_cancel),
+                v(R.id.horizon_hp_refresh).getText().toString());
+        view.bind(new State(Phase.STOPPED, "Buds", null, null, null, Mode.ANC, Level.DEEP, null, 5));
+        assertEquals(activity.getString(R.string.horizon_hp_phase_stopped), v(R.id.horizon_hp_status).getText());
+        assertTrue(!v(R.id.horizon_hp_mode_anc).isSelected());
+        assertEquals(activity.getString(R.string.horizon_hp_refresh), v(R.id.horizon_hp_refresh).getText().toString());
+        v(R.id.horizon_hp_refresh).performClick();
+        assertEquals("refresh", asked.get(0));
+    }
+
+    @Test
+    @Config(qualifiers = "ar-w640dp-h360dp-land-xhdpi")
+    public void theLeftEarbudStaysOnTheLeftInRightToLeftLanguages() {
+        view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        view.bind(live(Mode.OFF, null));
+        heightDp();
+        int[] left = new int[2];
+        int[] right = new int[2];
+        view.findViewById(R.id.horizon_hp_left).getLocationInWindow(left);
+        view.findViewById(R.id.horizon_hp_right).getLocationInWindow(right);
+        assertTrue("left " + left[0] + " vs right " + right[0], left[0] < right[0]);
+    }
+
+    @Test
     public void permissionShowsOnlyTheWayForward() {
         view.bind(new State(Phase.PERMISSION, null, null, null, null, null, null, null, 0));
         assertEquals(View.VISIBLE, v(R.id.horizon_hp_allow).getVisibility());
