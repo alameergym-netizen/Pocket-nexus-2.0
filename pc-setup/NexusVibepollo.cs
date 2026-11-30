@@ -12,6 +12,7 @@ namespace PocketNexus
     using System.Text;
     using System.Text.RegularExpressions;
     using System.Threading;
+    using System.Threading.Tasks;
 
     public static class NexusVibepollo
     {
@@ -60,27 +61,73 @@ namespace PocketNexus
 
         public static string Configure(string settings, int port, string certificatePath, string token)
         {
+            return Verify(port, certificatePath, token, CancellationToken.None).Save(settings);
+        }
+
+        public static Task<VerifiedConfiguration> VerifyAsync(int port, string certificatePath, string token,
+                CancellationToken cancellation)
+        {
+            return Task.Run(() => Verify(port, certificatePath, token, cancellation), cancellation);
+        }
+
+        static VerifiedConfiguration Verify(int port, string certificatePath, string token, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
             string fingerprint = Fingerprint(certificatePath);
-            string summary = Check(port, fingerprint, token);
-            byte[] encrypted = ProtectedData.Protect(
-                Encoding.ASCII.GetBytes(token), StoragePurpose, DataProtectionScope.CurrentUser);
-            string temporary = settings + "." + Guid.NewGuid().ToString("N");
+            string summary = Check(port, fingerprint, token, cancellation);
+            byte[] secret = Encoding.ASCII.GetBytes(token);
             try
             {
-                File.WriteAllLines(temporary, new[] { port.ToString(CultureInfo.InvariantCulture),
-                    fingerprint, Convert.ToBase64String(encrypted) }, Encoding.ASCII);
-                if (File.Exists(settings)) File.Replace(temporary, settings, null);
-                else File.Move(temporary, settings);
+                cancellation.ThrowIfCancellationRequested();
+                byte[] encrypted = ProtectedData.Protect(secret, StoragePurpose, DataProtectionScope.CurrentUser);
+                return new VerifiedConfiguration(summary, new[] { port.ToString(CultureInfo.InvariantCulture),
+                    fingerprint, Convert.ToBase64String(encrypted) });
             }
-            finally
+            finally { Array.Clear(secret, 0, secret.Length); }
+        }
+
+        public sealed class VerifiedConfiguration
+        {
+            readonly string summary;
+            readonly string[] lines;
+
+            internal VerifiedConfiguration(string summary, string[] lines)
             {
-                if (File.Exists(temporary)) File.Delete(temporary);
+                this.summary = summary;
+                this.lines = lines;
             }
-            return summary;
+
+            // The foreground caller owns publication and may discard a late verification.
+            public string Save(string settings)
+            {
+                string temporary = settings + "." + Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllLines(temporary, lines, Encoding.ASCII);
+                    if (File.Exists(settings)) File.Replace(temporary, settings, null);
+                    else File.Move(temporary, settings);
+                }
+                finally
+                {
+                    if (File.Exists(temporary)) File.Delete(temporary);
+                }
+                return summary;
+            }
+        }
+
+        public static Task<string> CheckSavedAsync(string settings, CancellationToken cancellation)
+        {
+            return Task.Run(() => CheckSaved(settings, cancellation), cancellation);
         }
 
         public static string CheckSaved(string settings)
         {
+            return CheckSaved(settings, CancellationToken.None);
+        }
+
+        static string CheckSaved(string settings, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
             if (!File.Exists(settings)) return "Vibepollo status is not configured.";
             if (new FileInfo(settings).Length > 4096) throw new InvalidOperationException("Invalid saved settings.");
             string[] lines = File.ReadAllLines(settings, Encoding.ASCII);
@@ -89,11 +136,11 @@ namespace PocketNexus
                 throw new InvalidOperationException("Invalid saved settings.");
             byte[] secret = ProtectedData.Unprotect(
                 Convert.FromBase64String(lines[2]), StoragePurpose, DataProtectionScope.CurrentUser);
-            try { return Check(port, lines[1], Encoding.ASCII.GetString(secret)); }
+            try { return Check(port, lines[1], Encoding.ASCII.GetString(secret), cancellation); }
             finally { Array.Clear(secret, 0, secret.Length); }
         }
 
-        internal static string Check(int port, string pin, string token)
+        internal static string Check(int port, string pin, string token, CancellationToken cancellation = default(CancellationToken))
         {
             if (port < 1024 || port > 65535 || pin == null || !PinPattern.IsMatch(pin) ||
                     token == null || !TokenPattern.IsMatch(token))
@@ -123,6 +170,7 @@ namespace PocketNexus
 
             try
             {
+                using (cancellation.Register(request.Abort))
                 using (var deadline = new Timer(delegate { request.Abort(); }, null, TimeoutMs, Timeout.Infinite))
                 using (var response = (HttpWebResponse)request.GetResponse())
                 {
@@ -143,6 +191,7 @@ namespace PocketNexus
                         }
                         payload.Position = 0;
                         var metadata = (Metadata)new DataContractJsonSerializer(typeof(Metadata)).ReadObject(payload);
+                        cancellation.ThrowIfCancellationRequested();
                         return Summarize(metadata);
                     }
                 }
@@ -151,6 +200,7 @@ namespace PocketNexus
             {
                 using (var response = error.Response as HttpWebResponse)
                 {
+                    cancellation.ThrowIfCancellationRequested();
                     if (response != null && (response.StatusCode == HttpStatusCode.Forbidden ||
                             response.StatusCode == HttpStatusCode.Unauthorized))
                         throw new InvalidOperationException("The host rejected the token or its GET /api/metadata scope.");
@@ -158,6 +208,11 @@ namespace PocketNexus
                         throw new InvalidOperationException("The local management certificate did not match or has expired.");
                     throw new InvalidOperationException("Could not read the local Vibepollo management API.");
                 }
+            }
+            catch (IOException)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                throw new InvalidOperationException("Could not read the local Vibepollo management API.");
             }
             catch (SerializationException)
             {

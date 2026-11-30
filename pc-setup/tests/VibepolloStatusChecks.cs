@@ -2,6 +2,7 @@ namespace PocketNexus
 {
     using System;
     using System.IO;
+    using System.Linq;
     using System.Net;
     using System.Net.Security;
     using System.Net.Sockets;
@@ -9,6 +10,7 @@ namespace PocketNexus
     using System.Security.Cryptography.X509Certificates;
     using System.Text;
     using System.Threading;
+    using System.Windows.Forms;
 
     public static class VibepolloStatusChecks
     {
@@ -74,6 +76,95 @@ namespace PocketNexus
             }
             finally { redirectTarget.Stop(); }
             return checks.ToArray();
+        }
+
+        public static void CheckWindow(X509Certificate2 certificate, string directory, Action show)
+        {
+            string settings = Path.Combine(directory, "vibepollo-status.txt");
+            string certFile = Path.Combine(directory, "public.cer");
+            using (var received = new ManualResetEvent(false))
+            using (var release = new ManualResetEvent(false))
+            using (var cancellation = new CancellationTokenSource())
+            using (var server = new Endpoint(certificate, request =>
+            {
+                received.Set();
+                release.WaitOne(10000);
+                return Response("200 OK", Metadata);
+            }))
+            {
+                // A cancelled request must finish before the endpoint releases the response.
+                var task = NexusVibepollo.VerifyAsync(server.Port, certFile, Token, cancellation.Token);
+                if (!received.WaitOne(4000)) throw new Exception("Missing asynchronous request");
+                cancellation.Cancel();
+                if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(2000) || !task.IsCanceled)
+                    throw new Exception("Metadata request did not cancel");
+                release.Set();
+                var verified = NexusVibepollo.VerifyAsync(server.Port, certFile, Token, CancellationToken.None)
+                    .GetAwaiter().GetResult();
+                if (File.Exists(settings)) throw new Exception("Worker published unclaimed settings");
+                verified.Save(settings);
+                string previous = File.ReadAllText(settings);
+                foreach (bool verify in new[] { false, true })
+                {
+                    release.Reset();
+                    received.Reset();
+                    int stage = 0;
+                    Exception failure = null;
+                    var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                    using (var heartbeat = new System.Windows.Forms.Timer { Interval = 40 })
+                    {
+                        heartbeat.Tick += delegate
+                        {
+                            var form = Application.OpenForms.Cast<Form>()
+                                .FirstOrDefault(f => f.Text == "Vibepollo status | Nexus Host");
+                            if (form == null) return;
+                            try
+                            {
+                                if (elapsed.ElapsedMilliseconds > 8000)
+                                    throw new Exception("Vibepollo window timed out");
+                                var fields = AllControls(form).ToList();
+                                var verifyButton = fields.OfType<Button>().Single(b => b.Text == "Verify and save");
+                                var refresh = fields.OfType<Button>().Single(b => b.Text == "Refresh saved");
+                                if (stage == 0)
+                                {
+                                    fields.OfType<NumericUpDown>().Single().Value = server.Port;
+                                    fields.OfType<TextBox>().Single(t => t.AccessibleName == "Public host certificate path").Text = certFile;
+                                    fields.OfType<TextBox>().Single(t => t.UseSystemPasswordChar).Text = Token;
+                                    stage = 1;
+                                    (verify ? verifyButton : refresh).PerformClick();
+                                }
+                                else if (received.WaitOne(0))
+                                {
+                                    var close = fields.OfType<Button>().Single(b => b.Text == "Close");
+                                    if (refresh.Enabled || verifyButton.Enabled || !close.Enabled ||
+                                            (verify && fields.OfType<TextBox>().Single(t => t.UseSystemPasswordChar).TextLength != 0))
+                                        throw new Exception("Busy window availability or credential clearing failed");
+                                    stage = 2;
+                                    close.PerformClick();
+                                }
+                            }
+                            catch (Exception error) { failure = error; form.Close(); }
+                        };
+                        heartbeat.Start();
+                        try { show(); }
+                        finally { heartbeat.Stop(); release.Set(); }
+                    }
+                    if (failure != null) throw failure;
+                    if (stage != 2 || File.ReadAllText(settings) != previous)
+                        throw new Exception("Closing a pending lookup changed saved credentials");
+                    // Drain the single-threaded fixture before blocking its next response.
+                    NexusVibepollo.CheckSavedAsync(settings, CancellationToken.None).GetAwaiter().GetResult();
+                }
+            }
+        }
+
+        static System.Collections.Generic.IEnumerable<Control> AllControls(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                yield return control;
+                foreach (Control child in AllControls(control)) yield return child;
+            }
         }
 
         static bool Fails(Action action)
