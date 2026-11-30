@@ -3,8 +3,11 @@ package com.limelight.pocket;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
+import android.net.NetworkInfo;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -62,31 +65,56 @@ public final class ConnectionCheck {
     }
 
     public static void run(Context context, final List<ComputerDetails> pcs, final Done done) {
-        final Context c = context.getApplicationContext();
-        final Handler main = new Handler(Looper.getMainLooper());
-        new Thread(() -> {
-            Result r = new Result();
-            wifi(c, r);
-            for (ComputerDetails pc : pcs) {
-                if (pc.activeAddress == null || pc.activeAddress.address == null) {
-                    continue;
+        run(context, pcs, new CancellationSignal(), done);
+    }
+
+    static Thread run(Context context, List<ComputerDetails> pcs, CancellationSignal read, Done done) {
+        Context app = context.getApplicationContext();
+        Handler main = new Handler(Looper.getMainLooper());
+        Thread worker = new Thread(() -> {
+            try {
+                if (read.isCanceled()) return;
+                Result result = new Result();
+                wifi(app, result);
+                for (ComputerDetails pc : pcs) {
+                    if (read.isCanceled()) return;
+                    ComputerDetails.AddressTuple address = pc.activeAddress;
+                    if (address != null && address.address != null) {
+                        result.pcs.add(ping(pc.name, address.address, address.port > 0 ? address.port : 47989, read));
+                    }
                 }
-                r.pcs.add(ping(pc.name, pc.activeAddress.address, pc.activeAddress.port > 0 ? pc.activeAddress.port : 47989));
+                if (read.isCanceled()) return;
+                advise(app, result);
+                main.post(() -> {
+                    if (!read.isCanceled()) done.onResult(result);
+                });
+            } finally {
+                read.setOnCancelListener(null);
             }
-            advise(c, r);
-            main.post(() -> done.onResult(r));
-        }, "pocket-connection-check").start();
+        }, "pocket-connection-check");
+        read.setOnCancelListener(worker::interrupt);
+        worker.start();
+        return worker;
     }
 
     @SuppressWarnings("deprecation")
     private static void wifi(Context c, Result r) {
         ConnectivityManager cm = (ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (cm != null) {
+        if (cm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
             if (nc != null) {
                 r.wifi = nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-                r.usb = nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) || nc.hasTransport(NetworkCapabilities.TRANSPORT_USB);
+                r.usb = nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                        (Build.VERSION.SDK_INT >= 31 && nc.hasTransport(NetworkCapabilities.TRANSPORT_USB));
                 r.vpn = nc.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
+            }
+        }
+        else if (cm != null) {
+            NetworkInfo active = cm.getActiveNetworkInfo();
+            if (active != null && active.isConnected()) {
+                r.wifi = active.getType() == ConnectivityManager.TYPE_WIFI;
+                r.usb = active.getType() == ConnectivityManager.TYPE_ETHERNET;
+                r.vpn = active.getType() == ConnectivityManager.TYPE_VPN;
             }
         }
         WifiManager wm = (WifiManager) c.getSystemService(Context.WIFI_SERVICE);
@@ -105,11 +133,11 @@ public final class ConnectionCheck {
     }
 
     /** Ten knocks on the PC's door: how long each answer took, and how many never came. */
-    private static Pc ping(String name, String host, int port) {
+    private static Pc ping(String name, String host, int port, CancellationSignal read) {
         int tries = 10;
         List<Long> times = new ArrayList<>();
         int lost = 0;
-        for (int i = 0; i < tries; i++) {
+        for (int i = 0; i < tries && !read.isCanceled(); i++) {
             long t0 = System.nanoTime();
             try (Socket s = new Socket()) {
                 s.setTcpNoDelay(true);
@@ -119,7 +147,7 @@ public final class ConnectionCheck {
                 lost++;
             }
             try {
-                Thread.sleep(120);
+                if (i + 1 < tries && !read.isCanceled()) Thread.sleep(120);
             } catch (InterruptedException e) {
                 break;
             }
