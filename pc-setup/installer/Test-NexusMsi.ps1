@@ -21,6 +21,7 @@ function Invoke-Installer([string]$Operation, [string]$Package, [string]$Label, 
 $install = Join-Path $env:LOCALAPPDATA 'PocketNexus\NexusHost-msi-dev'
 $preserved = Join-Path $env:LOCALAPPDATA ('ArtemisPocket\nexus-msi-ci-' + [Guid]::NewGuid().ToString('N'))
 $linkPath = Join-Path ([Environment]::GetFolderPath('Programs')) 'Pocket Nexus Host Development\Pocket Nexus Host Development.lnk'
+$desktopLink = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Pocket Nexus Host Development.lnk'
 $registry = 'HKCU:\Software\Pocket Nexus\Host MSI Development'
 Add-Type -TypeDefinition @'
 using System.Runtime.InteropServices;
@@ -49,7 +50,7 @@ function Installed-Product([string]$Label) {
     return [pscustomobject]@{ Code = $code; Version = Get-InstalledVersion $code }
 }
 
-if ([IO.Directory]::Exists($install) -or [IO.File]::Exists($linkPath) -or (Test-Path -LiteralPath $registry)) {
+if ([IO.Directory]::Exists($install) -or [IO.File]::Exists($linkPath) -or [IO.File]::Exists($desktopLink) -or (Test-Path -LiteralPath $registry)) {
     throw 'Run the MSI lifecycle fixture in an isolated Windows user profile.'
 }
 [void][IO.Directory]::CreateDirectory($LogDirectory)
@@ -66,12 +67,14 @@ try {
     Check ($null -ne $first.Version) 'the installed product is registered for the current user'
     $shell = New-Object -ComObject WScript.Shell
     $link = $shell.CreateShortcut($linkPath)
-    $expectedTarget = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $expectedTarget = Join-Path $install 'PocketNexus.exe'
     $expectedScript = Join-Path $install 'PocketNexus-PC.ps1'
-    Check ($link.TargetPath -eq $expectedTarget) ("the shortcut uses Windows PowerShell ($($link.TargetPath))")
+    Check ($link.TargetPath -eq $expectedTarget) ("the shortcut uses the native launcher ($($link.TargetPath))")
     Check ($link.WorkingDirectory.TrimEnd([char]92) -eq $install) ("the shortcut works from the installation directory ($($link.WorkingDirectory))")
-    Check ($link.Arguments -match '^-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "([^"]+)" -Background$' -and
-        $Matches[1] -eq $expectedScript) ("the shortcut launches the installed script on demand ($($link.Arguments))")
+    Check ([string]::IsNullOrEmpty($link.Arguments)) 'Start menu launches the visible dashboard by default'
+    Check ([IO.File]::Exists($desktopLink) -and $shell.CreateShortcut($desktopLink).TargetPath -eq $expectedTarget) 'desktop shortcut targets the native launcher'
+    $smoke = Start-Process -FilePath $link.TargetPath -WorkingDirectory $link.WorkingDirectory -ArgumentList '--smoke-test' -Wait -PassThru
+    Check ($smoke.ExitCode -eq 0) 'installed native launcher opens the real dashboard in isolated UI smoke mode'
 
     $manifest = Get-Content -LiteralPath (Join-Path $install 'SHA256-MANIFEST.json') -Raw | ConvertFrom-Json
     foreach ($item in $manifest.files.PSObject.Properties) {
@@ -91,7 +94,7 @@ try {
 
     Invoke-Installer '/x' $Newer 'uninstall'
     $newerInstalled = $false
-    Check (-not [IO.File]::Exists($linkPath) -and -not [IO.File]::Exists($expectedScript) -and
+    Check (-not [IO.File]::Exists($linkPath) -and -not [IO.File]::Exists($desktopLink) -and -not [IO.File]::Exists($expectedTarget) -and -not [IO.File]::Exists($expectedScript) -and
         $null -eq (Get-InstalledVersion $second.Code)) 'uninstall removes the registered version and its shortcut'
     Check ([IO.File]::ReadAllText($preserved) -eq 'keep legacy companion data') 'install, upgrade, and removal preserve legacy user data'
 } finally {
