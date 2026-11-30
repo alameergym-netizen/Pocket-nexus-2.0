@@ -1,12 +1,13 @@
 # Read-only APK upgrade preflight. Does not install, uninstall, clear data or change device settings.
-# Requires adb, aapt and apksigner from a trusted Android SDK installation.
+# Requires trusted SDK aapt and apksigner. Only the connected-device check also requires adb.
 param(
     [string]$Apk,
     [string]$Adb = "adb",
     [string]$Aapt = "aapt",
     [string]$ApkSigner = "apksigner.bat",
     [string]$Serial,
-    [switch]$SelfTest
+    [switch]$SelfTest,
+    [string]$PreviousApk
 )
 $ErrorActionPreference = "Stop"
 function Read-ApkIdentity([string[]]$Badging, [string[]]$Certs) {
@@ -59,11 +60,30 @@ function Inspect-Apk([string]$Path) {
     $certs = @(Invoke-Checked $ApkSigner @("verify", "--print-certs", $Path))
     return Read-ApkIdentity $badging $certs
 }
+function Write-Comparison($Previous, $Candidate, [string]$Label) {
+    $result = Compare-Upgrade $Previous $Candidate
+    Write-Host ("{0} package: {1} (version {2})" -f $Label, $Previous.Package, $Previous.Version)
+    Write-Host ("{0} certificate SHA-256: {1}" -f $Label, $Previous.Signers)
+    Write-Host ("Candidate package: {0} (version {1})" -f $Candidate.Package, $Candidate.Version)
+    Write-Host ("Candidate certificate SHA-256: " + $Candidate.Signers)
+    Write-Host ("Result: " + $result)
+    if ($result -ne "COMPATIBLE_IDENTITY") {
+        Write-Host "Keep your existing installation and data. Obtain a compatible build for an in-place update."
+        exit 2
+    }
+    Write-Host "Package, current signer and increasing version agree. Physical upgrade and data migration require separate verification."
+}
 if (-not $Apk) { throw "Specify -Apk and trusted SDK tools. Use -SelfTest for offline policy tests." }
 $apkPath = (Resolve-Path -LiteralPath $Apk).Path
 $candidate = Inspect-Apk $apkPath
 if ($candidate.Package -notin @("com.pocketnexus.console", "com.pocketnexus.console.debug", "com.pocketnexus.console.preview")) {
     throw "Not a recognized Pocket Nexus 2.0 package."
+}
+if ($PreviousApk) {
+    if ($Serial) { throw "Choose either -PreviousApk for two files or -Serial for an installed app." }
+    $previous = Inspect-Apk (Resolve-Path -LiteralPath $PreviousApk).Path
+    Write-Comparison $previous $candidate "Previous APK"
+    exit 0
 }
 $adbArgs = @()
 if ($Serial) { $adbArgs += @("-s", $Serial) }
@@ -82,16 +102,7 @@ try {
     $local = Join-Path $temp "base.apk"
     Invoke-Checked $Adb ($adbArgs + @("pull", $remote, $local)) | Out-Null
     $installed = Inspect-Apk $local
-    $result = Compare-Upgrade $installed $candidate
-    Write-Host ("Package: " + $package)
-    Write-Host ("Installed version code: " + $installed.Version)
-    Write-Host ("Candidate version code: " + $candidate.Version)
-    Write-Host ("Result: " + $result)
-    if ($result -ne "COMPATIBLE_IDENTITY") {
-        Write-Host "Do not uninstall the installed app. Keep a backup and obtain a compatible build."
-        exit 2
-    }
-    Write-Host "Package, current signer and version agree. Back up settings; this is not proof of data migration or installation success."
+    Write-Comparison $installed $candidate "Installed"
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }
