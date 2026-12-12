@@ -2,7 +2,8 @@ name: Horizon Foundation CI
 on:
   workflow_dispatch:
   push:
-    branches: [horizon-foundation]
+    # streaming-focus: the streaming-only cleanup, built on its own before it is merged
+    branches: [horizon-foundation, streaming-focus]
   pull_request:
     branches: [horizon-foundation]
 permissions:
@@ -56,6 +57,30 @@ jobs:
           export NEXUS_ROBOLECTRIC_DIR="$RUNNER_TEMP/nexus-robolectric"
           set -o pipefail
           ./gradlew --no-daemon --stacktrace testNonRoot_gameDebugUnitTest --tests 'com.limelight.pocket.*' --tests 'com.limelight.binding.audio.HorizonStreamEqualizerTest' --tests 'com.limelight.binding.audio.HorizonAudioOutputTest' --tests 'com.limelight.binding.input.ControllerSourceOwnershipTest' 2>&1 | tee horizon-tests.log
+      - name: Show build and test errors on the run page
+        if: failure()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          def esc(t):
+              return t.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+          shown, places = 0, []
+          for name in ("horizon-build.log", "horizon-tests.log"):
+              p = pathlib.Path(name)
+              if not p.exists():
+                  continue
+              lines = p.read_text(errors="replace").splitlines()
+              for i, line in enumerate(lines):
+                  m = re.search(r"([\w/.-]+\.(?:java|kt|xml)):(\d+): error: ", line)
+                  if m:
+                      places.append(m.group(1).split("/java/")[-1] + ":" + m.group(2))
+                  if (m or re.search(r"^e: | FAILED$|^FAILURE: |AAPT: error", line)) and shown < 9:
+                      print(f"::error title={name}::" + esc("\n".join(lines[i:i + 5])))
+                      shown += 1
+          if places:
+              print("::error title=All compile errors (" + str(len(places)) + ")::" + esc("\n".join(places)))
+          PY
       - name: Upload diagnostics even if the build or tests fail
         if: always()
         uses: actions/upload-artifact@v4

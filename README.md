@@ -5,14 +5,16 @@
 *(formerly Artemis Pocket)*
 
 A console-style fork of [Artemis](https://github.com/ClassicOldSong/moonlight-android) (Moonlight for Apollo/Sunshine),
-built for the **Retroid Pocket 6** and other Android handhelds.
+built for the **Retroid Pocket 6** and other Android handhelds. It is a streaming client only: open it, pick
+the PC and the game, play. (The launcher it grew into for a while — home screen, retro, cloud, apps, music,
+files — was removed; it stays in the git history.)
 
 ## What's different
 
 - **PC games**: the games installed on the PC (Steam, Epic, GOG) in a console library, started through Apollo's
   Desktop when Apollo has no entry for them; with a linked Steam account, owned games can be installed on the PC
   remotely (needs Pocket Nexus PC on the PC).
-- **Console UI, fully controller-driven**: animated home screen with your PCs, a game library with box-art carousel
+- **Console UI, fully controller-driven**: your PCs on the first screen, a game library with box-art carousel
   and blurred hero art, button hints everywhere (A / B / X / Y / START / L1 / R1).
 - **Streaming over the USB-C cable** — no Wi-Fi, no router, no internet. Plug the cable into the PC and the stream starts.
 - **Menu button**: assign any button (e.g. M1/M2 on the back) to open settings, or the quick menu while streaming.

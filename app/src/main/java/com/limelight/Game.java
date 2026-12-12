@@ -385,7 +385,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         super.onStart();
         if (horizonRejectedSelection) return;
         horizonInputVisible = true;
-        com.limelight.pocket.global.GlobalButtonEngine.streamTookInput();
     }
     private ButtonGestures[] pocketGestures;
     private RadialMenuView radialMenu;
@@ -542,9 +541,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         // We don't want a title bar
         requestWindowFeature(Window.FEATURE_NO_TITLE);
-
-        // Pocket Nexus as the home screen: Home brings the stream back instead of closing it
-        com.limelight.pocket.apps.HomeScreen.streaming = true;
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
@@ -2029,7 +2025,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (!horizonShutdownDispatched) HorizonStreamObserver.instance().ended(horizonStreamTicket);
         super.onDestroy();
         if (instance == this) {
-            com.limelight.pocket.apps.HomeScreen.streaming = false;
             instance = null;
         }
         if (!horizonShutdownDispatched && horizonStopOwner != 0) {
@@ -3173,11 +3168,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         items.add(StreamMenuView.Item.submenu(audioRouteTitle, () -> streamMenu.push(audioRouteTitle,
                 com.limelight.pocket.device.HorizonAudio.streamRouteRows(this))).withIcon("INFO"));
 
-        final String headphonesTitle = getString(R.string.horizon_headphones_center);
-        items.add(StreamMenuView.Item.submenu(headphonesTitle,
-                () -> com.limelight.pocket.device.headphones.HeadphonesPanel.open(this, streamMenu))
-                .withIcon("VOLUME_UP"));
-
         items.add(StreamMenuView.Item.header(getString(R.string.pocket_sm_header_quality)));
         if (horizonCompatibility) {
             items.add(StreamMenuView.Item.info(getString(R.string.horizon_compatibility_start),
@@ -4138,7 +4128,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 }
                 break;
             case ANDROID_HOME:
-                com.limelight.pocket.apps.HomeScreen.openOtherLauncher(this);
+                // The device's own home screen; the stream keeps running behind it
+                startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 break;
             case DISCONNECT:
                 disconnect();

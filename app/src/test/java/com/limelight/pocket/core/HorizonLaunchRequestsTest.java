@@ -1,28 +1,20 @@
 package com.limelight.pocket.core;
-import com.limelight.pocket.home.HomeItem;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class HorizonLaunchRequestsTest {
-    private HorizonLaunchTarget item(String kind, String a, String b, String c, int n) {
-        return HorizonLaunchTarget.from(new HomeItem(kind, "Title", a, b, c, n));
-    }
-    @Test public void pcIdentityDoesNotDependOnLabel() {
-        assertEquals(HorizonLaunchTarget.pc("pc", 12),
-                HorizonLaunchTarget.from(new HomeItem(HomeItem.PC, "Renamed", "pc", "", "", 12)));
+    @Test public void pcIdentityIsHostAndApp() {
+        assertEquals(HorizonLaunchTarget.pc("pc", 12), HorizonLaunchTarget.pc("pc", 12));
         assertNotEquals(HorizonLaunchTarget.pc("pc",12), HorizonLaunchTarget.pc("pc2",12));
     }
-    @Test public void nativeStoreAndRetroRootAreDistinct() {
-        assertNotEquals(item(HomeItem.NATIVE,"gamenative","STEAM","",7),
-                item(HomeItem.NATIVE,"gamenative","GOG","",7));
-        assertEquals(item(HomeItem.NATIVE,"gamenative","","",7),
-                item(HomeItem.NATIVE,"gamenative","steam","",7));
-        assertNotEquals(item(HomeItem.RETRO,"ps2","game.iso","sd",0),
-                item(HomeItem.RETRO,"ps2","game.iso","usb",0));
+    @Test public void pcLibraryGamesAreDistinctFromStreamsAndEachOther() {
+        assertEquals(HorizonLaunchTarget.pcLibrary("pc", 7, "steam://rungameid/7"),
+                HorizonLaunchTarget.pcLibrary("pc", 7, "steam://rungameid/7"));
+        assertNotEquals(HorizonLaunchTarget.pcLibrary("pc", 7, "a"), HorizonLaunchTarget.pcLibrary("pc", 7, "b"));
+        assertNotEquals(HorizonLaunchTarget.pcLibrary("pc", 7, ""), HorizonLaunchTarget.pc("pc", 7));
     }
     @Test public void structuredFieldsAvoidDelimiterCollision() {
-        assertNotEquals(item(HomeItem.RETRO,"a:b","c","",0),
-                item(HomeItem.RETRO,"a","b:c","",0));
+        assertNotEquals(HorizonLaunchTarget.cloud("a:b","c"), HorizonLaunchTarget.cloud("a","b:c"));
     }
     @Test public void repeatDoesNotDispatchSecondGame() {
         HorizonLaunchRequests q = new HorizonLaunchRequests();
@@ -34,8 +26,8 @@ public class HorizonLaunchRequestsTest {
     }
     @Test public void newSelectionInvalidatesOldCallback() {
         HorizonLaunchRequests q = new HorizonLaunchRequests();
-        long first = q.begin(item(HomeItem.RETRO,"ps2","game.iso","sd",0),100);
-        long next = q.begin(item(HomeItem.NEXUS,"files","","",0),200);
+        long first = q.begin(HorizonLaunchTarget.pcLibrary("pc",1,"a"),100);
+        long next = q.begin(HorizonLaunchTarget.pcLibrary("pc",2,"b"),200);
         assertFalse(q.claim(first,210));
         assertTrue(q.claim(next,210));
         assertFalse(q.claim(next,220));
@@ -66,11 +58,11 @@ public class HorizonLaunchRequestsTest {
         assertFalse(q.claim(next,400));
         assertTrue(q.beginPc(HorizonLaunchTarget.pc("pc",2),401)>next);
     }
-    @Test public void longPcWindowDoesNotApplyToRetro() {
+    @Test public void longPcWindowDoesNotApplyToCloud() {
         HorizonLaunchRequests q = new HorizonLaunchRequests();
-        HorizonLaunchTarget retro = item(HomeItem.RETRO,"ps2","game.iso","sd",0);
-        assertEquals(0L,q.beginPc(retro,100));
-        long ticket = q.begin(retro,100);
+        HorizonLaunchTarget cloud = HorizonLaunchTarget.cloud("service","https://example.invalid/game");
+        assertEquals(0L,q.beginPc(cloud,100));
+        long ticket = q.begin(cloud,100);
         assertFalse(q.current(ticket,15101));
     }
     @Test public void activityHandoffClaimsOriginalRequestWithoutSecondBegin() {
@@ -125,12 +117,6 @@ public class HorizonLaunchRequestsTest {
         assertFalse(q.claim(old, 201));
         q.cancel(next);
         assertFalse(q.claim(next, 202));
-    }
-    @Test public void toolsAreNotDebounced() {
-        HorizonLaunchRequests q = new HorizonLaunchRequests();
-        HorizonLaunchTarget t = item(HomeItem.NEXUS,"music","","",0);
-        assertTrue(q.begin(t,100)>0);
-        assertTrue(q.begin(t,101)>0);
     }
     @Test public void observationPairsTargetAndTicketAndRejectsStaleCallback() {
         HorizonStreamObserver o = new HorizonStreamObserver();

@@ -2,6 +2,9 @@ package com.limelight.pocket.device;
 
 import android.app.ActivityManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.BatteryManager;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.os.Build;
@@ -55,6 +58,22 @@ public final class DeviceInfoPanel {
     }
 
     /** The chip's name for a settings row ("Snapdragon 8 Gen 2"), or the board name. */
+    static String batteryLine(Context c) {
+        Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) {
+            return "";
+        }
+        int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+        int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+        boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+        if (level < 0) {
+            return "";
+        }
+        int pct = Math.round(level * 100f / Math.max(1, scale));
+        return c.getString(charging ? R.string.pocket_device_battery_charging : R.string.pocket_device_battery, pct);
+    }
+
     public static String chipLabel() {
         String maker = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? Build.SOC_MANUFACTURER : null;
         String model = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? Build.SOC_MODEL : null;
@@ -132,7 +151,7 @@ public final class DeviceInfoPanel {
                 items.add(StreamMenuView.Item.info(a.getString(R.string.pocket_info_thermal), a.getString(labels[Math.max(0, Math.min(6, st))])));
             }
         }
-        items.add(StreamMenuView.Item.info(a.getString(R.string.pocket_info_battery), DevicePanel.batteryLine(a)));
+        items.add(StreamMenuView.Item.info(a.getString(R.string.pocket_info_battery), batteryLine(a)));
         items.add(StreamMenuView.Item.info(a.getString(R.string.horizon_power_title), HorizonPower.batteryPower(a)));
         items.add(StreamMenuView.Item.note(a.getString(R.string.horizon_power_note)));
 

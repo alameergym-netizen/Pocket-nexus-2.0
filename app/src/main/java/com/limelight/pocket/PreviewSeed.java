@@ -4,27 +4,19 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 
-import com.limelight.pocket.apps.AndroidLibrary;
-import com.limelight.pocket.home.HomeItem;
-import com.limelight.pocket.home.HomeStore;
-
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Locale;
 
 /**
- * For the screenshots the build takes on an Android emulator: settings, Home items and art read
- * from a file the build puts in this app's own folder, so every screen can be seen with games in it.
+ * For the screenshots the build takes on an Android emulator: settings read from a file the
+ * build puts in this app's own folder.
  * Only ever runs on an emulator; on a real handheld it does nothing.
  *
  * seed.txt, one instruction per line (tab separated):
  *   pref  bool|int|string  key  value
- *   pin   kind  name  a  b  c  n            (a Home item, as HomeItem.toLine)
- *   art   package  kind(0-5)  file          (art for an Android app, file next to seed.txt)
  */
 public final class PreviewSeed {
     private PreviewSeed() {}
@@ -80,22 +72,6 @@ public final class PreviewSeed {
                             }
                         }
                         break;
-                    case "pin": {
-                        HomeItem item = HomeItem.parse(line.substring(4));
-                        if (item != null) {
-                            HomeStore.pin(context, item);
-                        }
-                        break;
-                    }
-                    case "art":
-                        if (p.length >= 4) {
-                            File f = new File(dir, p[3]);
-                            if (f.exists()) {
-                                PocketArt.save(context, AndroidLibrary.UUID, AndroidLibrary.idFor(p[1]),
-                                        Integer.parseInt(p[2]), read(f));
-                            }
-                        }
-                        break;
                     default:
                         break;
                 }
@@ -107,18 +83,4 @@ public final class PreviewSeed {
         seed.renameTo(new File(dir, "seed.done"));
     }
 
-    private static byte[] read(File f) throws IOException {
-        try (InputStream in = new FileInputStream(f)) {
-            byte[] data = new byte[(int) f.length()];
-            int off = 0;
-            while (off < data.length) {
-                int n = in.read(data, off, data.length - off);
-                if (n < 0) {
-                    break;
-                }
-                off += n;
-            }
-            return data;
-        }
-    }
 }

@@ -4,11 +4,6 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
-import com.limelight.pocket.info.ExtraParsers;
-import com.limelight.pocket.info.GameInfoService;
-import com.limelight.pocket.info.Igdb;
-import com.limelight.pocket.info.InfoParsers;
-
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -19,10 +14,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Finds a game's or an app's art by itself (cover, background, logo), source after source, only
- * for what it is still missing: SteamGridDB, then Steam's own art, then IGDB, then (Android apps)
- * Google Play. What it finds is kept like art picked by hand (PocketArt), so a picked one always
- * wins and stays. It also warms up the game's information for its page.
+ * Finds a streamed game's art by itself (cover, background, logo), source after source, only
+ * for what it is still missing: SteamGridDB, then Steam's own art. What it finds is kept like art
+ * picked by hand (PocketArt), so a picked one always wins and stays.
  */
 public final class ArtScraper {
     private ArtScraper() {}
@@ -42,11 +36,6 @@ public final class ArtScraper {
         public final String name;
         /** Its Steam app when known (0: found by name, exactly). */
         public int steamAppId;
-        /** An Android app's package (its Google Play page is a source). */
-        public String playPackage;
-        /** A retro game: its system and its file's name (libretro's thumbnails are a source). */
-        public String retroSystem;
-        public String retroFile;
 
         public Item(String uuid, int appId, String name) {
             this.uuid = uuid;
@@ -71,9 +60,6 @@ public final class ArtScraper {
             if (!IN_FLIGHT.add(key)) {
                 return;
             }
-        }
-        if (item.playPackage != null) {
-            GameInfoService.setPlayPackage(app, item.name, item.playPackage);
         }
         WORK.execute(() -> {
             boolean changed = false;
@@ -114,12 +100,7 @@ public final class ArtScraper {
         boolean changed = false;
         // 1. SteamGridDB: the community's art (needs its key)
         changed |= PocketArt.fillFromSteamGridDb(app, it.uuid, it.appId, it.name, true);
-        // 2. libretro's thumbnails: a retro game's box and a screenshot, by its ROM set's name
-        if (it.retroSystem != null && (missing(app, it, PocketArt.COVER) || missing(app, it, PocketArt.HERO))) {
-            changed |= com.limelight.pocket.retro.LibretroThumbs.fill(app, it.uuid, it.appId, it.retroSystem,
-                    it.retroFile, it.name);
-        }
-        // 3. Steam: the store's own art (the app, or a game of exactly this name)
+        // 2. Steam: the store's own art (the app, or a game of exactly this name)
         if (missing(app, it, PocketArt.COVER) || missing(app, it, PocketArt.HERO) || missing(app, it, PocketArt.LOGO)) {
             int steam = it.steamAppId > 0 ? it.steamAppId : steamIdByName(it.name);
             if (steam > 0) {
@@ -130,42 +111,19 @@ public final class ArtScraper {
                 changed |= save(app, it, PocketArt.LOGO, base + "logo.png");
             }
         }
-        // 4. IGDB: covers and artworks of any game (needs its Twitch app)
-        if ((missing(app, it, PocketArt.COVER) || missing(app, it, PocketArt.HERO)) && Igdb.configured(app)) {
-            try {
-                String[] art = ExtraParsers.igdbArt(Igdb.search(app, it.name), it.name);
-                if (art != null) {
-                    changed |= save(app, it, PocketArt.COVER, art[0]);
-                    changed |= save(app, it, PocketArt.HERO, art[1]);
-                }
-            } catch (IOException ignored) {
-            }
-        }
-        // 5. Google Play: an Android app's feature graphic as its background
-        if (it.playPackage != null && missing(app, it, PocketArt.HERO)) {
-            ExtraParsers.PlayApp play = GameInfoService.playApp(it.playPackage);
-            if (play != null) {
-                changed |= save(app, it, PocketArt.HERO, play.featureGraphic);
-                if (missing(app, it, PocketArt.HERO) && !play.screenshots.isEmpty()) {
-                    changed |= save(app, it, PocketArt.HERO, play.screenshots.get(0));
-                }
-            }
-        }
         return changed;
     }
 
     /** A Steam game with exactly this name (ignoring case and marks), else 0. Blocking. */
     static int steamIdByName(String name) {
-        if (!GameInfoService.isLookupable(name)) {
+        if (!SteamSearch.isLookupable(name)) {
             return 0;
         }
         try {
-            String json = new String(SteamGridDb.download("https://store.steampowered.com/api/storesearch/?term="
-                    + URLEncoder.encode(name, "UTF-8") + "&l=english&cc=US", 2 * 1024 * 1024), StandardCharsets.UTF_8);
-            String want = InfoParsers.normalize(name);
-            List<InfoParsers.Candidate> found = InfoParsers.parseSteamSearch(json);
-            for (InfoParsers.Candidate c : found) {
-                if (want.equals(InfoParsers.normalize(c.name))) {
+            String want = SteamSearch.normalize(name);
+            List<SteamSearch.Candidate> found = SteamSearch.searchSteamNow(name);
+            for (SteamSearch.Candidate c : found) {
+                if (want.equals(SteamSearch.normalize(c.name))) {
                     return c.id;
                 }
             }

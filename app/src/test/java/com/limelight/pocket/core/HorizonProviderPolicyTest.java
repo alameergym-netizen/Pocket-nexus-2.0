@@ -1,28 +1,17 @@
 package com.limelight.pocket.core;
 
-import com.limelight.pocket.home.HomeItem;
 import org.junit.Test;
 import static org.junit.Assert.*;
 import static com.limelight.pocket.core.HorizonProviderPolicy.Provider;
 import static com.limelight.pocket.core.HorizonProviderPolicy.Observation;
 
 public class HorizonProviderPolicyTest {
-    private static HomeItem item(String kind) {
-        return new HomeItem(kind, "Example", "source", "target", "", 1);
-    }
-    @Test public void allExistingKindsAreMapped() {
-        String[] kinds = {HomeItem.PC, HomeItem.PC_LIBRARY_GAME, HomeItem.CLOUD, HomeItem.RETRO,
-                HomeItem.ANDROID, HomeItem.NATIVE, HomeItem.SHORTCUT, HomeItem.PC_GAMES, HomeItem.NEXUS};
-        Provider[] expected = {Provider.PC_STREAM, Provider.PC_LIBRARY, Provider.CLOUD, Provider.RETRO,
-                Provider.ANDROID, Provider.NATIVE, Provider.SHORTCUT, Provider.PC_BROWSER, Provider.NEXUS_TOOL};
-        for (int i = 0; i < kinds.length; i++) {
-            assertEquals(expected[i], HorizonProviderPolicy.provider(item(kinds[i])));
-        }
+    @Test public void launchTargetsCarryTheirProvider() {
+        assertEquals(Provider.PC_STREAM, HorizonLaunchTarget.pc("pc", 1).provider);
+        assertEquals(Provider.PC_LIBRARY, HorizonLaunchTarget.pcLibrary("pc", 1, "cmd").provider);
+        assertEquals(Provider.CLOUD, HorizonLaunchTarget.cloud("service", "url").provider);
     }
     @Test public void unknownInputIsConservative() {
-        assertEquals(Provider.UNKNOWN, HorizonProviderPolicy.provider(null));
-        assertEquals(Provider.UNKNOWN, HorizonProviderPolicy.provider(item(null)));
-        assertEquals(Provider.UNKNOWN, HorizonProviderPolicy.provider(item("future")));
         assertEquals(Observation.UNKNOWN, HorizonProviderPolicy.observation(null));
         assertEquals(Observation.UNKNOWN, HorizonProviderPolicy.observation(Provider.UNKNOWN));
     }

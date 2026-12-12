@@ -30,12 +30,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.limelight.R;
 import com.limelight.nvstream.http.NvApp;
 import com.limelight.pocket.ConsoleActivity;
-import com.limelight.pocket.GamePageActivity;
 import com.limelight.pocket.PcCompanion;
 import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.PocketSounds;
-import com.limelight.pocket.info.GameInfoService;
-import com.limelight.pocket.info.InfoParsers;
 import com.limelight.pocket.ui.AnchoredLayoutManager;
 import com.limelight.pocket.ui.CarouselAdapter;
 import com.limelight.pocket.ui.HeroFocus;
@@ -179,7 +176,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
         // Nothing to tell about yet: no empty buttons in the hero
         heroIdle(getString(R.string.pocket_pclib_loading));
-        setHints(hintA(this, R.string.pocket_hint_details),
+        setHints(hintA(this, R.string.pocket_hint_play),
                 hintStart(this, R.string.pocket_hint_quick_play),
                 hintY(this, R.string.pocket_hint_options),
                 new Hint("L2 R2", 0xFFFFFFFF, getString(R.string.pocket_pclib_hint_filter)),
@@ -635,10 +632,10 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             return;
         }
         ART_IDS.put(norm, "");
-        GameInfoService.searchSteam(g.name, results -> {
+        com.limelight.pocket.SteamSearch.searchSteam(g.name, results -> {
             String id = "";
             if (results != null) {
-                for (InfoParsers.Candidate c : results) {
+                for (com.limelight.pocket.SteamSearch.Candidate c : results) {
                     if (norm.equals(PcGame.normalize(c.name))) {
                         id = String.valueOf(c.id);
                         break;
@@ -669,12 +666,12 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         updateHero(position, true);
     }
 
-    /** A: the game's page (media, details, Play / Install); START plays at once. */
+    /** A (and START): play, or install it on the PC when it isn't installed. */
     @Override
     public void onItemClicked(int position, View itemView) {
         PcGame g = gameAt(position);
         if (g != null) {
-            openPage(g);
+            primary(g);
         }
     }
 
@@ -703,11 +700,6 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             items.add(StreamMenuView.Item.confirm(getString(R.string.pocket_pclib_install_on, pcName), () -> install(g)));
             // Steam asks where: answer it on the PC's screen, streamed here
             items.add(StreamMenuView.Item.action(getString(R.string.pocket_pclib_install_pick), () -> installPicking(g)));
-        }
-        items.add(StreamMenuView.Item.action(getString(R.string.pocket_hint_details), () -> openPage(g)));
-        if (g.isInstalled()) {
-            items.add(com.limelight.pocket.home.HomePins.item(this, new com.limelight.pocket.home.HomeItem(
-                    com.limelight.pocket.home.HomeItem.PC_LIBRARY_GAME, g.name, uuid, g.launchCommand(), pcName, pageId(g))));
         }
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_art_change), () -> {
             hideConsolePanel();
@@ -743,21 +735,6 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         PocketSounds.play(this, PocketSounds.OPEN);
         items.add(StreamMenuView.Item.action(getString(R.string.horizon_pc_diagnostics), this::showHostDiagnostics));
         showConsolePanel(shownName(g), g.storeLabel(), null, items);
-    }
-
-    @Override
-    protected boolean onButtonX() {
-        PcGame g = gameAt(heroPos);
-        if (g == null) {
-            return false;
-        }
-        openPage(g);
-        return true;
-    }
-
-    @Override
-    protected boolean onGamePageShortcut() {
-        return onButtonX();
     }
 
     /** L1 / R1: the tabs at the top (L1: back to the PC's Apps). */
@@ -819,11 +796,8 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
      */
     private boolean claimLaunch(PcGame g) {
         if (isFinishing() || isDestroyed() || g == null) return false;
-        com.limelight.pocket.home.HomeItem item = new com.limelight.pocket.home.HomeItem(
-                com.limelight.pocket.home.HomeItem.PC_LIBRARY_GAME, g.name, uuid,
-                g.launchCommand(), pcName, pageId(g));
         return com.limelight.pocket.core.HorizonLaunchRequests.shared().begin(
-                com.limelight.pocket.core.HorizonLaunchTarget.from(item),
+                com.limelight.pocket.core.HorizonLaunchTarget.pcLibrary(uuid, pageId(g), g.launchCommand()),
                 android.os.SystemClock.elapsedRealtime()) != 0L;
     }
 
@@ -1180,49 +1154,6 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
     private static int pageId(PcGame g) {
         return -1 - (g.key().hashCode() & 0x3FFFFFFF);
-    }
-
-    private void openPage(PcGame g) {
-        if (!g.artSteamId.isEmpty()) {
-            try {
-                // The page then shows exactly this game's details (only set when it changes:
-                // setting it starts the lookup again)
-                int steamId = Integer.parseInt(g.artSteamId);
-                if (GameInfoService.steamIdFor(this, g.name) != steamId) {
-                    GameInfoService.setSteamId(this, g.name, steamId);
-                }
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        View card = null;
-        Bitmap cover = null;
-        int pos = adapter.indexOf(g);
-        RecyclerView.LayoutManager lm = carousel.getLayoutManager();
-        View frame = lm != null && pos >= 0 ? lm.findViewByPosition(pos) : null;
-        if (frame instanceof ViewGroup && ((ViewGroup) frame).getChildCount() > 0) {
-            card = ((ViewGroup) frame).getChildAt(0);
-            ImageView image = card.findViewById(R.id.grid_image);
-            if (image != null && image.getDrawable() instanceof BitmapDrawable) {
-                cover = ((BitmapDrawable) image.getDrawable()).getBitmap();
-                card = image;
-            }
-        }
-        GamePageActivity.open(this, card, uuid, pageId(g), shownName(g), pcName, false, false, cover);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == GamePageActivity.REQUEST && data != null
-                && GamePageActivity.ACTION_PLAY.equals(data.getStringExtra(GamePageActivity.RESULT_ACTION))) {
-            int id = data.getIntExtra(GamePageActivity.RESULT_APP_ID, 0);
-            for (PcGame g : all) {
-                if (pageId(g) == id) {
-                    primary(g);
-                    return;
-                }
-            }
-        }
     }
 
     // ---- The Steam account --------------------------------------------------------------------

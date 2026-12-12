@@ -14,7 +14,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.limelight.R;
-import com.limelight.pocket.global.GlobalButtons;
 import com.limelight.pocket.ui.ConsoleScreen;
 import com.limelight.pocket.ui.PocketFonts;
 import com.limelight.pocket.ui.RadialMenuView;
@@ -100,22 +99,14 @@ public class RadialEditorActivity extends ConsoleActivity {
     }
 
     private int slots() {
-        return global ? GlobalButtons.RADIAL_SLOTS : ButtonActions.RADIAL_SLOTS;
+        return ButtonActions.RADIAL_SLOTS;
     }
 
     private String icon(int slot) {
-        if (global) {
-            return GlobalButtons.icon(GlobalButtons.radial(this, slot));
-        }
         return ButtonActions.getRadial(this, slot).name();
     }
 
     private String label(int slot) {
-        if (global) {
-            GlobalButtons.Action a = GlobalButtons.radial(this, slot);
-            return a == GlobalButtons.Action.NONE || a == GlobalButtons.Action.PASS
-                    ? getString(R.string.pocket_radial_empty_slot) : getString(a.label);
-        }
         PocketAction a = ButtonActions.getRadial(this, slot);
         return a == PocketAction.NONE ? getString(R.string.pocket_radial_empty_slot) : a.shortLabel(this);
     }
@@ -146,16 +137,7 @@ public class RadialEditorActivity extends ConsoleActivity {
         }
         lastSlot = slot;
         List<StreamMenuView.Item> items = new ArrayList<>();
-        if (global) {
-            GlobalButtons.Action now = GlobalButtons.radial(this, slot);
-            for (final GlobalButtons.Action a : GlobalButtons.choices(true)) {
-                items.add(StreamMenuView.Item.action((a == now ? "✓  " : "") + getString(a.label), () -> {
-                    GlobalButtons.setRadial(this, slot, a);
-                    picked();
-                }).withIcon(GlobalButtons.icon(a)));
-            }
-        }
-        else {
+        {
             PocketAction now = ButtonActions.getRadial(this, slot);
             for (final PocketAction a : PocketAction.forRadial()) {
                 items.add(StreamMenuView.Item.action((a == now ? "✓  " : "") + getString(a.label), () -> {

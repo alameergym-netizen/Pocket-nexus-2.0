@@ -209,8 +209,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         pocketHomeUuid = null;
         pocketHomeCommand = null;
     }
-    private boolean pocketHomeReturn;
-    private boolean pocketStoppedSinceLaunch;
     private final static int PAIR_ID_OTP = 21;
 
     private void initializeViews() {
@@ -312,10 +310,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                 startActivity(new Intent(PcView.this, ProfilesActivity.class));
             }
         });
-        // Streaming | Android at the top: always clear which games are where
-        com.limelight.pocket.ui.SectionBar.attach(this, com.limelight.pocket.ui.SectionBar.STREAMING);
-        findViewById(R.id.horizonConnectRemote).setOnClickListener(
-                v -> com.limelight.pocket.streaming.HorizonRemotePlay.show(this));
+        findViewById(R.id.horizonConnectRemote).setVisibility(View.GONE);
 
         // Amazon review didn't like the help button because the wiki was not entirely
         // navigable via the Fire TV remote (though the relevant parts were). Let's hide
@@ -404,13 +399,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             pendingPairingPassphrase = null;
         }
 
-        // Pocket Nexus: the app opens on Home (this screen, Streaming, stays under it)
-        if (savedInstanceState == null && hostname == null && com.limelight.pocket.PocketPrefs.consoleHome(this)
-                && (Intent.ACTION_MAIN.equals(intent.getAction()) || intent.getBooleanExtra(EXTRA_SHOW_HOME, false))) {
-            intent.removeExtra(EXTRA_SHOW_HOME);
-            pocketHomeOnTop = true;
-            pocketOpenHome(false);
-        }
         pocketTakeHomeLaunch(intent);
     }
 
@@ -418,33 +406,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (intent.getBooleanExtra(EXTRA_SHOW_HOME, false)) {
-            intent.removeExtra(EXTRA_SHOW_HOME);
-            if (com.limelight.pocket.PocketPrefs.consoleHome(this)) {
-                pocketOpenHome(false);
-                return;
-            }
-        }
         pocketTakeHomeLaunch(intent);
-    }
-
-    /** Home was opened over this screen as the app started: Home plays the boot, not this. */
-    private boolean pocketHomeOnTop;
-
-    @Override
-    protected boolean deferIntro() {
-        return pocketHomeOnTop;
-    }
-
-    /** Pocket Nexus's Home, over this screen. */
-    private void pocketOpenHome(boolean animate) {
-        startActivity(new Intent(this, com.limelight.pocket.home.HomeActivity.class));
-        if (animate) {
-            overridePendingTransition(R.anim.pocket_section_in, R.anim.pocket_section_out);
-        }
-        else {
-            overridePendingTransition(0, 0);
-        }
     }
 
     /** A game Home asked to start: it starts once its PC's state is known. */
@@ -610,11 +572,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         inForeground = true;
         startComputerUpdates();
         pocketTryHomeLaunch();
-        // A game started from Home is over: Home again
-        if (pocketHomeReturn && pocketStoppedSinceLaunch && !com.limelight.pocket.apps.HomeScreen.streaming) {
-            pocketHomeReturn = false;
-            pocketOpenHome(false);
-        }
     }
 
     @Override
@@ -634,7 +591,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
     @Override
     protected void onStop() {
         super.onStop();
-        pocketStoppedSinceLaunch = true;
 
         Dialog.closeDialogs();
     }
@@ -1854,10 +1810,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         items.add(com.limelight.pocket.ui.StreamMenuView.Item.submenu(title, () -> pushConsolePage(title,
                 com.limelight.pocket.GameSettingsPage.build(this, pc.uuid, app.getAppId(), app.getAppName(), null)))
                 .withValue(custom.isEmpty() ? null : getString(R.string.pocket_gs_custom)));
-        items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_hint_details), () -> {
-            hideConsolePanel();
-            pocketOpenRecentPage();
-        }));
         if (pc.state == ComputerDetails.State.ONLINE && pc.pairState == PairState.PAIRED) {
             items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_hint_library),
                     () -> doAppList(pc, false, false)));
@@ -2085,10 +2037,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         final Runnable start = () -> {
             if (managerBinder != null && pocketOwnsRequest(request)
                     && pocketRequests.claim(request, android.os.SystemClock.elapsedRealtime())) {
-                if (returnHome) {
-                    pocketHomeReturn = true;
-                    pocketStoppedSinceLaunch = false;
-                }
                 com.limelight.pocket.RecentGames.invalidate(pc.uuid);
                 ServerHelper.doStart(this, app, pc, managerBinder,
                         PreferenceConfiguration.readPreferences(this).useVirtualDisplay, commandHandoff);
@@ -2261,37 +2209,8 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
     @Override
     protected boolean onButtonX() {
-        // On a game of "Jump back in": its page; on a PC: add another PC
-        if (pocketRecentCarousel != null && pocketRecentCarousel.hasFocus() && pocketOpenRecentPage()) {
-            return true;
-        }
+        // Add another PC
         startActivity(new Intent(PcView.this, AddComputerManually.class));
-        return true;
-    }
-
-    @Override
-    protected boolean onGamePageShortcut() {
-        return pocketRecentCarousel != null && pocketRecentCarousel.hasFocus() && pocketOpenRecentPage();
-    }
-
-    private boolean pocketOpenRecentPage() {
-        if (pocketRecentAdapter == null || pocketRecentCarousel == null) {
-            return false;
-        }
-        View focused = pocketRecentCarousel.getFocusedChild();
-        int pos = focused != null ? pocketRecentCarousel.getChildAdapterPosition(focused) : -1;
-        if (pos < 0 || pos >= pocketRecentAdapter.getCount()) {
-            return false;
-        }
-        com.limelight.pocket.RecentGames.Game game = pocketRecentAdapter.getItem(pos);
-        ComputerDetails pc = pocketRecentPc();
-        android.widget.ImageView image = focused.findViewById(R.id.grid_image);
-        android.graphics.Bitmap cover = image != null && image.getDrawable() instanceof android.graphics.drawable.BitmapDrawable
-                ? ((android.graphics.drawable.BitmapDrawable) image.getDrawable()).getBitmap() : null;
-        boolean running = pc != null && pc.runningGameId != 0 && pc.runningGameId == game.app.getAppId();
-        com.limelight.pocket.GamePageActivity.open(this, image != null ? image : focused,
-                pocketRecentAdapter.getUuid(), game.app.getAppId(), game.app.getAppName(),
-                pc != null ? pc.name : null, running, false, cover);
         return true;
     }
 
@@ -2313,43 +2232,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             }
             return;
         }
-        if (requestCode != com.limelight.pocket.GamePageActivity.REQUEST || data == null) {
-            return;
-        }
-        if (data.getBooleanExtra(com.limelight.pocket.GamePageActivity.RESULT_CHANGED, false)) {
-            com.limelight.pocket.RecentGames.invalidate(pocketRecentAdapter != null ? pocketRecentAdapter.getUuid() : null);
-            pocketArtArrived();
-        }
-        if (com.limelight.pocket.GamePageActivity.ACTION_PLAY.equals(
-                data.getStringExtra(com.limelight.pocket.GamePageActivity.RESULT_ACTION)) && pocketRecentAdapter != null) {
-            int id = data.getIntExtra(com.limelight.pocket.GamePageActivity.RESULT_APP_ID, 0);
-            for (int i = 0; i < pocketRecentAdapter.getCount(); i++) {
-                if (pocketRecentAdapter.getItem(i).app.getAppId() == id) {
-                    pocketPlayRecent(i);
-                    break;
-                }
-            }
-        }
-    }
-
-    /** L1 / R1: the other section (Android). */
-    @Override
-    protected boolean onShoulder(int direction) {
-        return com.limelight.pocket.ui.SectionBar.step(this, com.limelight.pocket.ui.SectionBar.STREAMING, direction);
-    }
-
-    @Override
-    public void onBackPressed() {
-        // B in Streaming: back to Home (it's the hub)
-        if (com.limelight.pocket.PocketPrefs.consoleHome(this) && !isConsolePanelShowing()) {
-            pocketOpenHome(true);
-            return;
-        }
-        // Pocket Nexus as the device's home screen: Back has nowhere to go from here
-        if (com.limelight.pocket.apps.HomeScreen.isDefault(this) && isTaskRoot()) {
-            return;
-        }
-        super.onBackPressed();
     }
 
     @Override

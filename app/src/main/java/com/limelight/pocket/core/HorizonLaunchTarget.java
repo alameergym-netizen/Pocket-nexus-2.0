@@ -1,6 +1,5 @@
 package com.limelight.pocket.core;
 
-import com.limelight.pocket.home.HomeItem;
 import java.util.Arrays;
 
 /** Immutable process-local launch identity. Never persisted or logged (URLs/commands may be private). */
@@ -51,20 +50,10 @@ public final class HorizonLaunchTarget {
         return new HorizonLaunchTarget(HorizonProviderPolicy.Provider.CLOUD,
                 service == null ? "" : service, url == null ? "" : url);
     }
-    public static HorizonLaunchTarget from(HomeItem i) {
-        HorizonProviderPolicy.Provider p = HorizonProviderPolicy.provider(i);
-        if (i == null) return new HorizonLaunchTarget(p);
-        switch (p) {
-            case PC_STREAM: return pc(i.a, i.n);
-            case PC_LIBRARY: return new HorizonLaunchTarget(p, i.a, Integer.toString(i.n), i.b);
-            case RETRO: return new HorizonLaunchTarget(p, i.a, i.b, i.c);
-            case CLOUD: return cloud(i.a, i.b);
-            case NATIVE: return new HorizonLaunchTarget(p, i.a,
-                    i.b.isEmpty() ? "STEAM" : i.b.toUpperCase(java.util.Locale.ROOT), Integer.toString(i.n));
-            case SHORTCUT: return i.b.isEmpty() ? new HorizonLaunchTarget(p, i.a, "", i.c)
-                    : new HorizonLaunchTarget(p, i.a, i.b);
-            default: return new HorizonLaunchTarget(p, i.a);
-        }
+    /** A game of the PC's own library (by its page id and launch command). */
+    public static HorizonLaunchTarget pcLibrary(String uuid, int pageId, String command) {
+        return new HorizonLaunchTarget(HorizonProviderPolicy.Provider.PC_LIBRARY,
+                uuid == null ? "" : uuid, Integer.toString(pageId), command == null ? "" : command);
     }
     public boolean isGameRequest() {
         switch (HorizonProviderPolicy.observation(provider)) {

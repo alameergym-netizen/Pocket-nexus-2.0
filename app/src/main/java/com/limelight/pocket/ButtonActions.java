@@ -96,38 +96,16 @@ public final class ButtonActions {
     /** What M1 / M2 do on the home screen and in the library. */
     public static final String LAUNCHER_SETTINGS = "settings";
     public static final String LAUNCHER_QUICK_RESUME = "quick";
-    public static final String LAUNCHER_GAME_PAGE = "page";
     public static final String LAUNCHER_RESUME_LAST = "last";
     public static final String LAUNCHER_NONE = "none";
-    public static final String LAUNCHER_APPS = "apps";
-    public static final String LAUNCHER_RETRO = "retro";
-    public static final String LAUNCHER_CLOUD = "cloud";
-    public static final String LAUNCHER_DEVICE = "device";
-    public static final String LAUNCHER_SEARCH = "search";
-    public static final String LAUNCHER_FILES = "files";
-    public static final String LAUNCHER_BROWSER = "browser";
-    public static final String LAUNCHER_MUSIC = "music";
-    /** "Surprise me": a reel of the whole library that lands on something to play. */
-    public static final String LAUNCHER_SURPRISE = "surprise";
     public static final String[] LAUNCHER_ACTIONS = {LAUNCHER_SETTINGS, LAUNCHER_QUICK_RESUME,
-            LAUNCHER_GAME_PAGE, LAUNCHER_RESUME_LAST, LAUNCHER_APPS, LAUNCHER_RETRO, LAUNCHER_CLOUD,
-            LAUNCHER_DEVICE, LAUNCHER_SEARCH, LAUNCHER_FILES, LAUNCHER_BROWSER, LAUNCHER_MUSIC, LAUNCHER_SURPRISE, LAUNCHER_NONE};
+            LAUNCHER_RESUME_LAST, LAUNCHER_NONE};
 
     public static int launcherLabel(String action) {
         switch (action) {
             case LAUNCHER_QUICK_RESUME: return R.string.pocket_launcher_quick;
-            case LAUNCHER_GAME_PAGE: return R.string.pocket_launcher_page;
             case LAUNCHER_RESUME_LAST: return R.string.pocket_launcher_last;
             case LAUNCHER_NONE: return R.string.pocket_act_none;
-            case LAUNCHER_APPS: return R.string.pocket_apps_title;
-            case LAUNCHER_RETRO: return R.string.pocket_retro_title;
-            case LAUNCHER_CLOUD: return R.string.pocket_cloud_title;
-            case LAUNCHER_DEVICE: return R.string.pocket_device_title;
-            case LAUNCHER_SEARCH: return R.string.pocket_search_title;
-            case LAUNCHER_FILES: return R.string.pocket_files_title;
-            case LAUNCHER_BROWSER: return R.string.pocket_browser_title;
-            case LAUNCHER_MUSIC: return R.string.pocket_music_title;
-            case LAUNCHER_SURPRISE: return R.string.pocket_surprise_title;
             default: return R.string.pocket_launcher_settings;
         }
     }

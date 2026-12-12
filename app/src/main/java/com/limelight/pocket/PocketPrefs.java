@@ -719,8 +719,6 @@ public final class PocketPrefs {
         String key = KEY_PLAYTIME_PREFIX + pcUuid + "_" + appId;
         SharedPreferences p = prefs(context);
         p.edit().putLong(key, p.getLong(key, 0) + seconds).apply();
-        // Streams count in the days' totals too (the play stats)
-        com.limelight.pocket.home.PlayTime.addToToday(context, seconds);
     }
 
     private static final String KEY_COMPANION_SEEN_PREFIX = "pocket_companion_seen_";

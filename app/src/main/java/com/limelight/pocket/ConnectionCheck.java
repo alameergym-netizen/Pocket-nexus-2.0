@@ -64,6 +64,24 @@ public final class ConnectionCheck {
     private ConnectionCheck() {
     }
 
+    /** Every PC this app has paired with or added. */
+    public static List<ComputerDetails> savedComputers(Context context) {
+        com.limelight.computers.ComputerDatabaseManager db = null;
+        try {
+            db = new com.limelight.computers.ComputerDatabaseManager(context.getApplicationContext());
+            return db.getAllComputers();
+        } catch (RuntimeException e) {
+            return new ArrayList<>();
+        } finally {
+            if (db != null) {
+                try {
+                    db.close();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+    }
+
     public static void run(Context context, final List<ComputerDetails> pcs, final Done done) {
         run(context, pcs, new CancellationSignal(), done);
     }

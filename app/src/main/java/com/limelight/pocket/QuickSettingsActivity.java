@@ -56,16 +56,14 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private interface BoolSetter { void set(boolean value); }
     private interface TextGetter { String get(); }
 
-    // Look and the libraries first (Pocket Nexus is every game's home now), streaming after
-    private static final int TAB_LOOK = 0;
-    /** Home itself: being the home screen, the dock, apps coming and going, messages. */
-    private static final int TAB_HOME = 1;
-    private static final int TAB_LIBRARY = 2;
+    // Streaming first, then the controls, the games, the look and the system
     /** Streaming: the picture and sound, and the connection that carries them, together. */
-    private static final int TAB_STREAM = 3;
-    /** Controls: the buttons and their shortcuts (here and over every game), then the feel. */
-    private static final int TAB_BUTTONS = 4;
-    private static final int TAB_SYSTEM = 5;
+    private static final int TAB_STREAM = 0;
+    /** Controls: the buttons and their shortcuts over the stream, then the feel. */
+    private static final int TAB_BUTTONS = 1;
+    private static final int TAB_LIBRARY = 2;
+    private static final int TAB_LOOK = 3;
+    private static final int TAB_SYSTEM = 4;
     // (Folded into the two above; kept as names for what they hold)
     private static final int TAB_CONTROLS = TAB_BUTTONS;
     private static final int TAB_CONNECTION = TAB_STREAM;
@@ -78,10 +76,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private View panelReturnFocus;
     private boolean movingFocus;
     private CancellationSignal panelRead;
-    private final com.limelight.pocket.romm.RomMCatalog rommCatalog = new com.limelight.pocket.romm.RomMCatalog(this);
     private LinearLayout rowsContainer;
     private ScrollView rowsScroll;
-    private int currentTab = TAB_LOOK;
+    private int currentTab = TAB_STREAM;
     private boolean capturingHotkey;
     // What the capture panel is assigning: the menu button, or which key is Back / Home
     private static final int CAPTURE_MENU = 0;
@@ -108,9 +105,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
         rowsScroll = findViewById(R.id.pocketRowsScroll);
 
         LinearLayout tabBar = findViewById(R.id.pocketTabs);
-        int[] tabNames = {R.string.pocket_tab_look, R.string.pocket_tab_home, R.string.pocket_tab_library,
-                R.string.pocket_tab_streaming, R.string.pocket_tab_controls_all, R.string.pocket_tab_system};
-        String[] tabIcons = {"SPARKLE", "HOME", "LIST", "PLAY", "GAMEPAD", "SLIDERS"};
+        int[] tabNames = {R.string.pocket_tab_streaming, R.string.pocket_tab_controls_all,
+                R.string.pocket_tab_library, R.string.pocket_tab_look, R.string.pocket_tab_system};
+        String[] tabIcons = {"PLAY", "GAMEPAD", "LIST", "SPARKLE", "SLIDERS"};
         for (int i = 0; i < tabNames.length; i++) {
             final int index = i;
             TextView tab = new TextView(this);
@@ -167,7 +164,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
         com.limelight.pocket.ui.FocusGlider.install(rowsContainer, com.limelight.pocket.ui.PocketTheme.withAlpha(accent, 0xF2),
                 14 * getResources().getDisplayMetrics().density);
 
-        int startTab = Math.max(0, Math.min(tabNames.length - 1, getIntent().getIntExtra("tab", TAB_LOOK)));
+        int startTab = Math.max(0, Math.min(tabNames.length - 1, getIntent().getIntExtra("tab", TAB_STREAM)));
         selectTab(startTab, true);
         tabs.get(startTab).requestFocus();
         ConsoleActivity.reveal(findViewById(R.id.pocketSettingsBody), 0);
@@ -195,8 +192,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     @Override
     protected void onStop() {
-        boolean closePanel = rommCatalog.close();
-        if (cancelPanelRead() || closePanel) hideConsolePanel();
+        if (cancelPanelRead()) hideConsolePanel();
         super.onStop();
     }
 
@@ -222,7 +218,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
     @Override
     protected void onConsolePanelClosed() {
         cancelPanelRead();
-        rommCatalog.close();
         View previous = panelReturnFocus;
         panelReturnFocus = null;
         if (!isFinishing() && !tabs.isEmpty()) {
@@ -335,9 +330,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
             case TAB_LIBRARY:
                 buildLibraryTab();
                 break;
-            case TAB_HOME:
-                buildHomeTab();
-                break;
             case TAB_SYSTEM:
             default:
                 buildSystemTab();
@@ -378,87 +370,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     private SharedPreferences prefs() {
         return PocketPrefs.prefs(this);
-    }
-
-    // ---- Home ---------------------------------------------------------------------------
-
-    /** Pocket Nexus as the handheld's home: nothing else needed. */
-    private void buildHomeTab() {
-        addHeader(R.string.pocket_header_home_screen);
-        addAction(getString(R.string.pocket_home_default), getString(R.string.pocket_home_default_sub),
-                () -> getString(com.limelight.pocket.apps.HomeScreen.isDefault(this) ? R.string.pocket_on : R.string.pocket_off),
-                () -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
-                    } catch (RuntimeException e) {
-                        startActivity(new Intent(Settings.ACTION_SETTINGS));
-                    }
-                });
-        addToggle(getString(R.string.pocket_apps_auto_add), getString(R.string.pocket_apps_auto_add_sub),
-                () -> prefs().getBoolean(com.limelight.pocket.apps.AppWatcher.KEY_AUTO_ADD, true),
-                value -> prefs().edit().putBoolean(com.limelight.pocket.apps.AppWatcher.KEY_AUTO_ADD, value).apply());
-
-        addHeader(R.string.pocket_header_dock);
-        addAction(getString(R.string.pocket_dock_how), getString(R.string.pocket_dock_how_sub), null, () -> {
-            PocketSounds.play(this, PocketSounds.SELECT);
-            finish();
-        });
-        addAction(getString(R.string.pocket_dock_reset), null, null, () -> {
-            prefs().edit().remove("pocket_home_dock").apply();
-            PocketSounds.play(this, PocketSounds.TOGGLE_ON);
-            Toast.makeText(this, R.string.pocket_dock_reset_done, Toast.LENGTH_SHORT).show();
-        });
-
-        addHeader(R.string.pocket_header_messages);
-        addToggle(getString(R.string.pocket_set_message_popups), getString(R.string.pocket_set_message_popups_sub),
-                () -> prefs().getBoolean("pocket_message_popups", true),
-                value -> prefs().edit().putBoolean("pocket_message_popups", value).apply());
-        addAction(getString(R.string.pocket_set_notification_access), getString(R.string.pocket_set_notification_access_sub),
-                () -> getString(com.limelight.pocket.device.PocketNotifications.allowed(this) ? R.string.pocket_on : R.string.pocket_off),
-                () -> com.limelight.pocket.device.PocketNotifications.askForAccess(this));
-        addAction(getString(R.string.pocket_set_open_discord), getString(R.string.pocket_set_open_discord_sub), null, () -> {
-            android.content.Intent i = getPackageManager().getLaunchIntentForPackage("com.discord");
-            try {
-                startActivity(i != null ? i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        : new android.content.Intent(android.content.Intent.ACTION_VIEW,
-                        android.net.Uri.parse("market://details?id=com.discord")));
-            } catch (RuntimeException e) {
-                PocketSounds.play(this, PocketSounds.ERROR);
-            }
-        });
-
-        addHeader(R.string.pocket_header_weather);
-        addToggle(getString(R.string.pocket_set_status_weather), getString(R.string.pocket_set_status_weather_sub),
-                () -> prefs().getBoolean("pocket_status_weather", true),
-                value -> prefs().edit().putBoolean("pocket_status_weather", value).apply());
-        addAction(getString(R.string.pocket_weather_city_title), getString(R.string.pocket_weather_city_help),
-                () -> {
-                    String c = com.limelight.pocket.home.Weather.city(this);
-                    return c != null ? c : "";
-                },
-                () -> com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_weather_city_title),
-                        getString(R.string.pocket_weather_city_help), com.limelight.pocket.home.Weather.city(this),
-                        getString(R.string.pocket_weather_city_hint), text -> {
-                            if (text.isEmpty()) {
-                                return;
-                            }
-                            com.limelight.pocket.home.Weather.setCity(this, text, now -> {
-                                if (now == null) {
-                                    PocketSounds.play(this, PocketSounds.ERROR);
-                                    Toast.makeText(this, R.string.pocket_weather_not_found, Toast.LENGTH_SHORT).show();
-                                }
-                                refreshRows();
-                            });
-                        }));
-        addToggle(getString(R.string.pocket_set_weather_f), null,
-                () -> com.limelight.pocket.home.Weather.fahrenheit(this),
-                value -> com.limelight.pocket.home.Weather.setFahrenheit(this, value));
-
-        addHeader(R.string.pocket_header_nexus_apps);
-        for (final com.limelight.pocket.apps.NexusApps.App app : com.limelight.pocket.apps.NexusApps.ALL) {
-            addAction(getString(app.label), getString(app.blurb), null,
-                    () -> com.limelight.pocket.apps.NexusApps.open(this, app.id));
-        }
     }
 
     // ---- Stream -------------------------------------------------------------------------
@@ -768,7 +679,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                             refreshRows();
                             if (!isAccessibilityServiceEnabled(this)) { showAccessibilityPrompt(); }
                         }).create()));
-        buildEverywhereButtons();
 
         addHeader(R.string.pocket_header_back);
         addAction(getString(R.string.pocket_set_which_back), getString(R.string.pocket_set_which_sub),
@@ -937,20 +847,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_OBTAINIUM && resultCode == RESULT_OK && data != null && data.getData() != null) {
-            final android.net.Uri uri = data.getData();
-            final Context app = getApplicationContext();
-            new Thread(() -> {
-                final int count = com.limelight.pocket.updates.ObtainiumCatalog.importFile(app, uri);
-                runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) { return; }
-                    Toast.makeText(this, count < 0 ? getString(R.string.horizon_obtainium_failed)
-                            : getString(R.string.horizon_obtainium_imported, count), Toast.LENGTH_LONG).show();
-                    refreshRows();
-                });
-            }, "horizon-import").start();
-            return;
-        }
         if (requestCode == REQUEST_LSFG_DLL && resultCode == RESULT_OK && data != null && data.getData() != null) {
             // The user's Lossless.dll: copied in, its shaders made for this GPU (a few seconds)
             Toast.makeText(this, R.string.pocket_lsfgb_working, Toast.LENGTH_LONG).show();
@@ -988,7 +884,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     if (!saving) {
                         // Everything starts again with the settings that came back
                         getWindow().getDecorView().postDelayed(() -> {
-                            Intent home = new Intent(this, com.limelight.pocket.home.HomeActivity.class)
+                            Intent home = new Intent(this, com.limelight.PcView.class)
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                             startActivity(home);
                             android.os.Process.killProcess(android.os.Process.myPid());
@@ -1048,137 +944,14 @@ public class QuickSettingsActivity extends ConsoleActivity {
         }
     }
 
-    /**
-     * Back and Guide in every game, outside the stream too (an Android game, an emulator): what
-     * a press, a double press and a hold do, and the radial menu they open there.
-     */
-    private void buildEverywhereButtons() {
-        addHeader(R.string.pocket_header_everywhere);
-        addAction(getString(R.string.pocket_gb_service), getString(R.string.pocket_gb_service_sub),
-                () -> getString(isAccessibilityServiceEnabled(this) ? R.string.pocket_service_on : R.string.pocket_service_off),
-                this::showAccessibilityPrompt);
-        addToggle(getString(R.string.pocket_gb_enabled), getString(R.string.pocket_gb_enabled_sub),
-                () -> com.limelight.pocket.global.GlobalButtons.enabled(this),
-                value -> {
-                    com.limelight.pocket.global.GlobalButtons.setEnabled(this, value);
-                    if (value && !isAccessibilityServiceEnabled(this)) {
-                        showAccessibilityPrompt();
-                    }
-                });
-        for (int b = 0; b < com.limelight.pocket.global.GlobalButtons.BUTTON_COUNT; b++) {
-            final int button = b;
-            for (int g = 0; g < com.limelight.pocket.global.GlobalButtons.GESTURE_COUNT; g++) {
-                final int gesture = g;
-                final String title = getString(com.limelight.pocket.global.GlobalButtons.buttonLabel(button)) + " · "
-                        + getString(com.limelight.pocket.global.GlobalButtons.gestureLabel(gesture));
-                addAction(title, null,
-                        () -> getString(com.limelight.pocket.global.GlobalButtons.get(this, button, gesture).label),
-                        () -> pickGlobal(title, com.limelight.pocket.global.GlobalButtons.choices(false),
-                                com.limelight.pocket.global.GlobalButtons.get(this, button, gesture),
-                                a -> com.limelight.pocket.global.GlobalButtons.set(this, button, gesture, a)));
-            }
-        }
-        final int[] speeds = {200, 250, 300, 350, 400, 500};
-        String[] speedLabels = new String[speeds.length];
-        for (int i = 0; i < speeds.length; i++) {
-            speedLabels[i] = speeds[i] + " ms";
-        }
-        addChoice(getString(R.string.pocket_gb_double_speed), getString(R.string.pocket_gb_double_speed_sub), speedLabels,
-                () -> {
-                    int now = com.limelight.pocket.global.GlobalButtons.doubleMs(this);
-                    for (int i = 0; i < speeds.length; i++) {
-                        if (speeds[i] == now) {
-                            return i;
-                        }
-                    }
-                    return 2;
-                },
-                index -> prefs().edit().putInt(com.limelight.pocket.global.GlobalButtons.KEY_DOUBLE_MS, speeds[index]).apply(),
-                null);
-
-        final int[] holdSpeeds = {350, 480, 650, 800, 1000};
-        String[] holdLabels = new String[holdSpeeds.length];
-        for (int i = 0; i < holdSpeeds.length; i++) { holdLabels[i] = holdSpeeds[i] + " ms"; }
-        addChoice(getString(R.string.horizon_hold_speed), getString(R.string.horizon_hold_speed_sub),
-                holdLabels, () -> {
-                    int now = com.limelight.pocket.global.GlobalButtons.holdMs(this);
-                    for (int i = 0; i < holdSpeeds.length; i++) {
-                        if (holdSpeeds[i] == now) { return i; }
-                    }
-                    return 1;
-                }, index -> prefs().edit().putInt(com.limelight.pocket.global.GlobalButtons.KEY_HOLD_MS,
-                        holdSpeeds[index]).apply(), null);
-        addHeader(R.string.pocket_header_everywhere_radial);
-        addAction(getString(R.string.pocket_radial_edit), getString(R.string.pocket_radial_edit_everywhere_sub),
-                () -> radialSummary(true), () -> RadialEditorActivity.open(this, true));
-    }
-
     /** "6 of 8 slices": how full a ring is. */
     private String radialSummary(boolean global) {
         int used = 0;
-        int n = global ? com.limelight.pocket.global.GlobalButtons.RADIAL_SLOTS : ButtonActions.RADIAL_SLOTS;
+        int n = ButtonActions.RADIAL_SLOTS;
         for (int i = 0; i < n; i++) {
-            if (global) {
-                com.limelight.pocket.global.GlobalButtons.Action a = com.limelight.pocket.global.GlobalButtons.radial(this, i);
-                used += a != com.limelight.pocket.global.GlobalButtons.Action.NONE
-                        && a != com.limelight.pocket.global.GlobalButtons.Action.PASS ? 1 : 0;
-            }
-            else {
-                used += ButtonActions.getRadial(this, i) != PocketAction.NONE ? 1 : 0;
-            }
+            used += ButtonActions.getRadial(this, i) != PocketAction.NONE ? 1 : 0;
         }
         return getString(R.string.pocket_radial_summary, used, n);
-    }
-
-    /** The controller keyboard: switching it on, using it, its language and key size. */
-    private void addKeyboardRows() {
-        addHeader(R.string.pocket_header_keyboard);
-        addAction(getString(R.string.pocket_kb_turn_on), getString(R.string.pocket_kb_turn_on_sub),
-                () -> getString(com.limelight.pocket.keyboard.PocketKeyboardService.enabled(this)
-                        ? R.string.pocket_service_on : R.string.pocket_service_off),
-                () -> {
-                    try {
-                        startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
-                    } catch (RuntimeException ignored) {
-                    }
-                });
-        addAction(getString(R.string.pocket_kb_use), getString(R.string.pocket_kb_use_sub), null, () -> {
-            android.view.inputmethod.InputMethodManager imm =
-                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                imm.showInputMethodPicker();
-            }
-        });
-        addChoice(getString(R.string.pocket_kb_language), null,
-                new String[]{getString(R.string.pocket_kb_english), getString(R.string.pocket_kb_arabic)},
-                () -> "ar".equals(prefs().getString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
-                        "ar".equals(java.util.Locale.getDefault().getLanguage()) ? "ar" : "en")) ? 1 : 0,
-                index -> prefs().edit().putString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
-                        index == 1 ? "ar" : "en").apply(), null);
-        addChoice(getString(R.string.pocket_kb_size), null,
-                new String[]{getString(R.string.pocket_kb_size_small), getString(R.string.pocket_kb_size_medium),
-                        getString(R.string.pocket_kb_size_large)},
-                () -> prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, 1),
-                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, index).apply(),
-                null);
-    }
-
-    private interface GlobalPicked { void picked(com.limelight.pocket.global.GlobalButtons.Action action); }
-
-    private void pickGlobal(String title, final com.limelight.pocket.global.GlobalButtons.Action[] actions,
-                            com.limelight.pocket.global.GlobalButtons.Action current, final GlobalPicked picked) {
-        // A console list with each action's icon, the current one ticked
-        List<com.limelight.pocket.ui.StreamMenuView.Item> items = new ArrayList<>();
-        for (final com.limelight.pocket.global.GlobalButtons.Action a : actions) {
-            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action((a == current ? "\u2713  " : "") + getString(a.label), () -> {
-                picked.picked(a);
-                hideConsolePanel();
-                PocketSounds.play(this, PocketSounds.TOGGLE_ON);
-                refreshRows();
-            }).withIcon(com.limelight.pocket.global.GlobalButtons.icon(a)));
-        }
-        PocketSounds.play(this, PocketSounds.OPEN);
-        showConsolePanel(title, getString(R.string.pocket_pick_action_sub), null, items);
     }
 
     private interface ActionPicked { void picked(PocketAction action); }
@@ -1201,8 +974,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
     // ---- Controls -----------------------------------------------------------------------
 
     private void buildControlsTab() {
-        addKeyboardRows();
-
         addHeader(R.string.pocket_header_buttons);
 
         addToggle(getString(R.string.pocket_set_flip), getString(R.string.pocket_set_flip_sub),
@@ -1308,10 +1079,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private void buildLookTab() {
         addHeader(R.string.pocket_header_app);
 
-        addAction(getString(R.string.horizon_studio_title), getString(R.string.horizon_studio_sub),
-                () -> getString(R.string.horizon_studio_count,
-                        com.limelight.pocket.ui.HorizonThemeStudio.count(this)),
-                () -> com.limelight.pocket.studio.ThemeStudioActivity.open(this));
         String[] densityLabels = {getString(R.string.horizon_density_classic),
                 getString(R.string.horizon_density_compact), getString(R.string.horizon_density_large)};
         addChoice(getString(R.string.horizon_density_title), getString(R.string.horizon_density_sub),
@@ -1362,27 +1129,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     getIntent().putExtra("tab", currentTab);
                     rowsContainer.postDelayed(this::recreate, 420);
                 }, getString(R.string.pocket_value_custom));
-
-        {
-            // Home left alone: the games' art drifts by with the time (dimmed)
-            final int[] mins = com.limelight.pocket.home.AmbientScreen.MINUTES;
-            String[] labels = new String[mins.length];
-            for (int i = 0; i < mins.length; i++) {
-                labels[i] = mins[i] == 0 ? getString(R.string.pocket_off) : getString(R.string.pocket_minutes_short, mins[i]);
-            }
-            addChoice(getString(R.string.pocket_ambient), getString(R.string.pocket_ambient_sub), labels,
-                    () -> {
-                        int now = prefs().getInt(com.limelight.pocket.home.AmbientScreen.KEY_MINUTES, 2);
-                        for (int i = 0; i < mins.length; i++) {
-                            if (mins[i] == now) {
-                                return i;
-                            }
-                        }
-                        return 2;
-                    },
-                    index -> prefs().edit().putInt(com.limelight.pocket.home.AmbientScreen.KEY_MINUTES, mins[index]).apply(),
-                    null);
-        }
 
         final String[] focusValues = {PocketPrefs.FOCUS_RING_ZOOM, PocketPrefs.FOCUS_RING, PocketPrefs.FOCUS_ZOOM};
         final String[] focusLabels = {getString(R.string.pocket_focus_ring_zoom), getString(R.string.pocket_focus_ring),
@@ -1467,10 +1213,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     });
         }
 
-        addToggle(getString(R.string.pocket_set_console_home), getString(R.string.pocket_set_console_home_sub),
-                () -> PocketPrefs.consoleHome(this),
-                value -> PocketPrefs.setConsoleHome(this, value));
-
         addToggle(getString(R.string.pocket_set_haptics), getString(R.string.pocket_set_haptics_sub),
                 () -> PocketPrefs.hapticsEnabled(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_HAPTICS, value).apply());
@@ -1550,11 +1292,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     }
 
-    /** The libraries: layouts, game pages, sorting, trophies, art. */
+    /** The game library: layout, sorting, art. */
     private void buildLibraryTab() {
-        addAction(getString(R.string.horizon_romm_title), getString(R.string.horizon_romm_settings_sub), null, rommCatalog::show);
-        addAction(getString(R.string.horizon_clients_title), getString(R.string.horizon_clients_sub), null,
-                () -> com.limelight.pocket.clients.ClientsActivity.open(this));
         addHeader(R.string.pocket_header_layout);
 
         final String[] modeLabels = {getString(R.string.pocket_view_carousel), getString(R.string.pocket_view_grid),
@@ -1567,15 +1306,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addChoice(getString(R.string.pocket_cards_style), getString(R.string.pocket_cards_style_sub), cardLabels,
                 () -> java.util.Arrays.asList(com.limelight.pocket.ui.LibraryLayout.STYLES).indexOf(PocketPrefs.cardStyle(this)),
                 index -> PocketPrefs.setCardStyle(this, com.limelight.pocket.ui.LibraryLayout.STYLES[index]), null);
-
-        // Game pages: the trailer plays muted behind the page after a moment
-        addToggle(getString(R.string.pocket_set_trailer_autoplay), getString(R.string.pocket_set_trailer_autoplay_sub),
-                () -> PocketPrefs.trailerAutoplay(this),
-                value -> PocketPrefs.setTrailerAutoplay(this, value));
-        addAction(getString(R.string.pocket_set_clear_info), getString(R.string.pocket_set_clear_info_sub), null, () -> {
-            com.limelight.pocket.info.GameInfoService.clearAll(this);
-            Toast.makeText(this, R.string.pocket_info_cleared, Toast.LENGTH_SHORT).show();
-        });
 
         addHeader(R.string.pocket_header_library);
 
@@ -1598,30 +1328,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> PocketPrefs.showLatency(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_SHOW_LATENCY, value).apply());
 
-        addHeader(R.string.pocket_header_trophies);
-
-        addAction(getString(R.string.pocket_set_ra), getString(R.string.pocket_set_ra_sub),
-                () -> com.limelight.pocket.retro.Achievements.hasRa(this)
-                        ? com.limelight.pocket.retro.Achievements.raUser(this) : getString(R.string.pocket_art_key_missing),
-                this::askRetroAchievements);
-
-        addToggle(getString(R.string.pocket_set_trophy_live), getString(R.string.pocket_set_trophy_live_sub),
-                () -> com.limelight.pocket.retro.TrophyWatch.enabled(this),
-                value -> {
-                    prefs().edit().putBoolean(com.limelight.pocket.retro.TrophyWatch.KEY_ENABLED, value).apply();
-                    if (value) {
-                        com.limelight.pocket.retro.TrophyWatch.askForOverlay(this);
-                    }
-                });
-
-        addAction(getString(R.string.pocket_set_trophy_overlay), getString(R.string.pocket_set_trophy_overlay_sub),
-                () -> getString(com.limelight.pocket.retro.TrophyWatch.canDrawOver(this)
-                        ? R.string.pocket_trophy_overlay_on : R.string.pocket_trophy_overlay_off),
-                () -> com.limelight.pocket.retro.TrophyWatch.openOverlaySettings(this));
-
-        addAction(getString(R.string.pocket_set_trophy_test), getString(R.string.pocket_set_trophy_test_sub), null,
-                () -> com.limelight.pocket.retro.TrophyWatch.preview(this));
-
         addHeader(R.string.pocket_header_art);
 
         addAction(getString(R.string.pocket_set_sgdb_key), getString(R.string.pocket_set_sgdb_key_sub),
@@ -1631,8 +1337,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addToggle(getString(R.string.pocket_set_auto_art), getString(R.string.pocket_set_auto_art_sub),
                 () -> PocketArt.autoArt(this),
                 value -> prefs().edit().putBoolean(PocketArt.KEY_AUTO_ART, value).apply());
-
-        addScreenScraper();
 
         addToggle(getString(R.string.pocket_set_animated_art), getString(R.string.pocket_set_animated_art_sub),
                 () -> PocketArt.animatedArt(this),
@@ -1688,8 +1392,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     com.limelight.pocket.streaming.HorizonStreamCompatibility.setArmed(armed);
                     refreshRows();
                 });
-        addAction(getString(R.string.horizon_other_launcher), getString(R.string.horizon_other_launcher_sub),
-                null, () -> com.limelight.pocket.apps.HomeScreen.openOtherLauncher(this));
         // Optional permissions are visible together; never request them merely by opening settings.
         addHeader(R.string.horizon_permissions_title);
         for (com.limelight.pocket.device.HorizonPermissions.Capability capability
@@ -1700,8 +1402,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
         }
         addHeader(R.string.horizon_permissions_storage_updates);
         addAction(getString(R.string.pocket_store_title), getString(R.string.pocket_store_sub), null, this::storage);
-        addAction(getString(R.string.horizon_storage_title), getString(R.string.horizon_storage_sub), null,
-                () -> com.limelight.pocket.device.HorizonStorage.show(this));
 
         addHeader(R.string.pocket_upd_header);
         addAction(getString(R.string.pocket_upd_check), getString(R.string.pocket_upd_check_sub, Updater.current()),
@@ -1709,18 +1409,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                         : Updater.knownNewer(this) != null ? getString(R.string.pocket_upd_ready_short)
                         : getString(R.string.pocket_upd_this, Updater.current()),
                 this::checkUpdate);
-        addAction(getString(R.string.horizon_obtainium_import), getString(R.string.horizon_obtainium_import_sub),
-                null, () -> {
-                    try {
-                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_OBTAINIUM);
-                    } catch (RuntimeException e) {
-                        Toast.makeText(this, R.string.horizon_obtainium_failed, Toast.LENGTH_LONG).show();
-                    }
-                });
-        addAction(getString(R.string.horizon_obtainium_catalog), getString(R.string.horizon_obtainium_catalog_sub),
-                () -> Integer.toString(com.limelight.pocket.updates.ObtainiumCatalog.count(this)),
-                () -> com.limelight.pocket.updates.ObtainiumCatalog.show(this));
 
         // Handheld or docked (on a TV): like a Switch, each with its own stream settings
         addHeader(R.string.pocket_header_dock_mode);
@@ -1752,14 +1440,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addAction(getString(R.string.pocket_backup_title), getString(R.string.pocket_backup_sub), null, this::backup);
         addAction(getString(R.string.pocket_restore_title), getString(R.string.pocket_restore_sub), null, this::restore);
 
-        addHeader(R.string.pocket_device_tools);
-        addAction(getString(R.string.pocket_search_title), getString(R.string.pocket_search_sub), null,
-                () -> com.limelight.pocket.search.SearchActivity.open(this));
-        addAction(getString(R.string.pocket_files_title), getString(R.string.pocket_files_sub), null,
-                () -> com.limelight.pocket.files.FilesActivity.open(this));
-        addAction(getString(R.string.pocket_browser_title), getString(R.string.pocket_browser_sub), null,
-                () -> com.limelight.pocket.browser.BrowserActivity.open(this, null));
-
         addHeader(R.string.pocket_header_accounts);
 
         addAction(getString(R.string.pocket_set_steam), getString(R.string.pocket_set_steam_sub),
@@ -1772,13 +1452,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 },
                 () -> com.limelight.pocket.pclib.PcLibraryActivity.askToLink(this, this::refreshRows));
 
-        addAction(getString(R.string.pocket_set_igdb), getString(R.string.pocket_set_igdb_sub),
-                () -> getString(com.limelight.pocket.info.Igdb.configured(this) ? R.string.pocket_igdb_set : R.string.pocket_steam_not_linked),
-                this::askIgdb);
-
         addHeader(R.string.pocket_header_device);
-        addAction(getString(R.string.horizon_bridge_title), getString(R.string.horizon_bridge_sub), null,
-                () -> com.limelight.pocket.device.HorizonBridge.show(this));
         addAction(getString(R.string.horizon_audio_title), getString(R.string.horizon_audio_sub), null,
                 () -> com.limelight.pocket.device.HorizonAudio.show(this));
         String[] dspKeys = {"off", "bass_restraint", "dialogue", "soft_treble",
@@ -1804,45 +1478,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
             });
         }
 
-        addAction(getString(R.string.pocket_set_home), getString(R.string.pocket_set_home_sub),
-                () -> getString(com.limelight.pocket.apps.HomeScreen.isDefault(this) ? R.string.pocket_on : R.string.pocket_off),
-                () -> com.limelight.pocket.apps.HomeScreen.openChooser(this));
-
-        addAction(getString(R.string.pocket_nc_title), getString(R.string.pocket_nc_tagline), null,
-                () -> com.limelight.pocket.global.ControlCenterActivity.open(this));
-        final String[] controlLayouts = {getString(R.string.horizon_control_classic),
-                getString(R.string.horizon_control_gaming), getString(R.string.horizon_control_network)};
-        addChoice(getString(R.string.horizon_control_layout), getString(R.string.horizon_control_layout_sub),
-                controlLayouts, () -> com.limelight.pocket.global.HorizonControls.layoutIndex(
-                        prefs().getInt(com.limelight.pocket.global.HorizonControls.KEY_LAYOUT, 0)),
-                index -> prefs().edit().putInt(com.limelight.pocket.global.HorizonControls.KEY_LAYOUT, index).apply(), null);
-        addAction(getString(R.string.pocket_device_title), getString(R.string.pocket_set_device_sub), null,
-                () -> com.limelight.pocket.device.DevicePanel.show(this));
-
         addAction(getString(R.string.pocket_info_title), getString(R.string.pocket_set_handheld_sub),
                 () -> com.limelight.pocket.device.DeviceInfoPanel.chipLabel(),
                 () -> com.limelight.pocket.device.DeviceInfoPanel.show(this));
-
-        addAction(getString(R.string.pocket_set_notif_access), getString(R.string.pocket_set_notif_access_sub),
-                () -> getString(com.limelight.pocket.device.PocketNotifications.allowed(this) ? R.string.pocket_on : R.string.pocket_off),
-                () -> com.limelight.pocket.device.PocketNotifications.askForAccess(this));
-
-        addToggle(getString(R.string.pocket_set_announce), getString(R.string.pocket_set_announce_sub),
-                () -> PocketPrefs.prefs(this).getBoolean("pocket_announce_notifications", true),
-                value -> PocketPrefs.prefs(this).edit().putBoolean("pocket_announce_notifications", value).apply());
-
-        addAction(getString(R.string.pocket_apps_title), getString(R.string.pocket_set_apps_sub), null,
-                () -> com.limelight.pocket.apps.AndroidAppsActivity.open(this));
-
-        addAction(getString(R.string.pocket_retro_title), getString(R.string.pocket_set_retro_sub),
-                () -> {
-                    java.io.File root = com.limelight.pocket.retro.RetroLibrary.romRoot(this);
-                    return root != null ? root.getAbsolutePath() : getString(R.string.pocket_retro_no_folder);
-                },
-                () -> com.limelight.pocket.retro.RetroActivity.open(this));
-
-        addAction(getString(R.string.pocket_cloud_title), getString(R.string.pocket_set_cloud_sub), null,
-                () -> startActivity(new Intent(this, com.limelight.pocket.cloud.CloudActivity.class)));
 
         addAction(getString(R.string.pocket_set_profiles), getString(R.string.pocket_set_profiles_sub), null,
                 () -> startActivity(new Intent(this, ProfilesActivity.class)));
@@ -1877,173 +1515,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> BuildConfig.VERSION_NAME, null);
     }
 
-    /** RetroAchievements: the user name and the Web API key (retroachievements.org/settings). */
-    private void askRetroAchievements() {
-        float d = getResources().getDisplayMetrics().density;
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = Math.round(20 * d);
-        box.setPadding(pad, pad / 2, pad, 0);
-        final android.widget.EditText user = new android.widget.EditText(this);
-        user.setSingleLine(true);
-        user.setHint(R.string.pocket_ra_user_hint);
-        user.setText(com.limelight.pocket.retro.Achievements.raUser(this));
-        final android.widget.EditText key = new android.widget.EditText(this);
-        key.setSingleLine(true);
-        key.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        key.setHint(R.string.pocket_ra_key_hint);
-        box.addView(user);
-        box.addView(key);
-        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(R.string.pocket_set_ra)
-                .setMessage(R.string.pocket_ra_message)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok, (dlg, w) -> {
-                    final android.content.Context app = getApplicationContext();
-                    com.limelight.pocket.retro.Achievements.setRa(app, user.getText().toString(), key.getText().toString());
-                    Toast.makeText(this, R.string.pocket_steam_checking, Toast.LENGTH_SHORT).show();
-                    final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-                    new Thread(() -> {
-                        final int points = com.limelight.pocket.retro.Achievements.checkRa(app);
-                        main.post(() -> {
-                            if (points < 0) {
-                                com.limelight.pocket.retro.Achievements.setRa(app, "", "");
-                                Toast.makeText(app, R.string.pocket_ra_bad, Toast.LENGTH_LONG).show();
-                            }
-                            else {
-                                Toast.makeText(app, app.getString(R.string.pocket_ra_ok, points), Toast.LENGTH_LONG).show();
-                            }
-                            refreshRows();
-                        });
-                    }, "PocketRaCheck").start();
-                })
-                .setNeutralButton(R.string.pocket_ra_signout, (dlg, w) -> {
-                    com.limelight.pocket.retro.Achievements.setRa(this, "", "");
-                    refreshRows();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create());
-    }
-
-    /** IGDB's Twitch app (client ID and secret, free at dev.twitch.tv): checked, then kept. */
-    private void askIgdb() {
-        float d = getResources().getDisplayMetrics().density;
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int pad = Math.round(20 * d);
-        box.setPadding(pad, pad / 2, pad, 0);
-        final android.widget.EditText id = new android.widget.EditText(this);
-        id.setSingleLine(true);
-        id.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        id.setHint(R.string.pocket_igdb_id_hint);
-        id.setText(com.limelight.pocket.info.Igdb.clientId(this));
-        final android.widget.EditText secret = new android.widget.EditText(this);
-        secret.setSingleLine(true);
-        secret.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        secret.setHint(R.string.pocket_igdb_secret_hint);
-        box.addView(id);
-        box.addView(secret);
-        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(R.string.pocket_set_igdb)
-                .setMessage(R.string.pocket_igdb_message)
-                .setView(box)
-                .setPositiveButton(android.R.string.ok, (dlg, w) -> {
-                    com.limelight.pocket.info.Igdb.setCredentials(this, id.getText().toString(), secret.getText().toString());
-                    Toast.makeText(this, R.string.pocket_steam_checking, Toast.LENGTH_SHORT).show();
-                    final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-                    final android.content.Context app = getApplicationContext();
-                    new Thread(() -> {
-                        final boolean ok = com.limelight.pocket.info.Igdb.check(app);
-                        main.post(() -> {
-                            if (!ok) {
-                                com.limelight.pocket.info.Igdb.setCredentials(app, "", "");
-                            }
-                            Toast.makeText(app, ok ? R.string.pocket_igdb_ok : R.string.pocket_igdb_bad, Toast.LENGTH_LONG).show();
-                            refreshRows();
-                        });
-                    }, "PocketIgdbCheck").start();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create());
-    }
-
     // ---- Row builders -------------------------------------------------------------------
-
-    /** ScreenScraper: the account, the developer ID it asks for, what to save, and scrape everything. */
-    private void addScreenScraper() {
-        addHeader(R.string.pocket_ss_title);
-        addAction(getString(R.string.pocket_ss_account), getString(R.string.pocket_ss_account_sub),
-                () -> {
-                    String u = prefs().getString(com.limelight.pocket.retro.ScreenScraper.KEY_USER, "");
-                    return u.isEmpty() ? getString(R.string.pocket_ss_not_set) : u;
-                },
-                () -> askText(R.string.pocket_ss_user, R.string.pocket_ss_account_sub,
-                        com.limelight.pocket.retro.ScreenScraper.KEY_USER, false,
-                        () -> askText(R.string.pocket_ss_pass, R.string.pocket_ss_account_sub,
-                                com.limelight.pocket.retro.ScreenScraper.KEY_PASS, true, null)));
-        addAction(getString(R.string.pocket_ss_dev), getString(R.string.pocket_ss_dev_sub),
-                () -> getString(com.limelight.pocket.retro.ScreenScraper.ready(this) ? R.string.pocket_art_key_set
-                        : R.string.pocket_ss_not_set),
-                () -> askText(R.string.pocket_ss_dev_id, R.string.pocket_ss_dev_sub,
-                        com.limelight.pocket.retro.ScreenScraper.KEY_DEV_ID, false,
-                        () -> askText(R.string.pocket_ss_dev_pass, R.string.pocket_ss_dev_sub,
-                                com.limelight.pocket.retro.ScreenScraper.KEY_DEV_PASS, true, null)));
-        final String[] regions = {"wor", "us", "eu", "jp"};
-        addChoice(getString(R.string.pocket_ss_region), null,
-                new String[]{getString(R.string.pocket_ss_region_world), "USA", getString(R.string.pocket_ss_region_eu),
-                        getString(R.string.pocket_ss_region_jp)},
-                () -> Math.max(0, java.util.Arrays.asList(regions).indexOf(
-                        prefs().getString(com.limelight.pocket.retro.ScreenScraper.KEY_REGION, "wor"))),
-                index -> prefs().edit().putString(com.limelight.pocket.retro.ScreenScraper.KEY_REGION, regions[index]).apply(),
-                null);
-        addToggle(getString(R.string.pocket_ss_videos), getString(R.string.pocket_ss_videos_sub),
-                () -> prefs().getBoolean(com.limelight.pocket.retro.ScreenScraper.KEY_VIDEOS, true),
-                value -> prefs().edit().putBoolean(com.limelight.pocket.retro.ScreenScraper.KEY_VIDEOS, value).apply());
-        addToggle(getString(R.string.pocket_ss_only_missing), null,
-                () -> prefs().getBoolean(com.limelight.pocket.retro.ScreenScraper.KEY_ONLY_MISSING, true),
-                value -> prefs().edit().putBoolean(com.limelight.pocket.retro.ScreenScraper.KEY_ONLY_MISSING, value).apply());
-        final String[] status = {null};
-        addAction(getString(R.string.pocket_ss_all), getString(R.string.pocket_ss_all_sub),
-                () -> status[0] != null ? status[0]
-                        : com.limelight.pocket.retro.ScreenScraper.isRunning() ? getString(R.string.pocket_ss_working) : "",
-                () -> {
-                    if (com.limelight.pocket.retro.ScreenScraper.isRunning()) {
-                        com.limelight.pocket.retro.ScreenScraper.stop();
-                        status[0] = getString(R.string.pocket_ss_stopping);
-                        refreshRows();
-                        return;
-                    }
-                    if (!com.limelight.pocket.retro.ScreenScraper.ready(this)) {
-                        PocketSounds.play(this, PocketSounds.ERROR);
-                        Toast.makeText(this, R.string.pocket_ss_need_dev, Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    java.util.List<com.limelight.pocket.retro.RomScanner.Rom> roms =
-                            com.limelight.pocket.retro.ScreenScraper.allRoms(this);
-                    if (roms.isEmpty()) {
-                        Toast.makeText(this, R.string.pocket_ss_no_roms, Toast.LENGTH_LONG).show();
-                        return;
-                    }
-                    com.limelight.pocket.retro.ScreenScraper.scrapeAll(this, roms,
-                            new com.limelight.pocket.retro.ScreenScraper.Progress() {
-                                @Override
-                                public void onProgress(int done, int total, int found, String name) {
-                                    status[0] = (done + 1) + " / " + total + "  ·  " + name;
-                                    if (!isFinishing()) {
-                                        refreshRows();
-                                    }
-                                }
-
-                                @Override
-                                public void onDone(int found, int total, String problem) {
-                                    status[0] = problem != null ? problem : getString(R.string.pocket_ss_done, found, total);
-                                    if (!isFinishing()) {
-                                        refreshRows();
-                                    }
-                                }
-                            });
-                });
-    }
 
     /** One line typed with the controller's keyboard into a setting (then, maybe, the next). */
     private void askText(int title, int help, final String key, boolean secret, final Runnable then) {
@@ -2064,7 +1536,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
         PocketSounds.play(this, PocketSounds.OPEN);
         showConsolePanel(getString(R.string.pocket_cc_title), null, null, wait);
         CancellationSignal read = panelRead = new CancellationSignal();
-        ConnectionCheck.run(this, com.limelight.pocket.home.HomeStore.computers(this), read, r -> {
+        ConnectionCheck.run(this, ConnectionCheck.savedComputers(this), read, r -> {
             if (isFinishing() || !isConsolePanelShowing()) {
                 return;
             }

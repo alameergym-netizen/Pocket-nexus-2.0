@@ -101,7 +101,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             UsbBridge.probeAsync();
             updateClock();
             updateLinkChip();
-            updateMusicChip();
             onStatusTick();
             statusHandler.postDelayed(this, 2000);
         }
@@ -125,8 +124,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         PocketSetup.applyFirstRunDefaults(this);
         PocketPrefs.setLayoutScope(layoutScope());
         super.onCreate(savedInstanceState);
-        // Apps installed or removed while Pocket Nexus runs show (or leave) everywhere at once
-        com.limelight.pocket.apps.AppWatcher.start(this);
         createdWithScale = PocketPrefs.uiScalePercent(this);
         createdWithLook = lookSignature();
         bootOnLaunch = savedInstanceState == null && isTaskRoot() && allowsAutoResume()
@@ -251,9 +248,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     /** Opens Quick Resume (screens that know games: the home screen and the library). */
     public void openQuickResume() {
         if (!(this instanceof com.limelight.pocket.ui.QuickResumePanel.Source)) {
-            // Everywhere else: the same Quick Resume as over a game (the apps and games used last)
-            com.limelight.pocket.global.GlobalMenuActivity.show(this,
-                    com.limelight.pocket.global.GlobalMenuActivity.MODE_QUICK, getPackageName());
             return;
         }
         if (quickPanel != null) {
@@ -282,53 +276,14 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         quickPanel.show((ViewGroup) rootView);
     }
 
-    /** M1 / M2 on the home screens: settings, Quick Resume, the game's page or the last game. */
+    /** M1 / M2 on the console screens: settings, Quick Resume or the last game. */
     protected void runLauncherShortcut(String action) {
         switch (action) {
             case ButtonActions.LAUNCHER_QUICK_RESUME:
                 openQuickResume();
                 break;
-            case ButtonActions.LAUNCHER_GAME_PAGE:
-                onGamePageShortcut();
-                break;
             case ButtonActions.LAUNCHER_RESUME_LAST:
                 resumeLastGame();
-                break;
-            case ButtonActions.LAUNCHER_APPS:
-                com.limelight.pocket.apps.AndroidAppsActivity.open(this);
-                break;
-            case ButtonActions.LAUNCHER_RETRO:
-                if (!(this instanceof com.limelight.pocket.retro.RetroActivity)) {
-                    com.limelight.pocket.retro.RetroActivity.open(this);
-                }
-                break;
-            case ButtonActions.LAUNCHER_CLOUD:
-                if (!(this instanceof com.limelight.pocket.cloud.CloudActivity)) {
-                    PocketSounds.play(this, PocketSounds.OPEN);
-                    startActivity(new Intent(this, com.limelight.pocket.cloud.CloudActivity.class));
-                }
-                break;
-            case ButtonActions.LAUNCHER_DEVICE:
-                com.limelight.pocket.global.ControlCenterActivity.open(this);
-                break;
-            case ButtonActions.LAUNCHER_SEARCH:
-                PocketSounds.play(this, PocketSounds.OPEN);
-                com.limelight.pocket.search.SearchActivity.open(this);
-                break;
-            case ButtonActions.LAUNCHER_FILES:
-                PocketSounds.play(this, PocketSounds.OPEN);
-                com.limelight.pocket.files.FilesActivity.open(this);
-                break;
-            case ButtonActions.LAUNCHER_BROWSER:
-                PocketSounds.play(this, PocketSounds.OPEN);
-                com.limelight.pocket.browser.BrowserActivity.open(this, null);
-                break;
-            case ButtonActions.LAUNCHER_MUSIC:
-                PocketSounds.play(this, PocketSounds.OPEN);
-                com.limelight.pocket.music.MusicActivity.open(this);
-                break;
-            case ButtonActions.LAUNCHER_SURPRISE:
-                com.limelight.pocket.home.SurpriseActivity.open(this);
                 break;
             case ButtonActions.LAUNCHER_NONE:
                 break;
@@ -338,10 +293,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         }
     }
 
-    /** Opens the focused game's page. Screens with games override. */
-    protected boolean onGamePageShortcut() {
-        return false;
-    }
 
     private long startDownAt;
 
@@ -508,21 +459,11 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     protected void onResume() {
         PocketPrefs.setLayoutScope(layoutScope());
         super.onResume();
-        // Back from a game: no more watching for its achievements
-        com.limelight.pocket.retro.TrophyWatch.stop(this);
         // The logo size may have been changed in Settings meanwhile
         applyHeroLogoSize();
         PocketMusic.screenShown(this);
-        com.limelight.pocket.home.PlayTime.resumed(this);
         // Just switched layout: which one it is now
         getWindow().getDecorView().post(() -> com.limelight.pocket.ui.Layouts.showPendingChip(this));
-        // A notification that comes in while a console screen is up: a short note about it
-        com.limelight.pocket.device.PocketNotifications.setListener(note -> {
-            if (!isFinishing() && PocketPrefs.prefs(this).getBoolean("pocket_announce_notifications", true)) {
-                // The whole notification, in the console's own card (a toast cut it short)
-                com.limelight.pocket.global.MessageBanner.showIn(this, note);
-            }
-        });
         if ((createdWithScale != 0 && createdWithScale != PocketPrefs.uiScalePercent(this))
                 || (createdWithLook != null && !createdWithLook.equals(lookSignature()))) {
             // Interface size or look changed (settings, first boot setup): rebuild this screen
@@ -622,7 +563,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         DockMode.removeListener(dockListener);
         // The other screens read their own layout (or the shared one)
         PocketPrefs.setLayoutScope(null);
-        com.limelight.pocket.device.PocketNotifications.setListener(null);
         PocketMusic.screenHidden();
         pausedSinceLaunch = true;
         abandonBoot();
@@ -1582,17 +1522,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             }
             return true;
         }
-        if (com.limelight.pocket.global.GlobalButtons.enabled(this)
-                && com.limelight.pocket.global.GlobalButtons.get(this,
-                        com.limelight.pocket.global.GlobalButtons.BACK,
-                        com.limelight.pocket.global.GlobalButtons.TAP)
-                        == com.limelight.pocket.global.GlobalButtons.Action.CONTROL
-                && PocketPrefs.matchesBack(PocketPrefs.getBackKey(this),event)) {
-            if (controlBackPress.accept(event)) {
-                com.limelight.pocket.global.ControlCenterActivity.open(this);
-            }
-            return true;
-        }
         controlBackPress.clear();
         if (heroFocus != null && heroFocus.handleKey(event)) {
             return true;
@@ -1717,73 +1646,10 @@ public abstract class ConsoleActivity extends AppCompatActivity {
 
     // ---- Status bar ---------------------------------------------------------------------
 
-    private TextView musicChip;
-    private String musicShown;
-
-    /**
-     * What's playing in any music app (YouTube Music, Spotify...) as a small chip in the status
-     * bar, like a console's music card; pressing it (touch) pauses or plays. Nothing when
-     * nothing plays or the notification access isn't given.
-     */
-    private void updateMusicChip() {
-        View link = findViewById(R.id.pocketLinkChip);
-        if (link == null || !(link.getParent() instanceof LinearLayout)) {
-            return;
-        }
-        android.media.session.MediaController mc = com.limelight.pocket.device.HandheldTools.playing(this);
-        String line = mc != null ? com.limelight.pocket.device.HandheldTools.songLine(mc) : null;
-        if (line == null) {
-            if (musicChip != null && musicChip.getVisibility() == View.VISIBLE) {
-                musicChip.setVisibility(View.GONE);
-            }
-            musicShown = null;
-            return;
-        }
-        if (musicChip == null) {
-            LinearLayout bar = (LinearLayout) link.getParent();
-            float d = getResources().getDisplayMetrics().density;
-            musicChip = new TextView(this);
-            musicChip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11f);
-            musicChip.setTextColor(0xE6FFFFFF);
-            musicChip.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-            musicChip.setSingleLine(true);
-            musicChip.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            musicChip.setMaxWidth(Math.round(220 * d));
-            musicChip.setPadding(Math.round(10 * d), Math.round(3 * d), Math.round(10 * d), Math.round(3 * d));
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(0x26FFFFFF);
-            bg.setCornerRadius(12 * d);
-            musicChip.setBackground(bg);
-            musicChip.setOnClickListener(v -> {
-                android.media.session.MediaController now = com.limelight.pocket.device.HandheldTools.playing(this);
-                if (now != null) {
-                    now.getTransportControls().pause();
-                    updateMusicChip();
-                }
-            });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginEnd(Math.round(12 * d));
-            bar.addView(musicChip, bar.indexOfChild(link), lp);
-        }
-        if (!line.equals(musicShown)) {
-            musicShown = line;
-            musicChip.setText("♪  " + line);
-            if (musicChip.getVisibility() != View.VISIBLE) {
-                musicChip.setVisibility(View.VISIBLE);
-                if (PocketPrefs.animationsEnabled(this)) {
-                    musicChip.setAlpha(0f);
-                    musicChip.animate().alpha(1f).setDuration(260).start();
-                }
-            }
-        }
-    }
-
     private void updateClock() {
         TextView clock = findViewById(R.id.pocketClock);
         if (clock != null) {
             clock.setText(DateFormat.getTimeFormat(this).format(new Date()));
-            updateWeatherChip();
         }
     }
 
@@ -1826,62 +1692,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         }
         if (dockChip != null) {
             dockChip.setVisibility(docked ? View.VISIBLE : View.GONE);
-        }
-    }
-
-    private LinearLayout weatherChip;
-    private com.limelight.pocket.home.WidgetCards.SkyIcon weatherIcon;
-    private TextView weatherText;
-    private long weatherShown = -1;
-
-    /** The weather next to the clock (its sky drawn, the temperature), when it's known. */
-    private void updateWeatherChip() {
-        TextView clock = findViewById(R.id.pocketClock);
-        if (clock == null || !(clock.getParent() instanceof LinearLayout)) {
-            return;
-        }
-        if (!PocketPrefs.prefs(this).getBoolean("pocket_status_weather", true)) {
-            if (weatherChip != null) {
-                weatherChip.setVisibility(View.GONE);
-            }
-            return;
-        }
-        com.limelight.pocket.home.Weather.refresh(this, false, n -> {
-            if (!isFinishing()) {
-                updateWeatherChip();
-            }
-        });
-        com.limelight.pocket.home.Weather.Now now = com.limelight.pocket.home.Weather.cached(this);
-        if (now == null) {
-            return;
-        }
-        float d = getResources().getDisplayMetrics().density;
-        if (weatherChip == null) {
-            LinearLayout bar = (LinearLayout) clock.getParent();
-            weatherChip = new LinearLayout(this);
-            weatherChip.setOrientation(LinearLayout.HORIZONTAL);
-            weatherChip.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            weatherIcon = new com.limelight.pocket.home.WidgetCards.SkyIcon(this);
-            weatherChip.addView(weatherIcon, new LinearLayout.LayoutParams(Math.round(19 * d), Math.round(19 * d)));
-            weatherText = new TextView(this);
-            weatherText.setTypeface(com.limelight.pocket.ui.PocketFonts.semibold());
-            weatherText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
-            weatherText.setTextColor(0xFFFFFFFF);
-            weatherText.setShadowLayer(8 * d, 0, 0, 0x99000000);
-            LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            tl.setMarginStart(Math.round(4 * d));
-            weatherChip.addView(weatherText, tl);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.setMarginStart(Math.round(12 * d));
-            bar.addView(weatherChip, bar.indexOfChild(clock), lp);
-        }
-        weatherChip.setVisibility(View.VISIBLE);
-        if (now.at != weatherShown) {
-            weatherShown = now.at;
-            weatherIcon.set(now.sky, now.day);
-            weatherText.setText(now.temp + "°");
         }
     }
 
@@ -2151,14 +1961,6 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (armedCover != null && android.os.SystemClock.uptimeMillis() - armedAt < 5000 && data != null
-                && GamePageActivity.ACTION_PLAY.equals(data.getStringExtra(GamePageActivity.RESULT_ACTION))) {
-            // Straight from the page's "Starting" to the stream's: the library never shows between
-            String title = armedCover;
-            armedCover = null;
-            showLaunchCover(title, false);
-            launchCoverFresh = true;
-        }
         armedCover = null;
     }
 

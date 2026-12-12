@@ -50,42 +50,6 @@ public class HorizonLookInventoryTest {
     }
 
     @Test
-    public void everyPresetPreviewIsAValidLookAndCanBeExported() throws Exception {
-        HorizonLook base = HorizonLook.defaults();
-        for (int i = 0; i < PocketTheme.THEMES.length; i++) {
-            HorizonLook look = HorizonThemeStudio.preset(base, i);
-            assertTrue("preset " + i, look.valid());
-            assertEquals("preset " + i, look, HorizonLook.parse(look.toText()));
-        }
-    }
-
-    @Test
-    public void horizonPresetsAreRecognisedFromTheirPreview() {
-        HorizonLook base = HorizonLook.defaults();
-        for (int i = 15; i < PocketTheme.THEMES.length; i++) {
-            assertEquals(i, HorizonThemeStudio.presetIndex(HorizonThemeStudio.preset(base, i)));
-        }
-        assertEquals(0, HorizonThemeStudio.presetIndex(base));
-    }
-
-    @Test
-    public void everyHorizonFamilyButCinemaBringsItsOwnLayouts() {
-        HorizonLook base = HorizonLook.defaults();
-        int own = 0;
-        for (int i = 0; i < PocketTheme.THEMES.length; i++) {
-            if (HorizonThemeStudio.ownLayouts(HorizonThemeStudio.preset(base, i))) {
-                own++;
-                int name = PocketTheme.THEMES[i].name;
-                assertTrue(name == R.string.horizon_theme_pure || name == R.string.horizon_theme_titanium
-                        || name == R.string.horizon_theme_legacy || name == R.string.horizon_theme_signature
-                        || name == R.string.horizon_theme_atmosphere || name == R.string.horizon_theme_horizon);
-            }
-        }
-        // T01-T06: Signature, Atmosphere, Horizon, Pure OLED, Legacy, Titanium; Cinema shares a shelf
-        assertEquals(6, own);
-    }
-
-    @Test
     public void everyBuiltInAccentIsReadable() {
         for (int accent : PocketTheme.ACCENTS) {
             assertTrue(Integer.toHexString(accent), HorizonLook.readableAccent(accent));

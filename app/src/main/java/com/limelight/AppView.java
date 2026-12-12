@@ -460,31 +460,6 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             return;
         }
 
-        if (requestCode == com.limelight.pocket.GamePageActivity.REQUEST && data != null) {
-            int id = data.getIntExtra(com.limelight.pocket.GamePageActivity.RESULT_APP_ID, 0);
-            if (data.getBooleanExtra(com.limelight.pocket.GamePageActivity.RESULT_CHANGED, false)) {
-                // A favourite or new art from the page
-                if (appGridAdapter != null) {
-                    appGridAdapter.resort();
-                }
-                pocketArtChanged();
-                pocketFocusApp(id);
-            }
-            String action = data.getStringExtra(com.limelight.pocket.GamePageActivity.RESULT_ACTION);
-            if (com.limelight.pocket.GamePageActivity.ACTION_PLAY.equals(action) && appGridAdapter != null) {
-                for (int i = 0; i < appGridAdapter.getCount(); i++) {
-                    if (((AppObject) appGridAdapter.getItem(i)).app.getAppId() == id) {
-                        pocketPlay(i);
-                        break;
-                    }
-                }
-            }
-            else if (com.limelight.pocket.GamePageActivity.ACTION_QUIT.equals(action)) {
-                pocketQuitRunning();
-            }
-            return;
-        }
-
         if (requestCode == ShortcutHelper.REQUEST_CODE_EXPORT_ART_FILE) {
             if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
@@ -939,14 +914,10 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
         });
     }
 
-    /** A: the game's page first (media, details, Play), or back into it when it's running. */
+    /** A: play the game (or go back into it when it's running). */
     @Override
     public void onItemClicked(int pos, View itemView) {
         if (appGridAdapter == null || pos < 0 || pos >= appGridAdapter.getCount()) {
-            return;
-        }
-        AppObject app = (AppObject) appGridAdapter.getItem(pos);
-        if (lastRunningAppId != app.app.getAppId() && pocketOpenGamePage()) {
             return;
         }
         pocketPlay(pos);
@@ -1029,9 +1000,6 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             extra.add(com.limelight.pocket.ui.StreamMenuView.Item.submenu(title,
                     () -> pushConsolePage(title, pocketGameSettings(appId, gameName)))
                     .withValue(summary.isEmpty() ? null : getString(R.string.pocket_gs_custom)));
-            // On Home (pinned, like a console's home screen)
-            extra.add(com.limelight.pocket.home.HomePins.item(this, new com.limelight.pocket.home.HomeItem(
-                    com.limelight.pocket.home.HomeItem.PC, gameName, computer.uuid, "", "", appId)));
             // Cover, background and logo from SteamGridDB
             final String uuid = computer.uuid;
             extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_art_change), () -> {
@@ -1134,8 +1102,8 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
 
     private void updateHints() {
         boolean running = lastRunningAppId != 0;
-        // X: the game's page (closing a running game is there and in the options)
-        setHints(hintA(this, running ? R.string.pocket_hint_play : R.string.pocket_hint_details),
+        // A plays; closing a running game is in the options (Y)
+        setHints(hintA(this, R.string.pocket_hint_play),
                 hintStart(this, R.string.pocket_hint_quick_play),
                 hintY(this, R.string.pocket_hint_options),
                 new Hint("R1", 0xFFFFFFFF, getString(R.string.pocket_tab_pc_games)),
@@ -1488,36 +1456,6 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
         kenBurns.setRepeatCount(ValueAnimator.INFINITE);
         kenBurns.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
         kenBurns.start();
-    }
-
-    /** X: the focused game's page (info, media, Play). */
-    @Override
-    protected boolean onButtonX() {
-        return pocketOpenGamePage();
-    }
-
-    @Override
-    protected boolean onGamePageShortcut() {
-        return pocketOpenGamePage();
-    }
-
-    private boolean pocketOpenGamePage() {
-        if (appGridAdapter == null || appCarousel == null || computer == null || carouselAdapter == null) {
-            return false;
-        }
-        int pos = carouselAdapter.getFocusedPosition();
-        if (pos < 0 || pos >= appGridAdapter.getCount()) {
-            return false;
-        }
-        AppObject obj = (AppObject) appGridAdapter.getItem(pos);
-        View card = pocketCardAt(pos);
-        ImageView image = card != null ? card.findViewById(R.id.grid_image) : null;
-        Bitmap cover = image != null && image.getDrawable() instanceof BitmapDrawable
-                ? ((BitmapDrawable) image.getDrawable()).getBitmap() : null;
-        boolean running = lastRunningAppId != 0 && lastRunningAppId == obj.app.getAppId();
-        com.limelight.pocket.GamePageActivity.open(this, image != null ? image : card, computer.uuid,
-                obj.app.getAppId(), obj.app.getAppName(), computer.name, running, running, cover);
-        return true;
     }
 
     // ---- Quick Resume (this PC's running game and what was played last) ------------------------

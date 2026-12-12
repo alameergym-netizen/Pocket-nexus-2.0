@@ -276,24 +276,7 @@ public final class SectionBar {
             return;
         }
         PocketSounds.play(activity, PocketSounds.NAV);
-        Class<?> target;
-        switch (to) {
-            case HOME:
-                target = com.limelight.pocket.home.HomeActivity.class;
-                break;
-            case CLOUD:
-                target = com.limelight.pocket.cloud.CloudActivity.class;
-                break;
-            case ANDROID:
-                target = com.limelight.pocket.apps.AndroidAppsActivity.class;
-                break;
-            case RETRO:
-                target = com.limelight.pocket.retro.RetroActivity.class;
-                break;
-            default:
-                target = null;
-                break;
-        }
+        Class<?> target = null; // Home, Cloud, Android and Retro went with the launcher
         if (target != null) {
             activity.startActivity(new Intent(activity, target));
         }

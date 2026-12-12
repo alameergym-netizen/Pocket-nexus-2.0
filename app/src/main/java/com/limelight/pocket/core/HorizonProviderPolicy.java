@@ -1,7 +1,5 @@
 package com.limelight.pocket.core;
 
-import com.limelight.pocket.home.HomeItem;
-
 /**
  * Classifies existing launch paths without claiming capabilities from installation alone.
  * An external activity launch is never proof that a game session is running.
@@ -11,21 +9,6 @@ public final class HorizonProviderPolicy {
     public enum Provider { PC_STREAM, PC_LIBRARY, CLOUD, RETRO, ANDROID, NATIVE, SHORTCUT, PC_BROWSER, NEXUS_TOOL, UNKNOWN }
     public enum Observation { INTERNAL_STREAM, EXTERNAL_UNCONFIRMED, PROVIDER_DEPENDENT, NOT_A_GAME, UNKNOWN }
     private HorizonProviderPolicy() {}
-    public static Provider provider(HomeItem item) {
-        if (item == null || item.kind == null) return Provider.UNKNOWN;
-        switch (item.kind) {
-            case HomeItem.PC: return Provider.PC_STREAM;
-            case HomeItem.PC_LIBRARY_GAME: return Provider.PC_LIBRARY;
-            case HomeItem.CLOUD: return Provider.CLOUD;
-            case HomeItem.RETRO: return Provider.RETRO;
-            case HomeItem.ANDROID: return Provider.ANDROID;
-            case HomeItem.NATIVE: return Provider.NATIVE;
-            case HomeItem.SHORTCUT: return Provider.SHORTCUT;
-            case HomeItem.PC_GAMES: return Provider.PC_BROWSER;
-            case HomeItem.NEXUS: return Provider.NEXUS_TOOL;
-            default: return Provider.UNKNOWN;
-        }
-    }
     public static Observation observation(Provider p) {
         if (p == null) return Observation.UNKNOWN;
         switch (p) {

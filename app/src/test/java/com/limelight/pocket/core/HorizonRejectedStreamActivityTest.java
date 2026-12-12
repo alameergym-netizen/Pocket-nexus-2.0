@@ -7,7 +7,6 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 
 import com.limelight.Game;
-import com.limelight.pocket.apps.HomeScreen;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -23,13 +22,11 @@ import static org.junit.Assert.*;
 public class HorizonRejectedStreamActivityTest {
     @Test public void rejectedQueuedActivityKeepsTheCurrentOwnerAndCleansUpWithoutInitializingAStream() {
         Game previous = Game.instance;
-        boolean wasStreaming = HomeScreen.streaming;
         Game current = Robolectric.buildActivity(Game.class).get();
         HorizonStreamObserver observer = HorizonStreamObserver.instance();
         long ticket = observer.beginAttempt(HorizonLaunchTarget.pc("current-owner", 2));
         observer.connected(ticket);
         Game.instance = current;
-        HomeScreen.streaming = true;
         try {
             Intent queued = new Intent();
             HorizonStreamSelection.stamp(queued);
@@ -48,11 +45,9 @@ public class HorizonRejectedStreamActivityTest {
             rejected.get().onBackPressed();
             rejected.pause().stop().destroy();
             assertSame(current, Game.instance);
-            assertTrue(HomeScreen.streaming);
             assertTrue(observer.isRunning(ticket));
         } finally {
             Game.instance = previous;
-            HomeScreen.streaming = wasStreaming;
             observer.ended(ticket);
         }
     }
