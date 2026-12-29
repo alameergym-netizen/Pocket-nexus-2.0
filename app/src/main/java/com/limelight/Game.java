@@ -2848,113 +2848,177 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             controllerHandler.releaseAllInputs();
         }
         String game = appName != null ? appName : getString(R.string.app_label);
-        StringBuilder sub = new StringBuilder(game).append("  \u00b7  ");
+        StringBuilder sub = new StringBuilder();
         if (pcName != null) {
             sub.append(pcName).append("  \u00b7  ");
         }
         sub.append(getString(UsbLink.isUsbAddress(host) ? R.string.pocket_link_usb : R.string.pocket_link_wifi));
-        // Which screen the PC was asked for, so a mirrored picture is easy to explain
-        sub.append("  \u00b7  ").append(getString(vDisplay ? R.string.pocket_sm_vdisplay : R.string.pocket_sm_main_screen));
         if (pocketSessionStartMs > 0) {
-            long secs = (android.os.SystemClock.elapsedRealtime() - pocketSessionStartMs) / 1000;
-            sub.append("  \u00b7  ").append(getString(R.string.pocket_sm_played,
-                    android.text.format.DateUtils.formatElapsedTime(secs)));
+            long mins = (android.os.SystemClock.elapsedRealtime() - pocketSessionStartMs) / 60000;
+            sub.append("  \u00b7  ").append(getString(R.string.pocket_sm_playing, mins >= 60
+                    ? getString(R.string.pocket_sm_hours_minutes, (int) (mins / 60), (int) (mins % 60))
+                    : getString(R.string.pocket_sm_minutes, (int) Math.max(1, mins))));
         }
+        // The handheld's clock (its status bar is hidden while playing)
+        sub.append("  \u00b7  ").append(android.text.format.DateFormat.getTimeFormat(this).format(new Date()));
 
-        StringBuilder stats = new StringBuilder();
+        boolean active = connected && ownsStreamCallback();
+        int window = getResources().getConfiguration().screenWidthDp;
+        // A panel at the right, the game still in view beside it
+        streamMenu.setPlacement(true, Math.max(1, Math.min(384, window - 24)));
+        streamMenu.setHeaderExtra(null);
+        streamMenu.setStatTiles(pocketStatTiles());
+        streamMenu.setAsideNote(active ? getString(R.string.pocket_sm_keeps_running) : null);
+        streamMenu.show(game, sub.toString(), null, buildPocketMenu(),
+                ConsoleActivity.hintA(this, R.string.pocket_hint_select),
+                ConsoleActivity.hintB(this, R.string.pocket_hint_back_to_game),
+                new ConsoleActivity.Hint("\u25c0\u25b6", 0xFFFFFFFF, getString(R.string.pocket_hint_change)));
+    }
+
+    /** The in-stream menu: what is used while playing, then More options for the rest. */
+    private List<StreamMenuView.Item> buildPocketMenu() {
+        boolean active = connected && ownsStreamCallback();
+        List<StreamMenuView.Item> rows = new ArrayList<>();
+        rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_resume), () -> { }).withIcon("PLAY"));
+        if (active) {
+            rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_keyboard),
+                    () -> performPocketAction(PocketAction.KEYBOARD, -1, false))
+                    .withValue(getString(com.limelight.pocket.keyboard.PocketKeyboardService.current(this)
+                            ? R.string.pocket_sm_kb_controller : R.string.pocket_sm_kb_system)).withIcon("KEYBOARD"));
+            if (controllerHandler != null) {
+                // A turns it on or off; left / right change its speed (it stays as set)
+                rows.add(StreamMenuView.Item.value(getString(R.string.pocket_sm_mouse), pocketMouseLabel(), direction -> {
+                    pocketStepMouseSpeed(direction);
+                    return pocketMouseLabel();
+                }).withPress(direction -> {
+                    controllerHandler.togglePrimaryMouseEmulation();
+                    return pocketMouseLabel();
+                }).withIcon("MOUSE"));
+            }
+        }
+        rows.add(StreamMenuView.Item.value(getString(R.string.pocket_sm_stats),
+                onOff(prefConfig != null && prefConfig.enablePerfOverlay), direction -> {
+                    toggleHUD();
+                    return onOff(prefConfig.enablePerfOverlay);
+                }).withIcon("STATS"));
+        final String qualityTitle = getString(R.string.pocket_sm_quality);
+        rows.add(StreamMenuView.Item.submenu(qualityTitle, () -> streamMenu.push(qualityTitle, pocketBitrateItems()))
+                .withValue(pocketQualityLabel()).withIcon("SPEED"));
+        if (active) {
+            rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_screenshot), this::pocketHandheldScreenshot)
+                    .withValue(getString(R.string.pocket_sm_screenshot_value)).withIcon("SCREENSHOT"));
+        }
+        rows.add(pocketHomeItem());
+        final String moreTitle = getString(R.string.pocket_sm_more);
+        rows.add(StreamMenuView.Item.submenu(moreTitle, () -> streamMenu.push(moreTitle, buildStreamMenuItems()))
+                .withIcon("LIST"));
+        rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_disconnect), this::disconnect)
+                .withValue(getString(R.string.pocket_sm_disconnect_value)).withIcon("DISCONNECT"));
+        if (active) {
+            rows.add(StreamMenuView.Item.confirm(getString(R.string.pocket_sm_quit), this::quitNow).withIcon("ALT_F4")
+                    .withDanger());
+        }
+        return rows;
+    }
+
+    /** Home: back to Cocoon when it is the home screen (and holding Home does the same). */
+    private StreamMenuView.Item pocketHomeItem() {
+        StreamMenuView.Item item = actionItem(PocketAction.ANDROID_HOME, false);
+        if (!com.limelight.pocket.CocoonLink.isHomeAppCached(this)) {
+            return item;
+        }
+        StreamMenuView.Item cocoon = StreamMenuView.Item.action(getString(R.string.pocket_sm_back_cocoon),
+                () -> performPocketAction(PocketAction.ANDROID_HOME, -1, true));
+        if (com.limelight.pocket.ui.PocketIcons.has(PocketAction.ANDROID_HOME.name())) {
+            cocoon.withIcon(PocketAction.ANDROID_HOME.name());
+        }
+        if (ButtonActions.get(this, ButtonActions.BUTTON_HOME, ButtonActions.GESTURE_HOLD) == PocketAction.ANDROID_HOME) {
+            cocoon.withValue(getString(R.string.pocket_sm_or_hold_home));
+        }
+        return cocoon;
+    }
+
+    private String pocketQualityLabel() {
+        String mbps = pocketStreamBitrate > 0 ? Math.round(pocketStreamBitrate / 1000f) + " Mbps" : "";
+        if (!horizonCompatibility && PocketPrefs.adaptiveStream(this)) {
+            return mbps.isEmpty() ? getString(R.string.pocket_sm_auto) : getString(R.string.pocket_sm_quality_auto, mbps);
+        }
+        return mbps.isEmpty() ? null : mbps;
+    }
+
+    private boolean pocketMouseOn() {
+        return controllerHandler != null && controllerHandler.isPrimaryMouseEmulationActive();
+    }
+
+    private String pocketMouseLabel() {
+        return getString(R.string.pocket_sm_mouse_value, onOff(pocketMouseOn()), prefConfig.mouseEmulationSpeed);
+    }
+
+    /** Mouse mode's speed, one step slower or faster (the same steps as in Settings), kept for next time. */
+    private void pocketStepMouseSpeed(int direction) {
+        int[] speeds = PreferenceConfiguration.MOUSE_EMULATION_SPEEDS;
+        int i = 0;
+        while (i < speeds.length - 1 && speeds[i] < prefConfig.mouseEmulationSpeed) {
+            i++;
+        }
+        i = Math.max(0, Math.min(speeds.length - 1, i + direction));
+        // The controller reads this object as it moves the pointer: it changes at once
+        prefConfig.mouseEmulationSpeed = speeds[i];
+        PocketPrefs.prefs(this).edit().putInt(PreferenceConfiguration.MOUSE_EMULATION_SPEED_STRING, speeds[i]).apply();
+    }
+
+    // Measured bitrate for the menu's tiles: what really arrived since the last look
+    private long pocketMenuBytes;
+    private long pocketMenuBytesAt;
+
+    /** The menu's live tiles: ping, FPS, Mbps, battery. */
+    private List<String[]> pocketStatTiles() {
+        List<String[]> tiles = new ArrayList<>();
+        String none = "\u2013";
+        int ping = -1;
+        try {
+            long rtt = MoonBridge.getEstimatedRttInfo();
+            if (rtt != -1) {
+                ping = (int) (rtt >> 32);
+            }
+        } catch (RuntimeException | UnsatisfiedLinkError ignored) {
+        }
+        tiles.add(new String[]{ping >= 0 ? ping + " ms" : none, getString(R.string.pocket_sm_tile_ping)});
+        float fps = 0;
+        if (decoderRenderer != null && android.os.SystemClock.uptimeMillis() - decoderRenderer.pocketStatsAt < 3000) {
+            fps = decoderRenderer.pocketFps;
+        }
+        tiles.add(new String[]{fps > 0 ? String.valueOf(Math.round(fps)) : none, "FPS"});
+        String mbps = pocketStreamBitrate > 0 ? String.valueOf(Math.round(pocketStreamBitrate / 1000f)) : none;
+        long bytes = android.net.TrafficStats.getUidRxBytes(android.os.Process.myUid());
+        long now = android.os.SystemClock.uptimeMillis();
+        if (bytes != android.net.TrafficStats.UNSUPPORTED) {
+            long span = now - pocketMenuBytesAt;
+            if (pocketMenuBytesAt > 0 && span >= 500 && span < 5000 && bytes >= pocketMenuBytes) {
+                float measured = (bytes - pocketMenuBytes) * 8f / 1000f / span;
+                if (measured > 0.05f) {
+                    mbps = measured >= 10 ? String.valueOf(Math.round(measured))
+                            : String.format(java.util.Locale.US, "%.1f", measured);
+                }
+            }
+            pocketMenuBytes = bytes;
+            pocketMenuBytesAt = now;
+        }
+        tiles.add(new String[]{mbps, "Mbps"});
+        int pct = -1;
+        boolean charging = false;
         Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (b != null) {
             int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
             int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
-            boolean charging = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            charging = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
             if (level >= 0 && scale > 0) {
-                int pct = Math.round(level * 100f / scale);
-                stats.append(getString(charging ? R.string.pocket_sm_charging : R.string.pocket_sm_battery, pct))
-                        .append("  \u00b7  ");
+                pct = Math.round(level * 100f / scale);
             }
         }
-        if (prefConfig != null) {
-            stats.append(getString(R.string.horizon_assist_requested, prefConfig.width,
-                    prefConfig.height, Math.round(prefConfig.fps))).append("  \u00b7  ");
-        }
-        stats.append(android.text.format.DateFormat.getTimeFormat(this).format(new Date()));
-        String live = pocketLiveStats();
-        if (!live.isEmpty()) {
-            stats.append('\n').append(live);
-        }
-
-        streamMenu.setHeaderExtra(pocketGraph != null && pocketGraph.hasData() ? pocketGraph : null);
-        streamMenu.showGrid(getString(R.string.horizon_game_assist), sub.toString(), stats.toString(), buildGameAssist(),
-                ConsoleActivity.hintA(this, R.string.pocket_hint_select),
-                ConsoleActivity.hintB(this, R.string.pocket_hint_back));
-    }
-
-    private List<StreamMenuView.Item> buildGameAssist() {
-        boolean active = connected && ownsStreamCallback();
-        List<StreamMenuView.Item> tiles = new ArrayList<>();
-        tiles.add(assistPage(R.string.horizon_assist_performance, "STATS", () -> {
-            List<StreamMenuView.Item> rows = new ArrayList<>();
-            String live = pocketLiveStats();
-            rows.add(StreamMenuView.Item.note(live.isEmpty() ? getString(R.string.horizon_assist_no_stats) : live));
-            rows.add(StreamMenuView.Item.value(getString(R.string.pocket_sm_stats),
-                    onOff(prefConfig.enablePerfOverlay), direction -> {
-                        toggleHUD();
-                        return onOff(prefConfig.enablePerfOverlay);
-                    }).withIcon("STATS"));
-            if (active || benchmarkReport != null) {
-                rows.add(assistPage(R.string.horizon_stream_benchmark, "SPEED", this::benchmarkItems));
-            }
-            return rows;
-        }));
-        tiles.add(active && !horizonCompatibility && pocketAdaptiveScope != null
-                ? assistPage(R.string.horizon_assist_autotune, "SPEED", () -> Collections.singletonList(adaptiveBitrateItem()))
-                : assistUnavailable(R.string.horizon_assist_autotune, "SPEED", R.string.horizon_assist_autotune_unavailable));
-        tiles.add(assistUnavailable(R.string.horizon_assist_save, "CLIPBOARD", R.string.horizon_assist_save_pc));
-        tiles.add(active ? StreamMenuView.Item.action(getString(R.string.horizon_assist_capture), this::pocketHandheldScreenshot)
-                .withIcon("SCREENSHOT") : assistUnavailable(R.string.horizon_assist_capture, "SCREENSHOT", R.string.horizon_assist_connect_first));
-        tiles.add(active ? assistPage(R.string.horizon_assist_music, "MUSIC", this::streamMediaItems)
-                : assistUnavailable(R.string.horizon_assist_music, "MUSIC", R.string.horizon_assist_connect_first));
-        tiles.add(assistUnavailable(R.string.horizon_assist_messages, "BELL", R.string.horizon_assist_messages_pc));
-        tiles.add(active ? actionItem(PocketAction.GUIDE, false)
-                : assistUnavailable(R.string.pocket_short_guide, "GUIDE", R.string.horizon_assist_connect_first));
-        tiles.add(active ? assistPage(R.string.horizon_assist_keyboard, "KEYBOARD", () -> Arrays.asList(
-                actionItem(PocketAction.KEYBOARD, false), actionItem(PocketAction.TOUCH_KEYBOARD, false),
-                actionItem(PocketAction.MOUSE, false)))
-                : assistUnavailable(R.string.horizon_assist_keyboard, "KEYBOARD", R.string.horizon_assist_connect_first));
-        tiles.add(active ? assistPage(R.string.horizon_assist_pc_control, "DESKTOP", this::streamPowerItems)
-                : assistUnavailable(R.string.horizon_assist_pc_control, "DESKTOP", R.string.horizon_assist_connect_first));
-        tiles.add(assistPage(R.string.horizon_assist_settings, "LIST", this::buildStreamMenuItems));
-        tiles.add(assistPage(R.string.horizon_assist_switch, "SWAP", () -> {
-            List<StreamMenuView.Item> rows = new ArrayList<>();
-            rows.add(actionItem(PocketAction.ANDROID_HOME, false));
-            if (active) rows.add(actionItem(PocketAction.ALT_TAB, false));
-            if (pocketSignInMode && !pocketSwitching) rows.add(StreamMenuView.Item.action(
-                    getString(R.string.pocket_sm_switch_vdisplay), this::pocketSwitchToVirtualDisplay));
-            return rows;
-        }));
-        tiles.add(assistPage(R.string.horizon_assist_exit, "DISCONNECT", () -> {
-            List<StreamMenuView.Item> rows = new ArrayList<>();
-            rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_resume), () -> { }).withIcon("PLAY"));
-            rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_disconnect), this::disconnect)
-                    .withValue(getString(R.string.pocket_sm_disconnect_value)).withIcon("DISCONNECT"));
-            if (active) rows.add(StreamMenuView.Item.confirm(getString(R.string.pocket_sm_quit), this::quitNow).withIcon("ALT_F4"));
-            return rows;
-        }));
+        tiles.add(new String[]{pct >= 0 ? pct + "%" : none,
+                getString(charging ? R.string.pocket_sm_tile_charging : R.string.pocket_sm_tile_battery)});
         return tiles;
-    }
-
-    private interface AssistRows {
-        List<StreamMenuView.Item> items();
-    }
-
-    private StreamMenuView.Item assistPage(int label, String icon, AssistRows rows) {
-        String title = getString(label);
-        return StreamMenuView.Item.submenu(title, () -> streamMenu.push(title, rows.items())).withIcon(icon);
-    }
-
-    private StreamMenuView.Item assistUnavailable(int label, String icon, int reason) {
-        return assistPage(label, icon, () -> Collections.singletonList(StreamMenuView.Item.note(getString(reason))))
-                .withValue(getString(R.string.horizon_assist_unavailable));
     }
 
     private List<StreamMenuView.Item> benchmarkItems() {
@@ -3139,8 +3203,27 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private List<StreamMenuView.Item> buildStreamMenuItems() {
         List<StreamMenuView.Item> items = new ArrayList<>();
 
+        // How it's going, and the benchmark
+        final String perfTitle = getString(R.string.pocket_sm_performance);
+        items.add(StreamMenuView.Item.submenu(perfTitle, () -> {
+            List<StreamMenuView.Item> rows = new ArrayList<>();
+            String live = pocketLiveStats();
+            rows.add(StreamMenuView.Item.note(live.isEmpty() ? getString(R.string.horizon_assist_no_stats) : live));
+            if (prefConfig != null) {
+                // Which screen the PC was asked for, so a mirrored picture is easy to explain
+                rows.add(StreamMenuView.Item.note(getString(R.string.horizon_assist_requested, prefConfig.width,
+                        prefConfig.height, Math.round(prefConfig.fps)) + "  \u00b7  "
+                        + getString(vDisplay ? R.string.pocket_sm_vdisplay : R.string.pocket_sm_main_screen)));
+            }
+            if ((connected && ownsStreamCallback()) || benchmarkReport != null) {
+                final String benchTitle = getString(R.string.horizon_stream_benchmark);
+                rows.add(StreamMenuView.Item.submenu(benchTitle, () -> streamMenu.push(benchTitle, benchmarkItems()))
+                        .withIcon("SPEED"));
+            }
+            streamMenu.push(perfTitle, rows);
+        }).withIcon("PULSE"));
+
         items.add(StreamMenuView.Item.header(getString(R.string.pocket_sm_header_play)));
-        items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_resume), () -> { }).withIcon("PLAY"));
         if (pocketSignInMode && !pocketSwitching) {
             // Signed in already (or the PC helper isn't running): move to the virtual display now
             items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_switch_vdisplay),
@@ -3148,17 +3231,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_guide),
                 () -> performPocketAction(PocketAction.GUIDE, -1, true)).withIcon("GUIDE"));
-        items.add(StreamMenuView.Item.value(getString(R.string.pocket_sm_stats),
-                onOff(prefConfig != null && prefConfig.enablePerfOverlay), direction -> {
-                    toggleHUD();
-                    return onOff(prefConfig.enablePerfOverlay);
-                }).withIcon("STATS"));
-        items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_screenshot), this::pocketHandheldScreenshot)
-                .withIcon("SCREENSHOT"));
-        items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_mouse),
-                () -> performPocketAction(PocketAction.MOUSE, -1, true)).withIcon("MOUSE"));
-        items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_keyboard),
-                () -> performPocketAction(PocketAction.KEYBOARD, -1, false)).withIcon("KEYBOARD"));
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_act_touch_keyboard),
                 () -> performPocketAction(PocketAction.TOUCH_KEYBOARD, -1, false)).withIcon("TOUCH_KEYBOARD"));
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_radial), () -> openRadial(-1)).withIcon("RADIAL"));
@@ -3250,12 +3322,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 gameMenuCallbacks.showMenu(null);
             }
         }).withIcon("LIST"));
-
-        items.add(StreamMenuView.Item.header(getString(R.string.pocket_sm_header_session)));
-        items.add(actionItem(PocketAction.ANDROID_HOME, false));
-        items.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_disconnect), this::disconnect)
-                .withValue(getString(R.string.pocket_sm_disconnect_value)).withIcon("DISCONNECT"));
-        items.add(StreamMenuView.Item.confirm(getString(R.string.pocket_sm_quit), this::quitNow).withIcon("ALT_F4"));
         return items;
     }
 
@@ -3549,8 +3615,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         pocketHud.update(top, bottom, fps, target);
     }
 
-    // Live graphs in the stream menu: one sample a second while streaming
-    private com.limelight.pocket.ui.PerfGraphView pocketGraph;
+    // The open stream menu's tiles: fresh numbers once a second while streaming
     private final android.os.Handler pocketStatsHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable pocketStatsSampler = new Runnable() {
         @Override
@@ -3558,27 +3623,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             if (!connected || isFinishing()) {
                 return;
             }
-            float fps = 0;
-            float decode = 0;
-            if (decoderRenderer != null) {
-                boolean fresh = android.os.SystemClock.uptimeMillis() - decoderRenderer.pocketStatsAt < 3000;
-                fps = fresh ? decoderRenderer.pocketFps : 0;
-                decode = fresh && decoderRenderer.pocketDecodeMs > 0 ? decoderRenderer.pocketDecodeMs
-                        : Math.max(0, decoderRenderer.getAverageDecoderLatency());
+            if (streamMenu != null && streamMenu.isShowing()) {
+                streamMenu.setStatTiles(pocketStatTiles());
             }
-            float ping = 0;
-            try {
-                long rtt = MoonBridge.getEstimatedRttInfo();
-                if (rtt != -1) {
-                    ping = (int) (rtt >> 32);
-                }
-            } catch (RuntimeException | UnsatisfiedLinkError ignored) {
-            }
-            if (pocketGraph == null) {
-                pocketGraph = new com.limelight.pocket.ui.PerfGraphView(Game.this, "FPS",
-                        getString(R.string.pocket_graph_ping), getString(R.string.pocket_graph_decode));
-            }
-            pocketGraph.push(fps, ping, decode);
             pocketStatsHandler.postDelayed(this, 1000);
         }
     };
