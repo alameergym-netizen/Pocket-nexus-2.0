@@ -2,6 +2,11 @@
 
 Read docs/HORIZON_SYSTEM_BLUEPRINT.md, HORIZON.md and HORIZON_FOUNDATION_GATE.md. Integration branch horizon-foundation, not ci-logs. Inspect live PRs and exact CI before any merge. Preserve existing features, user data, original Horizon design, Back/Guide mapping, Android RP6 and Windows Vibepollo. Develop in substantial batches toward next release gate. Never force push, merge stale CI, expose plaintext APC1 to public internet or require root.
 
+## streaming-focus — 2026-12-30
+
+- `streaming-focus` is the streaming-only line, built on its own and not merged into horizon-foundation. It adds the one-screen connecting flow (wake, start, connect) at `9cc25346` ([run](https://github.com/alameergym-netizen/Pocket-nexus-2.0/actions/runs/52630744477) passed). The in-stream menu, now a panel at the right with live tiles, is at `bc2d5397` ([run](https://github.com/alameergym-netizen/Pocket-nexus-2.0/actions/runs/52632362764) passed). Your PCs, opened with X, is at `b9704d97`: its [run](https://github.com/alameergym-netizen/Pocket-nexus-2.0/actions/runs/52633780242) failed one test, which sent Y to a card that had not been laid out. `3e311ec0` lays the screen out first, and its [run](https://github.com/alameergym-netizen/Pocket-nexus-2.0/actions/runs/52635384541) passed the build and every Pocket test. None of these screens has been tried on an RP6.
+- Dev update channel: each tested push of `streaming-focus` is signed with the `DEV_SIGNING_KEY` repository secret and replaces the `dev` pre-release with one `PocketNexus2-<sha>.apk`. The Dev app looks for it hourly and installs it from Settings → Updates. A Dev app installed from an earlier build has a different debug certificate, so it must be uninstalled once (losing its pairings) before the first signed build. Without the secret, builds are signed as before and nothing is published. The first signed and published run is still pending.
+
 ## Current checkpoint — 2026-11-29
 
 - Latest verified foundation is `3accf8562fd86b3a5367806a44e18a8c705f9327`. #166 integrated #156, #162, #163 and #164. Its tree `d7bb7c67b77135da3a02f7639a0251bb64dccd73` matches its tested head `f7e3769d3ec597a93310ecf4ce69366fdcaf740d`. Ten displayed checks passed. [Integration #166](https://github.com/alameergym-netizen/Pocket-nexus-2.0/pull/166)
@@ -115,7 +120,7 @@ Microsoft documents the Xbox browser route for games installed on the owner's co
 
 ## Stable Android update source
 
-The stable updater checks the repository's existing `latest` release tag and expects one project APK. It rejects draft and prerelease offers, unrelated asset URLs and ambiguous APKs. When GitHub supplies an asset SHA-256, the download must match it. Older metadata without a digest still goes through the same package, increasing version and current-signer checks. Development builds keep updates disabled. The repository had no published releases when checked, so the new policy uses synthetic release metadata for verification. [GitHub release asset metadata](https://docs.github.com/en/rest/releases/assets)
+The stable updater checks the repository's existing `latest` release tag and expects one project APK. It rejects draft and prerelease offers, unrelated asset URLs and ambiguous APKs. When GitHub supplies an asset SHA-256, the download must match it. Older metadata without a digest still goes through the same package, increasing version and current-signer checks. Development builds read only the `dev` pre-release, which CI replaces with each tested `streaming-focus` build signed with the lasting dev key. A pre-release is accepted only there, the stable app never takes it, and the same checks apply. The repository had no published releases when checked, so the new policy uses synthetic release metadata for verification. [GitHub release asset metadata](https://docs.github.com/en/rest/releases/assets)
 
 ## Historical checkpoints
 
