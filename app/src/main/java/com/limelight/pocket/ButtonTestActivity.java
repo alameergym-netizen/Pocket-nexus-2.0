@@ -116,7 +116,7 @@ public class ButtonTestActivity extends ConsoleActivity implements KeyboardAcces
     @Override
     protected void onResume() {
         super.onResume();
-        KeyboardAccessibilityService.keyTestListener = this;
+        KeyboardAccessibilityService.startKeyTest(this);
         boolean enabled = QuickSettingsActivity.isAccessibilityServiceEnabled(this);
         serviceStatus.setText(enabled ? R.string.pocket_button_test_service_on : R.string.pocket_button_test_service_off);
     }
@@ -124,9 +124,7 @@ public class ButtonTestActivity extends ConsoleActivity implements KeyboardAcces
     @Override
     protected void onPause() {
         super.onPause();
-        if (KeyboardAccessibilityService.keyTestListener == this) {
-            KeyboardAccessibilityService.keyTestListener = null;
-        }
+        KeyboardAccessibilityService.stopKeyTest(this);
     }
 
     @Override

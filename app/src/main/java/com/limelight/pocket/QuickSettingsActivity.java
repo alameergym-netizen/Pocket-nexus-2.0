@@ -30,6 +30,7 @@ import com.limelight.KeyboardAccessibilityService;
 import com.limelight.ProfilesActivity;
 import com.limelight.R;
 import com.limelight.preferences.AddComputerManually;
+import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
 import com.limelight.pocket.ui.PocketUi;
 import com.limelight.pocket.ui.StreamMenuView;
@@ -70,6 +71,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     private static final int[] BITRATES_MBPS = {5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150};
     private static final int[] DEADZONES = {0, 2, 3, 4, 5, 6, 8, 10, 15, 20};
+    private static final int[] MOUSE_SPEEDS = {20, 30, 40, 50, 60, 70, 80, 100, 120, 150, 200};
 
     private final List<TextView> tabs = new ArrayList<>();
     private final List<Runnable> rowRefreshers = new ArrayList<>();
@@ -954,6 +956,39 @@ public class QuickSettingsActivity extends ConsoleActivity {
         return getString(R.string.pocket_radial_summary, used, n);
     }
 
+    /** The controller keyboard: switching it on, using it, its language and key size. */
+    private void addKeyboardRows() {
+        addHeader(R.string.pocket_header_keyboard);
+        addAction(getString(R.string.pocket_kb_turn_on), getString(R.string.pocket_kb_turn_on_sub),
+                () -> getString(com.limelight.pocket.keyboard.PocketKeyboardService.enabled(this)
+                        ? R.string.pocket_service_on : R.string.pocket_service_off),
+                () -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+                    } catch (RuntimeException ignored) {
+                    }
+                });
+        addAction(getString(R.string.pocket_kb_use), getString(R.string.pocket_kb_use_sub), null, () -> {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showInputMethodPicker();
+            }
+        });
+        addChoice(getString(R.string.pocket_kb_language), null,
+                new String[]{getString(R.string.pocket_kb_english), getString(R.string.pocket_kb_arabic)},
+                () -> "ar".equals(prefs().getString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
+                        "ar".equals(java.util.Locale.getDefault().getLanguage()) ? "ar" : "en")) ? 1 : 0,
+                index -> prefs().edit().putString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
+                        index == 1 ? "ar" : "en").apply(), null);
+        addChoice(getString(R.string.pocket_kb_size), null,
+                new String[]{getString(R.string.pocket_kb_size_small), getString(R.string.pocket_kb_size_medium),
+                        getString(R.string.pocket_kb_size_large)},
+                () -> prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, 1),
+                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, index).apply(),
+                null);
+    }
+
     private interface ActionPicked { void picked(PocketAction action); }
 
     private void pickAction(String title, final java.util.List<PocketAction> actions, PocketAction current,
@@ -974,6 +1009,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
     // ---- Controls -----------------------------------------------------------------------
 
     private void buildControlsTab() {
+        addKeyboardRows();
+
         addHeader(R.string.pocket_header_buttons);
 
         addToggle(getString(R.string.pocket_set_flip), getString(R.string.pocket_set_flip_sub),
@@ -1012,6 +1049,25 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addToggle(getString(R.string.pocket_set_mouse), getString(R.string.pocket_set_mouse_sub),
                 () -> prefs().getBoolean("checkbox_mouse_emulation", true),
                 value -> prefs().edit().putBoolean("checkbox_mouse_emulation", value).apply());
+
+        final String[] speedLabels = new String[MOUSE_SPEEDS.length];
+        for (int i = 0; i < MOUSE_SPEEDS.length; i++) {
+            speedLabels[i] = MOUSE_SPEEDS[i] + "%";
+        }
+        addChoice(getString(R.string.pocket_set_mouse_speed), getString(R.string.pocket_set_mouse_speed_sub),
+                speedLabels,
+                () -> {
+                    int current = prefs().getInt(PreferenceConfiguration.MOUSE_EMULATION_SPEED_STRING,
+                            PreferenceConfiguration.DEFAULT_MOUSE_EMULATION_SPEED);
+                    for (int i = 0; i < MOUSE_SPEEDS.length; i++) {
+                        if (MOUSE_SPEEDS[i] >= current) {
+                            return i;
+                        }
+                    }
+                    return MOUSE_SPEEDS.length - 1;
+                },
+                index -> prefs().edit().putInt(PreferenceConfiguration.MOUSE_EMULATION_SPEED_STRING,
+                        MOUSE_SPEEDS[index]).apply(), null);
     }
 
     // ---- Connection ---------------------------------------------------------------------
@@ -2204,7 +2260,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
         captureTarget = target;
         capturingHotkey = true;
         // Home never reaches apps directly; the accessibility service hands it to us while capturing
-        KeyboardAccessibilityService.keyTestListener = serviceCapture;
+        KeyboardAccessibilityService.startKeyTest(serviceCapture);
         TextView title = findViewById(R.id.pocketCaptureTitle);
         TextView sub = findViewById(R.id.pocketCaptureSub);
         if (title != null && sub != null) {
@@ -2236,9 +2292,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     private void endHotkeyCapture() {
         capturingHotkey = false;
-        if (KeyboardAccessibilityService.keyTestListener == serviceCapture) {
-            KeyboardAccessibilityService.keyTestListener = null;
-        }
+        KeyboardAccessibilityService.stopKeyTest(serviceCapture);
         PocketUi.setBackdropBlur(findViewById(R.id.pocketMain), false);
         View overlay = findViewById(R.id.pocketCaptureOverlay);
         overlay.animate().alpha(0f).setDuration(180).withEndAction(() -> overlay.setVisibility(View.GONE)).start();

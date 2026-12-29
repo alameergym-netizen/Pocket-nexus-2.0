@@ -2073,6 +2073,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         super.onResume();
         if (horizonRejectedSelection) return;
         sceneForeground = true;
+        // Home reaches the stream only while it is in front: no key delay in other apps
+        KeyboardAccessibilityService.setStreamInFront(true);
         if (connected) startDisplayScene();
     }
 
@@ -2083,6 +2085,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return;
         }
         sceneForeground = false;
+        KeyboardAccessibilityService.setStreamInFront(false);
         stopDisplayScene();
         finishBenchmark(false);
         // The frame you leave on: the PC's card on Streaming shows it (where you left off)

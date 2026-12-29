@@ -203,9 +203,11 @@ public final class SectionBar {
         action.setOrientation(LinearLayout.HORIZONTAL);
         action.setGravity(Gravity.CENTER_VERTICAL);
         action.setPadding(Math.round(10 * d), 0, Math.round(8 * d), 0);
+        // A hairline capsule, no fill or shadow behind it
         GradientDrawable face = new GradientDrawable();
         face.setCornerRadius(100 * d);
-        face.setColor(0x2EFFFFFF);
+        face.setColor(0x00000000);
+        face.setStroke(Math.max(1, Math.round(d)), 0x47FFFFFF);
         action.setBackground(face);
         android.widget.ImageView glyphIcon = new android.widget.ImageView(activity);
         glyphIcon.setImageResource(icon);
@@ -239,10 +241,9 @@ public final class SectionBar {
         g.setText(text);
         g.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f);
         g.setTypeface(PocketFonts.bold());
-        g.setTextColor(0x73FFFFFF);
+        g.setTextColor(0x8CFFFFFF);
         g.setIncludeFontPadding(false);
         g.setGravity(Gravity.CENTER);
-        g.setShadowLayer(6 * d, 0, 0, 0x99000000);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(Math.round(4 * d), 0, Math.round(4 * d), 0);

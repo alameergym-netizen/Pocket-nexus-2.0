@@ -1151,10 +1151,10 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             com.limelight.pocket.ui.PocketMotion.bump(subtitle);
         }
         if (obj.isRunning) {
-            // Glass chip with the accent: the filled Resume pill is the one bright thing here
+            // Plain words in the accent (its dot says it): no box or shadow behind them
             subtitle.setText(R.string.pocket_now_playing);
             subtitle.setTextColor(com.limelight.pocket.ui.PocketTheme.accent(this));
-            subtitle.setBackgroundResource(R.drawable.pocket_chip_bg);
+            subtitle.setBackground(null);
         }
         else {
             String chip = getString(obj.app.getAppId() == lastAppId ? R.string.pocket_last_played : R.string.pocket_ready_to_play);
@@ -1163,7 +1163,7 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             }
             subtitle.setText(chip);
             subtitle.setTextColor(ContextCompat.getColor(this, R.color.pocket_text));
-            subtitle.setBackgroundResource(R.drawable.pocket_chip_bg);
+            subtitle.setBackground(null);
         }
 
         // The Play button of the hero (A), in the accent colour

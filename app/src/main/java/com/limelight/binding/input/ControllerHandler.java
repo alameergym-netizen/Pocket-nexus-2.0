@@ -21,6 +21,7 @@ import android.os.CombinedVibration;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -1955,41 +1956,40 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         return true;
     }
 
-    private Vector2d convertRawStickAxisToPixelMovement(short stickX, short stickY) {
-        Vector2d vector = new Vector2d();
-        vector.initialize(stickX, stickY);
-        vector.scalarMultiply(1 / 32766.0f);
-        vector.scalarMultiply(4);
-        if (vector.getMagnitude() > 0) {
-            // Move faster as the stick is pressed further from center
-            vector.scalarMultiply(Math.pow(vector.getMagnitude(), 2));
+    // ---- Mouse mode ---------------------------------------------------------------------
+    //
+    // The sticks drive the PC's cursor at a speed (PC pixels a second) that follows how far the
+    // stick is pushed, sent about 125 times a second. The part of a pixel left over is kept for
+    // the next update, so slow and diagonal movement stays smooth instead of stepping.
+
+    /** Cursor speed with the stick fully pushed, at a speed setting of 100%. */
+    static final float MOUSE_FULL_SPEED_PX = 1200f;
+    /** Holding X: slow, precise movement; each Y press doubles it (up to the normal speed). */
+    static final float MOUSE_PRECISE_SPEED_PX = 90f;
+    /** Scrolling with the stick fully pushed: high-resolution units a second (120 = one notch). */
+    static final float MOUSE_FULL_SCROLL = 1440f;
+    /** A small dead zone of its own, so a resting stick never makes the cursor creep. */
+    static final float MOUSE_STICK_DEADZONE = 0.08f;
+    static final int MOUSE_REPORT_PERIOD_MS = 8;
+
+    /** How far the stick is pushed (0..1, its length), as a share of full speed (0..1). */
+    static float mouseStickCurve(float length) {
+        if (length <= MOUSE_STICK_DEADZONE) {
+            return 0f;
         }
-        return vector;
+        float t = Math.min(1f, (length - MOUSE_STICK_DEADZONE) / (1f - MOUSE_STICK_DEADZONE));
+        // Mostly a square, for precision near the centre, with a little straight part so the
+        // first push already moves
+        return 0.2f * t + 0.8f * t * t;
     }
 
-    private void sendEmulatedMouseMove(short x, short y, boolean mouseEmulationXDown, int mouseEmulationPixelMultiplier) {
-        Vector2d vector = convertRawStickAxisToPixelMovement(x, y);
-        if (vector.getMagnitude() >= 1) {
-
-            // Used a fixed amount of mouse movement while the X button is pressed
-            if(mouseEmulationXDown == true )
-            {
-                // convert the vector number to -1 if negative and +1 if positive and then send the mouse movement in pixels
-                conn.sendMouseMove((short)(Integer.signum((int)vector.getX()) * mouseEmulationPixelMultiplier) , (short)(Integer.signum((int)-vector.getY()) * mouseEmulationPixelMultiplier) );
-            }
-            else {
-                // If X button is not pressed, base the movement on how much the stick is moved from the center
-                conn.sendMouseMove((short) vector.getX(), (short) -vector.getY());
-            }
+    /** Cursor speed (PC pixels a second) at full stick, for a speed setting in percent. */
+    static float mouseFullSpeed(int speedPercent, boolean precise, int preciseMultiplier) {
+        float full = MOUSE_FULL_SPEED_PX * Math.max(5, speedPercent) / 100f;
+        if (precise) {
+            return Math.min(full, MOUSE_PRECISE_SPEED_PX * Math.max(1, preciseMultiplier));
         }
-    }
-
-    private void sendEmulatedMouseScroll(short x, short y) {
-        Vector2d vector = convertRawStickAxisToPixelMovement(x, y);
-        if (vector.getMagnitude() >= 1) {
-            conn.sendMouseHighResScroll((short)vector.getY());
-            conn.sendMouseHighResHScroll((short)vector.getX());
-        }
+        return full;
     }
 
     @TargetApi(31)
@@ -3217,7 +3217,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public int mouseEmulationPixelMultiplier = 1;
 
         public int mouseEmulationLastInputMap;
-        public final int mouseEmulationReportPeriod = 50;
+        public final int mouseEmulationReportPeriod = MOUSE_REPORT_PERIOD_MS;
+
+        // What is left of a pixel (or scroll unit) after each update, carried to the next
+        private float mouseRestX, mouseRestY, scrollRestX, scrollRestY;
+        private long mouseLastTick;
 
         public final Runnable mouseEmulationRunnable = new Runnable() {
             @Override
@@ -3225,27 +3229,87 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 if (!mouseEmulationActive) {
                     return;
                 }
+                long now = SystemClock.uptimeMillis();
+                float dt = mouseLastTick == 0 ? mouseEmulationReportPeriod / 1000f
+                        : Math.max(0.001f, Math.min(0.05f, (now - mouseLastTick) / 1000f));
+                mouseLastTick = now;
 
                 // Send mouse events from analog sticks
+                boolean moved;
                 if (prefConfig.analogStickForScrolling == PreferenceConfiguration.AnalogStickForScrolling.RIGHT) {
-
-                    // Changed absolute value
-                    sendEmulatedMouseMove(leftStickX, leftStickY, mouseEmulationXDown, mouseEmulationPixelMultiplier);
-                    sendEmulatedMouseScroll(rightStickX, rightStickY);
+                    moved = addMouseMove(leftStickX, leftStickY, dt);
+                    addScroll(rightStickX, rightStickY, dt);
                 }
                 else if (prefConfig.analogStickForScrolling == PreferenceConfiguration.AnalogStickForScrolling.LEFT) {
-                    sendEmulatedMouseMove(rightStickX, rightStickY, mouseEmulationXDown, mouseEmulationPixelMultiplier);
-                    sendEmulatedMouseScroll(leftStickX, leftStickY);
+                    moved = addMouseMove(rightStickX, rightStickY, dt);
+                    addScroll(leftStickX, leftStickY, dt);
                 }
                 else {
-                    sendEmulatedMouseMove(leftStickX, leftStickY, mouseEmulationXDown, mouseEmulationPixelMultiplier);
-                    sendEmulatedMouseMove(rightStickX, rightStickY, mouseEmulationXDown, mouseEmulationPixelMultiplier);
+                    moved = addMouseMove(leftStickX, leftStickY, dt);
+                    moved |= addMouseMove(rightStickX, rightStickY, dt);
                 }
+                if (!moved) {
+                    // A stick back at rest leaves no stray part of a pixel behind
+                    mouseRestX = mouseRestY = 0f;
+                }
+                flushMouse();
 
                 // Requeue the callback
                 mainThreadHandler.postDelayed(this, mouseEmulationReportPeriod);
             }
         };
+
+        /** Adds one stick's cursor movement over dt seconds (true: the stick is pushed). */
+        private boolean addMouseMove(short x, short y, float dt) {
+            float nx = x / 32767f;
+            float ny = y / 32767f;
+            float length = (float) Math.sqrt(nx * nx + ny * ny);
+            float share = mouseStickCurve(length);
+            if (share <= 0f) {
+                return false;
+            }
+            float speed = mouseFullSpeed(prefConfig.mouseEmulationSpeed, mouseEmulationXDown,
+                    mouseEmulationPixelMultiplier);
+            float scale = speed * share * dt / length;
+            mouseRestX += nx * scale;
+            // Up on the stick is up on the screen (screen y grows downwards)
+            mouseRestY -= ny * scale;
+            return true;
+        }
+
+        private void addScroll(short x, short y, float dt) {
+            float nx = x / 32767f;
+            float ny = y / 32767f;
+            float length = (float) Math.sqrt(nx * nx + ny * ny);
+            float share = mouseStickCurve(length);
+            if (share <= 0f) {
+                scrollRestX = scrollRestY = 0f;
+                return;
+            }
+            float scale = MOUSE_FULL_SCROLL * share * dt / length;
+            scrollRestX += nx * scale;
+            scrollRestY += ny * scale;
+            int sy = (int) scrollRestY;
+            int sx = (int) scrollRestX;
+            if (sy != 0) {
+                scrollRestY -= sy;
+                conn.sendMouseHighResScroll((short) sy);
+            }
+            if (sx != 0) {
+                scrollRestX -= sx;
+                conn.sendMouseHighResHScroll((short) sx);
+            }
+        }
+
+        private void flushMouse() {
+            int dx = (int) mouseRestX;
+            int dy = (int) mouseRestY;
+            if (dx != 0 || dy != 0) {
+                mouseRestX -= dx;
+                mouseRestY -= dy;
+                conn.sendMouseMove((short) dx, (short) dy);
+            }
+        }
 
         @Override
         public List<GameMenu.MenuOption> getGameMenuOptions() {
@@ -3263,6 +3327,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             Toast.makeText(activityContext, "Mouse emulation is: " + (mouseEmulationActive ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
 
             if (mouseEmulationActive) {
+                mouseLastTick = 0;
+                mouseRestX = mouseRestY = scrollRestX = scrollRestY = 0f;
                 mainThreadHandler.postDelayed(mouseEmulationRunnable, mouseEmulationReportPeriod);
             }
         }

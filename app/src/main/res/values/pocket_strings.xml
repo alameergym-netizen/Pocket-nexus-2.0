@@ -121,6 +121,8 @@
     <string name="pocket_set_gyro_sub">Send the handheld\'s motion sensor to games</string>
     <string name="pocket_set_mouse">Mouse mode</string>
     <string name="pocket_set_mouse_sub">Hold START to drive the PC cursor with the sticks</string>
+    <string name="pocket_set_mouse_speed">Mouse mode speed</string>
+    <string name="pocket_set_mouse_speed_sub">How fast the cursor moves with the stick fully pushed. Hold X to move slowly and precisely</string>
 
     <string name="pocket_set_usb_status">USB-C link</string>
     <string name="pocket_set_usb_auto">Auto-connect over USB-C</string>
@@ -1068,4 +1070,32 @@
     <string name="pocket_lsfgb_active">Lossless ×%1$d</string>
     <string name="pocket_lsfgb_paused">Lossless (paused)</string>
     <string name="pocket_lsfgb_pause_item">Lossless Scaling</string>
+    <string name="pocket_kb_name">Pocket Nexus controller keyboard</string>
+    <string name="pocket_kb_english">English</string>
+    <string name="pocket_kb_arabic">العربية</string>
+    <string name="pocket_kb_no_field">No text box here</string>
+    <string name="pocket_kb_go">Go</string>
+    <string name="pocket_kb_search">Search</string>
+    <string name="pocket_kb_send">Send</string>
+    <string name="pocket_kb_next">Next</string>
+    <string name="pocket_kb_done">Done</string>
+    <string name="pocket_header_keyboard">Controller keyboard</string>
+    <string name="pocket_kb_turn_on">Turn it on in Android</string>
+    <string name="pocket_kb_turn_on_sub">Android\'s keyboard settings: switch on \"Pocket Nexus controller keyboard\" (once)</string>
+    <string name="pocket_kb_use">Switch to the controller keyboard</string>
+    <string name="pocket_kb_use_sub">Pick it as the keyboard in use (Arabic and English, typed with the D-pad and A)</string>
+    <string name="pocket_kb_language">Keyboard language</string>
+    <string name="pocket_kb_size">Key size</string>
+    <string name="pocket_kb_size_small">Small</string>
+    <string name="pocket_kb_size_medium">Medium</string>
+    <string name="pocket_kb_size_large">Large</string>
+    <string name="pocket_kb_h_type">Type</string>
+    <string name="pocket_kb_h_delete">Delete</string>
+    <string name="pocket_kb_h_space">Space</string>
+    <string name="pocket_kb_h_cursor">Cursor</string>
+    <string name="pocket_kb_h_shift">Shift</string>
+    <string name="pocket_kb_h_symbols">\?123</string>
+    <string name="pocket_kb_h_language">Language</string>
+    <string name="pocket_kb_h_enter">Enter</string>
+    <string name="pocket_kb_h_close">Close</string>
 </resources>

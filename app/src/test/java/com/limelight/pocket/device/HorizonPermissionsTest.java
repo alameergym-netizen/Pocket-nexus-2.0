@@ -17,8 +17,8 @@ import static com.limelight.pocket.device.HorizonPermissions.Capability.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 33)
 public class HorizonPermissionsTest {
-    @Test public void listsAllSevenOptionalCapabilities() {
-        assertEquals(7, HorizonPermissions.Capability.values().length);
+    @Test public void listsTheOptionalCapabilitiesTheStreamUses() {
+        assertEquals(2, HorizonPermissions.Capability.values().length);
         for (HorizonPermissions.Capability c : HorizonPermissions.Capability.values()) {
             assertNotEquals(0, c.title);
             assertNotEquals(0, c.description);
@@ -26,16 +26,9 @@ public class HorizonPermissionsTest {
     }
     @Test public void systemSettingsRoutesAreExplicitAndPackageScopedWhereNeeded() {
         Application c = RuntimeEnvironment.getApplication();
-        Intent brightness = HorizonPermissions.settingsIntent(c, BRIGHTNESS);
-        assertEquals(Settings.ACTION_MANAGE_WRITE_SETTINGS, brightness.getAction());
-        assertEquals("package:" + c.getPackageName(), brightness.getDataString());
         Intent mic = HorizonPermissions.settingsIntent(c, MICROPHONE);
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, mic.getAction());
         assertEquals("package:" + c.getPackageName(), mic.getDataString());
-        assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS,
-                HorizonPermissions.settingsIntent(c, GLOBAL_BUTTONS).getAction());
-        assertEquals(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS,
-                HorizonPermissions.settingsIntent(c, QUIET_MODE).getAction());
     }
     @Test public void microphoneReflectsCurrentGrantWithoutStartingActivity() {
         Application c = RuntimeEnvironment.getApplication();
