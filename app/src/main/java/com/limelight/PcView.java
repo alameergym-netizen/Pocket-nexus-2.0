@@ -1228,18 +1228,16 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         pocketRefreshPcs();
         if (pocketWakingUuid != null && pocketWakingUuid.equals(details.uuid)
                 && details.state == ComputerDetails.State.ONLINE) {
-            // It woke up: the game it was woken for starts (the connecting screen goes on to its
-            // next step), else straight into its library
+            // It woke up: the game it was woken for starts, else straight into its library
             NvApp then = pocketWakingApp;
             long request = pocketWakingRequest;
             pocketWakingRequest = 0;
             pocketStopWaking();
+            hideBlockingCard();
             if (then != null && request != 0 && details.pairState == PairState.PAIRED) {
-                wakeScreenAwake(this::pocketCancelLaunch);
                 pocketLaunch(details, then, request, null, false);
             }
             else {
-                hideBlockingCard();
                 doAppList(details, false, false);
             }
             return;
@@ -1459,11 +1457,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
     };
 
     private void pocketWakeAndOpen(ComputerDetails details) {
-        pocketWakeAndOpen(details, null);
-    }
-
-    /** Wakes the PC; for a game, the connecting screen shows it (its first step), else a card. */
-    private void pocketWakeAndOpen(ComputerDetails details, NvApp forGame) {
         pocketWakingApp = null;
         if (pocketWakingRequest != 0) {
             pocketRequests.cancel(pocketWakingRequest);
@@ -1476,22 +1469,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         decor.removeCallbacks(pocketWakeTimeout);
         decor.post(pocketWakeResend);
         decor.postDelayed(pocketWakeTimeout, 75000);
-        if (forGame != null) {
-            String name = forGame.getAppName();
-            android.graphics.Bitmap art = com.limelight.pocket.ui.HeroArt.cachedCard(this, details.uuid,
-                    forGame.getAppId(), name);
-            if (art != null) {
-                com.limelight.pocket.ui.LaunchOverlay.rememberArt(name, art);
-            }
-            String link = getString(UsbLink.getUsbAddressFor(this, details.uuid) != null
-                    ? R.string.pocket_link_usb : R.string.pocket_link_wifi);
-            PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(this);
-            showWakeScreen(name, getString(R.string.pocket_launch_on, details.name, link),
-                    com.limelight.pocket.ui.LaunchOverlay.chips(prefs.height, prefs.fps, prefs.bitrate,
-                            prefs.videoFormat != null ? prefs.videoFormat.name() : null, prefs.enableHdr),
-                    this::pocketStopWaking);
-            return;
-        }
         showBlockingCard(getString(R.string.pocket_wake_caption), details.name,
                 getString(R.string.pocket_wake_sub), 75000, this::pocketStopWaking);
     }
@@ -2161,12 +2138,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_SHORT).show();
             return;
         }
-        // Its art behind the connecting screen
-        android.graphics.Bitmap art = com.limelight.pocket.ui.HeroArt.cachedCard(this, entry.uuid,
-                entry.app.getAppId(), entry.app.getAppName());
-        if (art != null) {
-            com.limelight.pocket.ui.LaunchOverlay.rememberArt(entry.app.getAppName(), art);
-        }
         pocketLaunch(pc, entry.app);
     }
 
@@ -2190,7 +2161,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         if (pc == null || app == null || !pocketOwnsRequest(request)) return;
         if (pc.state == ComputerDetails.State.OFFLINE && pc.pairState == PairState.PAIRED && pc.macAddress != null) {
             // Woken first; the game starts as soon as the PC answers
-            pocketWakeAndOpen(pc, app);
+            pocketWakeAndOpen(pc);
             pocketWakingApp = app;
             pocketWakingRequest = request;
             return;
@@ -2494,8 +2465,8 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
     /** What a stream from here will be: 1080p · 120 FPS · HEVC · 80 Mbps. */
     private String pocketPcsStream() {
         PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(this);
-        return android.text.TextUtils.join("  \u00b7  ", com.limelight.pocket.ui.LaunchOverlay.chips(prefs.height,
-                prefs.fps, prefs.bitrate, prefs.videoFormat != null ? prefs.videoFormat.name() : null, prefs.enableHdr));
+        return com.limelight.pocket.ui.PcsScreen.streamWords(prefs.height, prefs.fps, prefs.bitrate,
+                prefs.videoFormat != null ? prefs.videoFormat.name() : null, prefs.enableHdr);
     }
 
     private List<com.limelight.pocket.ui.PcsScreen.Pc> pocketPcsList() {

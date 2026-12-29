@@ -71,7 +71,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     private static final int[] BITRATES_MBPS = {5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150};
     private static final int[] DEADZONES = {0, 2, 3, 4, 5, 6, 8, 10, 15, 20};
-    private static final int[] MOUSE_SPEEDS = PreferenceConfiguration.MOUSE_EMULATION_SPEEDS;
+    private static final int[] MOUSE_SPEEDS = {20, 30, 40, 50, 60, 70, 80, 100, 120, 150, 200};
 
     private final List<TextView> tabs = new ArrayList<>();
     private final List<Runnable> rowRefreshers = new ArrayList<>();

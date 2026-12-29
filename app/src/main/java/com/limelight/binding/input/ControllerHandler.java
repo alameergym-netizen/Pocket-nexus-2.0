@@ -3079,17 +3079,6 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
     }
 
-    /** Artemis Pocket: whether mouse mode is on for the built-in controller. */
-    public boolean isPrimaryMouseEmulationActive() {
-        for (int i = 0; i < inputDeviceContexts.size(); i++) {
-            InputDeviceContext c = inputDeviceContexts.valueAt(i);
-            if (c.assignedControllerNumber && c.controllerNumber == 0) {
-                return c.mouseEmulationActive;
-            }
-        }
-        return inputDeviceContexts.size() > 0 && inputDeviceContexts.valueAt(0).mouseEmulationActive;
-    }
-
     /** Artemis Pocket: toggle mouse mode on the built-in controller. */
     public void togglePrimaryMouseEmulation() {
         for (int i = 0; i < inputDeviceContexts.size(); i++) {

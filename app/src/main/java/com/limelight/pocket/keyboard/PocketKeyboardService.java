@@ -54,17 +54,6 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     }
 
     /** True when the keyboard is on in Android's settings (it can be picked). */
-    /** The controller keyboard is the keyboard Android opens now (not just switched on). */
-    public static boolean current(Context c) {
-        try {
-            String id = android.provider.Settings.Secure.getString(c.getContentResolver(),
-                    android.provider.Settings.Secure.DEFAULT_INPUT_METHOD);
-            return id != null && id.startsWith(c.getPackageName() + "/");
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
     public static boolean enabled(Context c) {
         try {
             InputMethodManager imm = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);

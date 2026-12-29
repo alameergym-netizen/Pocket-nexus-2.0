@@ -136,6 +136,16 @@ public class PcsScreenTest {
     }
 
     @Test
+    public void theStreamReadsLikeTheSettings() {
+        assertEquals("1080p  \u00b7  120 FPS  \u00b7  HEVC  \u00b7  80 Mbps",
+                PcsScreen.streamWords(1080, 120f, 80000, "FORCE_HEVC", false));
+        assertEquals("720p  \u00b7  60 FPS  \u00b7  H.264  \u00b7  7.5 Mbps  \u00b7  HDR",
+                PcsScreen.streamWords(720, 59.94f, 7500, "FORCE_H264", true));
+        assertEquals("1440p  \u00b7  20 Mbps", PcsScreen.streamWords(1440, 0f, 20000, "AUTO", false));
+        assertEquals("", PcsScreen.streamWords(0, 0f, 0, null, false));
+    }
+
+    @Test
     public void anUpdateChangesTheCardInPlaceAndKeepsTheFocus() {
         PcsScreen screen = screen();
         screen.show(Arrays.asList(pc("a", "GAMING-PC", "Asleep"), pc("b", "STUDIO", "Offline")), 1, null);

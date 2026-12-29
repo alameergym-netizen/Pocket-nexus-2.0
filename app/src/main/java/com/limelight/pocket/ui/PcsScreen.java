@@ -201,6 +201,30 @@ public class PcsScreen extends FrameLayout {
     }
 
     /** The focused card: a PC (0...), the Add card (pcs count), or -1. */
+    /** What a stream from here will be, in a few words: 1080p · 120 FPS · HEVC · 80 Mbps · HDR. */
+    public static String streamWords(int height, float fps, int bitrateKbps, String codec, boolean hdr) {
+        List<String> out = new ArrayList<>();
+        if (height > 0) {
+            out.add(height + "p");
+        }
+        if (fps > 0) {
+            out.add(Math.round(fps) + " FPS");
+        }
+        if (codec != null && codec.startsWith("FORCE_")) {
+            String c = codec.substring("FORCE_".length());
+            out.add("H264".equals(c) ? "H.264" : c);
+        }
+        if (bitrateKbps > 0) {
+            float mbps = bitrateKbps / 1000f;
+            out.add((mbps >= 10 || mbps == Math.round(mbps) ? String.valueOf(Math.round(mbps))
+                    : String.format(java.util.Locale.ROOT, "%.1f", mbps)) + " Mbps");
+        }
+        if (hdr) {
+            out.add("HDR");
+        }
+        return android.text.TextUtils.join("  \u00b7  ", out);
+    }
+
     public int focusedIndex() {
         return focused;
     }
