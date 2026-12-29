@@ -50,7 +50,17 @@ jobs:
             exit 0
           fi
           printf '%s' "$DEV_SIGNING_KEY" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/pocket-dev.p12"
+          # Only Artemis Pocket's own certificate: a build signed otherwise would not install over it
+          want="D3:D3:40:BD:73:A6:FD:45:EF:C0:40:EC:D8:7B:B4:82:C5:A5:D3:AF:4A:E0:D9:30:BA:E7:C3:54:0D:FB:3C:A6"
+          got=$(openssl pkcs12 -in "$RUNNER_TEMP/pocket-dev.p12" -passin pass:android -nokeys 2>/dev/null \
+            | openssl x509 -noout -fingerprint -sha256 | cut -d= -f2)
+          if [ "$got" != "$want" ]; then
+            echo "::error title=Dev signing key::DEV_SIGNING_KEY is not Artemis Pocket's key (certificate ${got:-unreadable})"
+            exit 1
+          fi
           echo "NEXUS_DEV_KEYSTORE=$RUNNER_TEMP/pocket-dev.p12" >> "$GITHUB_ENV"
+          # The key is Artemis Pocket's: built as that app, each build updates it and keeps its data
+          echo "NEXUS_DEV_PACKAGE=com.artemispocket" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Build development APK
         shell: bash
@@ -152,10 +162,11 @@ jobs:
           cp "${apks[0]}" "PocketNexus2-$sha.apk"
           title="${COMMIT_TITLE%%$'\n'*}"
           {
-            echo "The newest tested build of streaming-focus ($sha), for the Pocket Nexus 2.0 (Dev) app."
+            echo "The newest tested build of streaming-focus ($sha)."
             echo
             if [ -n "$title" ]; then echo "Latest change: $title"; echo; fi
-            echo "The Dev app finds it by itself: Settings → Updates installs it over the old one."
+            echo "It installs over Artemis Pocket (com.artemispocket) and keeps its PCs, pairing and settings."
+            echo "Once installed, it finds the next build by itself: Settings → Updates."
           } > notes.md
           gh release delete dev --yes --cleanup-tag || true
           gh release create dev "PocketNexus2-$sha.apk" --prerelease --target "$GITHUB_SHA" \

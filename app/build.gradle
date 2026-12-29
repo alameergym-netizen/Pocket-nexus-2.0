@@ -55,7 +55,13 @@ android {
                     "obtainium_app_url",
                     "https://github.com/alameergym-netizen/Pocket-nexus-2.0/releases"
 
-            applicationId "com.pocketnexus.console"
+            // NEXUS_DEV_PACKAGE: CI builds the Dev app as the owner's installed app (com.artemispocket),
+            // so it updates that app in place and keeps its PCs, pairing and settings
+            def installedApp = System.getenv('NEXUS_DEV_PACKAGE')
+            if (installedApp && !(installedApp ==~ /[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+/)) {
+                throw new GradleException('Invalid NEXUS_DEV_PACKAGE')
+            }
+            applicationId installedApp ?: "com.pocketnexus.console"
             dimension "root"
             buildConfigField "boolean", "ROOT_BUILD", "false"
         }
@@ -82,8 +88,8 @@ android {
         throw new GradleException('Incomplete Nexus release signing configuration')
     }
     signingConfigs {
-        // CI signs the Dev app with one lasting key (the DEV_SIGNING_KEY secret), so each new build
-        // installs over the last and the in-app updater can take it; without it, the usual debug key
+        // CI signs the Dev app with the owner's installed app's key (the DEV_SIGNING_KEY secret), so
+        // each new build installs over it, keeping its data; without it, the usual debug key
         def devKeystore = System.getenv('NEXUS_DEV_KEYSTORE')
         if (devKeystore) {
             debug {
@@ -126,10 +132,15 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ".debug"
-            resValue "string", "app_label", "Pocket Nexus 2.0 (Dev)"
-            resValue "string", "app_label_root", "Pocket Nexus 2.0 (Dev)"
-            resValue "string", "app_label_game", "Pocket Nexus 2.0 (Dev)"
+            // As the owner's installed app: its own package name (no suffix) and a plain name
+            def installedApp = System.getenv('NEXUS_DEV_PACKAGE')
+            if (!installedApp) {
+                applicationIdSuffix ".debug"
+            }
+            def devLabel = installedApp ? "Pocket Nexus 2.0" : "Pocket Nexus 2.0 (Dev)"
+            resValue "string", "app_label", devLabel
+            resValue "string", "app_label_root", devLabel
+            resValue "string", "app_label_game", devLabel
             signingConfig signingConfigs.debug
 
             minifyEnabled true
