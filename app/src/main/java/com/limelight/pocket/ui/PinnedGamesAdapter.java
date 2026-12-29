@@ -10,89 +10,105 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import com.limelight.R;
-import com.limelight.pocket.RecentGames;
+import com.limelight.nvstream.http.NvApp;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Game cards for the home screen's "Jump back in" row (same card as the library), fed into a
+ * The start screen's pinned games (from any PC), as the library's own cards, fed into a
  * {@link CarouselAdapter} so they get the same focus lens, sounds and buttons.
  */
-public class RecentGamesAdapter extends BaseAdapter {
+public class PinnedGamesAdapter extends BaseAdapter {
+
+    /** One pinned game as the row shows it. */
+    public static final class Entry {
+        public final String uuid;
+        public final String pcName;
+        public final NvApp app;
+        public final boolean running;
+
+        public Entry(String uuid, String pcName, NvApp app, boolean running) {
+            this.uuid = uuid;
+            this.pcName = pcName;
+            this.app = app;
+            this.running = running;
+        }
+
+        boolean sameAs(Entry o) {
+            return o != null && o.uuid.equals(uuid) && o.app.getAppId() == app.getAppId() && o.running == running
+                    && String.valueOf(o.app.getAppName()).equals(String.valueOf(app.getAppName()));
+        }
+    }
 
     private final Context context;
     private final LayoutInflater inflater;
-    private final List<RecentGames.Game> games = new ArrayList<>();
-    private String uuid;
-    private int runningAppId;
+    private final List<Entry> entries = new ArrayList<>();
 
-    public RecentGamesAdapter(Context context) {
+    public PinnedGamesAdapter(Context context) {
         this.context = context;
         this.inflater = LayoutInflater.from(context);
     }
 
-    /** The games of one PC (and which of them is running there, 0 for none). */
-    public void set(String uuid, List<RecentGames.Game> list, int runningAppId) {
-        boolean same = uuid != null && uuid.equals(this.uuid) && runningAppId == this.runningAppId
-                && list.size() == games.size();
+    /** The row's games; nothing is redrawn when they are the same as before (then false). */
+    public boolean set(List<Entry> list) {
+        boolean same = list.size() == entries.size();
+        for (int i = 0; same && i < list.size(); i++) {
+            same = list.get(i).sameAs(entries.get(i));
+        }
         if (same) {
-            for (int i = 0; i < list.size(); i++) {
-                if (list.get(i).app.getAppId() != games.get(i).app.getAppId()) {
-                    same = false;
-                    break;
-                }
+            return false;
+        }
+        entries.clear();
+        entries.addAll(list);
+        notifyDataSetChanged();
+        return true;
+    }
+
+    /** Where this game is in the row, or -1. */
+    public int indexOf(String uuid, int appId) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry e = entries.get(i);
+            if (e.app.getAppId() == appId && e.uuid.equalsIgnoreCase(uuid)) {
+                return i;
             }
         }
-        if (same) {
-            return;
-        }
-        this.uuid = uuid;
-        this.runningAppId = runningAppId;
-        games.clear();
-        games.addAll(list);
-        notifyDataSetChanged();
-    }
-
-    public String getUuid() {
-        return uuid;
-    }
-
-    public int getRunningAppId() {
-        return runningAppId;
+        return -1;
     }
 
     @Override
     public int getCount() {
-        return games.size();
+        return entries.size();
     }
 
     @Override
-    public RecentGames.Game getItem(int position) {
-        return games.get(position);
+    public Entry getItem(int position) {
+        return entries.get(position);
     }
 
     @Override
     public long getItemId(int position) {
-        return games.get(position).app.getAppId();
+        Entry e = entries.get(position);
+        return ((long) e.uuid.hashCode() << 32) ^ (e.app.getAppId() & 0xFFFFFFFFL);
     }
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
         View card = convertView != null ? convertView : inflater.inflate(R.layout.app_grid_item, parent, false);
-        RecentGames.Game game = games.get(position);
+        Entry entry = entries.get(position);
         final ImageView image = card.findViewById(R.id.grid_image);
         final TextView text = card.findViewById(R.id.grid_text);
         ImageView badge = card.findViewById(R.id.grid_overlay);
-        final int appId = game.app.getAppId();
-        final String name = game.app.getAppName();
+        final String uuid = entry.uuid;
+        final int appId = entry.app.getAppId();
+        final String name = entry.app.getAppName();
         final String tag = uuid + ":" + appId;
         text.setText(name);
         if (badge != null) {
-            boolean running = runningAppId != 0 && appId == runningAppId;
             badge.setImageResource(R.drawable.ic_pocket_playing);
-            badge.setVisibility(running ? View.VISIBLE : View.GONE);
+            badge.setVisibility(entry.running ? View.VISIBLE : View.GONE);
         }
+        card.setContentDescription(entry.pcName.isEmpty() ? name : name + ", " + entry.pcName);
         if (tag.equals(image.getTag()) && image.getDrawable() != null) {
             // Same game as before (a refresh): leave the art alone
             return card;
@@ -119,7 +135,6 @@ public class RecentGamesAdapter extends BaseAdapter {
                 }
             });
         }
-        card.setContentDescription(game.app.getAppName());
         return card;
     }
 }

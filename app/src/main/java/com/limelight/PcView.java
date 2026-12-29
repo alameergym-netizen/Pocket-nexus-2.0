@@ -252,14 +252,18 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         carouselAdapter = new CarouselAdapter(pcGridAdapter, this, 14);
         pcCarousel.setAdapter(carouselAdapter);
 
-        // Streaming shows the PCs only: a PC's games open when you press A on it (and from
-        // there any of them can go on Home)
-        View recentRow = findViewById(R.id.pocketRecentCarousel);
-        if (recentRow != null) {
-            recentRow.setVisibility(View.GONE);
+        // Pinned games (from any PC) right after the PCs: A plays one at once (a sleeping PC is
+        // woken first). Pinned from a game's options in its PC's library.
+        pocketPinCarousel = findViewById(R.id.pocketRecentCarousel);
+        if (pocketPinCarousel != null) {
+            pocketPinCarousel.setLayoutManager(new com.limelight.pocket.ui.AnchoredLayoutManager(this));
+            pocketPinCarousel.setItemAnimator(null);
+            if (pocketPinCarousel instanceof com.limelight.pocket.ui.CarouselRow) {
+                ((com.limelight.pocket.ui.CarouselRow) pocketPinCarousel).setStartDivider(true);
+            }
+            pocketPinAdapter = new com.limelight.pocket.ui.PinnedGamesAdapter(this);
+            pocketPinCarousel.setAdapter(new CarouselAdapter(pocketPinAdapter, pocketPinListener, 14));
         }
-        pocketRecentCarousel = null;
-        pocketRecentAdapter = null;
         // UP from the row lifts the hero: big Play / Open, the art and the logo take the screen
         heroFocus = com.limelight.pocket.ui.HeroFocus.install(this, new com.limelight.pocket.ui.HeroFocus.Host() {
             @Override
@@ -571,6 +575,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
         inForeground = true;
         startComputerUpdates();
+        pocketRefreshPins();
         pocketTryHomeLaunch();
     }
 
@@ -1152,6 +1157,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
     private void removeComputer(ComputerDetails details) {
         managerBinder.removeComputer(details);
+        com.limelight.pocket.PinnedGames.forgetPc(this, details.uuid);
 
         new DiskAssetLoader(this).deleteAssetsForComputer(details.uuid);
 
@@ -1213,10 +1219,18 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         updateHero(carouselAdapter != null ? carouselAdapter.getFocusedPosition() : -1);
         if (pocketWakingUuid != null && pocketWakingUuid.equals(details.uuid)
                 && details.state == ComputerDetails.State.ONLINE) {
-            // It woke up: straight into its library
+            // It woke up: the game it was woken for starts, else straight into its library
+            NvApp then = pocketWakingApp;
+            long request = pocketWakingRequest;
+            pocketWakingRequest = 0;
             pocketStopWaking();
             hideBlockingCard();
-            doAppList(details, false, false);
+            if (then != null && request != 0 && details.pairState == PairState.PAIRED) {
+                pocketLaunch(details, then, request, null, false);
+            }
+            else {
+                doAppList(details, false, false);
+            }
             return;
         }
         maybeOpenLastPc(details);
@@ -1434,6 +1448,11 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
     };
 
     private void pocketWakeAndOpen(ComputerDetails details) {
+        pocketWakingApp = null;
+        if (pocketWakingRequest != 0) {
+            pocketRequests.cancel(pocketWakingRequest);
+            pocketWakingRequest = 0;
+        }
         pocketWakingUuid = details.uuid;
         pocketWakingPc = details;
         View decor = getWindow().getDecorView();
@@ -1448,6 +1467,12 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
     private void pocketStopWaking() {
         pocketWakingUuid = null;
         pocketWakingPc = null;
+        pocketWakingApp = null;
+        if (pocketWakingRequest != 0) {
+            // Given up: pressing A on that game again starts over (not ignored as a repeat)
+            pocketRequests.cancel(pocketWakingRequest);
+            pocketWakingRequest = 0;
+        }
         View decor = getWindow().getDecorView();
         decor.removeCallbacks(pocketWakeResend);
         decor.removeCallbacks(pocketWakeTimeout);
@@ -1535,8 +1560,8 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             position = 0;
         }
         ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(position);
-        pocketRefreshRecent(computer.details);
-        if (pocketRecentCarousel != null && pocketRecentCarousel.hasFocus()) {
+        pocketRefreshPins();
+        if (pocketPinCarousel != null && pocketPinCarousel.hasFocus()) {
             // A game of the row has the focus: the hero is about that game, not the PC
             return;
         }
@@ -1762,125 +1787,202 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             pocketKeyArt.invalidate();
         }
         pocketHeroLogo().invalidate();
-        if (pocketRecentAdapter != null) {
-            pocketRecentAdapter.notifyDataSetChanged();
+        if (pocketPinAdapter != null) {
+            pocketPinAdapter.notifyDataSetChanged();
         }
-        if (pocketHeroShowsGame && pocketRecentHeroPos >= 0) {
-            pocketShowRecentHero(pocketRecentHeroPos);
+        if (pocketHeroShowsGame && pocketPinHeroPos >= 0) {
+            pocketShowPinHero(pocketPinHeroPos);
         }
     }
 
-    // ---- Artemis Pocket: "Jump back in" (recent games on the home screen) ---------------------
+    // ---- Pocket Nexus: games pinned to the start screen (from any PC) ------------------------
 
-    private RecyclerView pocketRecentCarousel;
-    private com.limelight.pocket.ui.RecentGamesAdapter pocketRecentAdapter;
+    private RecyclerView pocketPinCarousel;
+    private com.limelight.pocket.ui.PinnedGamesAdapter pocketPinAdapter;
     private boolean pocketHeroShowsGame;
-    private int pocketRecentHeroPos = -1;
-    private Boolean pocketHintsRecent;
+    private int pocketPinHeroPos = -1;
+    private Boolean pocketHintsPin;
+    /** The game a sleeping PC is being woken for (it starts when the PC answers), and its request. */
+    private NvApp pocketWakingApp;
+    private long pocketWakingRequest;
 
-    private final CarouselAdapter.Listener pocketRecentListener = new CarouselAdapter.Listener() {
+    private final CarouselAdapter.Listener pocketPinListener = new CarouselAdapter.Listener() {
         @Override
         public void onItemClicked(int position, View itemView) {
-            pocketPlayRecent(position);
+            pocketPlayPin(position);
         }
 
         @Override
         public void onItemOptions(int position, View itemView) {
-            // Y: the game's own settings, its page, the whole library of that PC
-            pocketRecentOptions(position);
+            // Y: play, its own settings, move it along the row, unpin it, its PC's library
+            pocketPinOptions(position);
         }
 
         @Override
         public void onItemFocused(int position, View itemView) {
-            pocketShowRecentHero(position);
+            pocketShowPinHero(position);
         }
     };
 
-    private void pocketRecentOptions(int position) {
-        final ComputerDetails pc = pocketRecentPc();
-        if (pocketRecentAdapter == null || position < 0 || position >= pocketRecentAdapter.getCount() || pc == null) {
-            return;
-        }
-        final NvApp app = pocketRecentAdapter.getItem(position).app;
-        final String title = getString(R.string.pocket_gs_title);
-        java.util.List<com.limelight.pocket.ui.StreamMenuView.Item> items = new ArrayList<>();
-        items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_hero_play),
-                () -> pocketPlayRecent(position)));
-        String custom = com.limelight.pocket.GameProfile.summary(this, pc.uuid, app.getAppId());
-        items.add(com.limelight.pocket.ui.StreamMenuView.Item.submenu(title, () -> pushConsolePage(title,
-                com.limelight.pocket.GameSettingsPage.build(this, pc.uuid, app.getAppId(), app.getAppName(), null)))
-                .withValue(custom.isEmpty() ? null : getString(R.string.pocket_gs_custom)));
-        if (pc.state == ComputerDetails.State.ONLINE && pc.pairState == PairState.PAIRED) {
-            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_hint_library),
-                    () -> doAppList(pc, false, false)));
-            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_pclib_button), () -> {
-                String host = pocketCompanionHost(pc);
-                if (host != null) {
-                    pocketPcLibraryPc = pc;
-                    com.limelight.pocket.pclib.PcLibraryActivity.open(this, pc.uuid, pc.name, host);
-                }
-            }));
-        }
-        com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.OPEN);
-        showConsolePanel(app.getAppName(), pc.name, null, items);
-    }
-
-    /** The PC whose games the row shows. */
-    private ComputerDetails pocketRecentPc() {
-        if (pocketRecentAdapter == null || pocketRecentAdapter.getUuid() == null) {
+    /** The PC a pin is on; null when it is not (or no longer) one of the PCs here. */
+    private ComputerDetails pocketPinPc(String uuid) {
+        if (uuid == null || pcGridAdapter == null) {
             return null;
         }
         for (int i = 0; i < pcGridAdapter.getCount(); i++) {
             ComputerObject o = (ComputerObject) pcGridAdapter.getItem(i);
-            if (pocketRecentAdapter.getUuid().equals(o.details.uuid)) {
+            if (o.details != null && uuid.equalsIgnoreCase(o.details.uuid)) {
                 return o.details;
             }
         }
         return null;
     }
 
-    /** Shows the recent games of this PC next to the PCs (only for a paired PC with a known list). */
-    private void pocketRefreshRecent(ComputerDetails pc) {
-        if (pocketRecentAdapter == null || pocketRecentCarousel == null) {
+    private com.limelight.pocket.ui.PinnedGamesAdapter.Entry pocketPinAt(int position) {
+        return pocketPinAdapter != null && position >= 0 && position < pocketPinAdapter.getCount()
+                ? pocketPinAdapter.getItem(position) : null;
+    }
+
+    /** The pinned row, after the PCs (it shows while there is at least one pin of a PC here). */
+    private void pocketRefreshPins() {
+        if (pocketPinAdapter == null || pocketPinCarousel == null) {
             return;
         }
-        // Pocket Nexus: the PC's games only show while that PC is there to stream them
-        boolean online = pc != null && pc.pairState == PairState.PAIRED && pc.state == ComputerDetails.State.ONLINE;
-        java.util.List<com.limelight.pocket.RecentGames.Game> games = online
-                ? com.limelight.pocket.RecentGames.forPc(this, pc.uuid, 10)
-                : new ArrayList<com.limelight.pocket.RecentGames.Game>();
-        if (games.isEmpty() && pocketRecentCarousel.hasFocus()) {
-            if (online) {
-                // A refresh with nothing in it: don't pull the row away from under the focus
-                return;
+        java.util.List<com.limelight.pocket.ui.PinnedGamesAdapter.Entry> entries = new ArrayList<>();
+        java.util.Map<String, java.util.List<com.limelight.pocket.RecentGames.Game>> lists = new java.util.HashMap<>();
+        for (com.limelight.pocket.PinnedGames.Pin pin : com.limelight.pocket.PinnedGames.list(this)) {
+            ComputerDetails pc = pocketPinPc(pin.uuid);
+            if (pc == null) {
+                continue;
             }
-            // The PC went away: the focus goes back to its card, then the row goes
+            java.util.List<com.limelight.pocket.RecentGames.Game> games = lists.get(pc.uuid);
+            if (games == null) {
+                games = com.limelight.pocket.RecentGames.forPc(this, pc.uuid, 100000);
+                lists.put(pc.uuid, games);
+            }
+            NvApp app = null;
+            for (com.limelight.pocket.RecentGames.Game g : games) {
+                if (g.app.getAppId() == pin.appId) {
+                    app = g.app;
+                    break;
+                }
+            }
+            if (app == null) {
+                // Not in the list this handheld has (hidden there, or not read yet): as pinned
+                app = new NvApp(pin.name, null, pin.appId, false);
+            }
+            boolean running = pc.state == ComputerDetails.State.ONLINE && pc.runningGameId != 0
+                    && pc.runningGameId == pin.appId;
+            String pcName = pc.name != null && !pc.name.isEmpty() ? pc.name : pin.pcName;
+            entries.add(new com.limelight.pocket.ui.PinnedGamesAdapter.Entry(pc.uuid, pcName, app, running));
+        }
+        if (entries.isEmpty() && pocketPinCarousel.hasFocus()) {
+            // The last pin went: the focus goes back to the PC card, then the row goes
             RecyclerView.ViewHolder holder = pcCarousel != null
                     ? pcCarousel.findViewHolderForAdapterPosition(Math.max(0, pocketHeroPos)) : null;
             if (holder != null) {
                 holder.itemView.requestFocus();
             }
         }
-        pocketRecentAdapter.set(pc != null ? pc.uuid : null, games, pc != null ? pc.runningGameId : 0);
-        int visibility = games.isEmpty() ? View.GONE : View.VISIBLE;
-        if (pocketRecentCarousel.getVisibility() != visibility) {
-            pocketRecentCarousel.setVisibility(visibility);
+        boolean changed = pocketPinAdapter.set(entries);
+        int visibility = entries.isEmpty() ? View.GONE : View.VISIBLE;
+        if (pocketPinCarousel.getVisibility() != visibility) {
+            pocketPinCarousel.setVisibility(visibility);
             if (visibility == View.VISIBLE && com.limelight.pocket.PocketPrefs.animationsEnabled(this)) {
-                pocketRecentCarousel.post(() -> com.limelight.pocket.ui.PocketMotion.cascade(
-                        pocketRecentCarousel, 60, 40, 40, 0, 8));
+                pocketPinCarousel.post(() -> com.limelight.pocket.ui.PocketMotion.cascade(
+                        pocketPinCarousel, 60, 40, 40, 0, 8));
+            }
+        }
+        com.limelight.pocket.ui.PinnedGamesAdapter.Entry shown = pocketPinAt(pocketPinHeroPos);
+        if (pocketHeroShowsGame && shown != null && pocketPinCarousel.hasFocus()) {
+            // Its PC woke, started or stopped a game: the hero says so
+            TextView subtitle = findViewById(R.id.pocketHeroSubtitle);
+            if (changed || subtitle == null || !pocketPinSubtitle(shown).contentEquals(subtitle.getText())) {
+                pocketShowPinHero(pocketPinHeroPos);
             }
         }
     }
 
-    private void pocketHintsFor(boolean recent) {
-        if (pocketHintsRecent != null && pocketHintsRecent == recent) {
+    /** The focus on the pin at this place (after it moved, or the one next to an unpinned one). */
+    private void pocketFocusPin(int position) {
+        if (pocketPinCarousel == null || pocketPinAdapter == null || pocketPinAdapter.getCount() == 0) {
             return;
         }
-        pocketHintsRecent = recent;
-        if (recent) {
+        final int at = Math.max(0, Math.min(pocketPinAdapter.getCount() - 1, position));
+        pocketPinCarousel.scrollToPosition(at);
+        pocketPinCarousel.postDelayed(() -> {
+            RecyclerView.ViewHolder holder = pocketPinCarousel.findViewHolderForAdapterPosition(at);
+            if (holder != null) {
+                holder.itemView.requestFocus();
+            }
+        }, 60);
+    }
+
+    private void pocketPinOptions(int position) {
+        final com.limelight.pocket.ui.PinnedGamesAdapter.Entry entry = pocketPinAt(position);
+        if (entry == null) {
+            return;
+        }
+        final ComputerDetails pc = pocketPinPc(entry.uuid);
+        final NvApp app = entry.app;
+        final int appId = app.getAppId();
+        final int count = pocketPinAdapter.getCount();
+        final String title = getString(R.string.pocket_gs_title);
+        java.util.List<com.limelight.pocket.ui.StreamMenuView.Item> items = new ArrayList<>();
+        items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(entry.running
+                ? R.string.pocket_hero_resume : R.string.pocket_hero_play), () -> {
+            hideConsolePanel();
+            pocketPlayPin(position);
+        }));
+        String custom = com.limelight.pocket.GameProfile.summary(this, entry.uuid, appId);
+        items.add(com.limelight.pocket.ui.StreamMenuView.Item.submenu(title, () -> pushConsolePage(title,
+                com.limelight.pocket.GameSettingsPage.build(this, entry.uuid, appId, app.getAppName(), null)))
+                .withValue(custom.isEmpty() ? null : getString(R.string.pocket_gs_custom)));
+        boolean rtl = pocketPinCarousel != null && pocketPinCarousel.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        if (position > 0) {
+            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(rtl
+                    ? R.string.pocket_pin_move_right : R.string.pocket_pin_move_left), () -> {
+                hideConsolePanel();
+                int to = com.limelight.pocket.PinnedGames.move(this, entry.uuid, appId, -1);
+                pocketRefreshPins();
+                pocketFocusPin(to >= 0 ? to : position);
+            }));
+        }
+        if (position < count - 1) {
+            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(rtl
+                    ? R.string.pocket_pin_move_left : R.string.pocket_pin_move_right), () -> {
+                hideConsolePanel();
+                int to = com.limelight.pocket.PinnedGames.move(this, entry.uuid, appId, 1);
+                pocketRefreshPins();
+                pocketFocusPin(to >= 0 ? to : position);
+            }));
+        }
+        items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_pin_remove), () -> {
+            hideConsolePanel();
+            com.limelight.pocket.PinnedGames.unpin(this, entry.uuid, appId);
+            com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.TOGGLE_OFF);
+            pocketRefreshPins();
+            pocketFocusPin(position);
+        }));
+        if (pc != null && pc.state == ComputerDetails.State.ONLINE && pc.pairState == PairState.PAIRED) {
+            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_hint_library), () -> {
+                hideConsolePanel();
+                doAppList(pc, false, false);
+            }));
+        }
+        com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.OPEN);
+        showConsolePanel(app.getAppName(), entry.pcName, null, items);
+    }
+
+    private void pocketHintsFor(boolean pin) {
+        if (pocketHintsPin != null && pocketHintsPin == pin) {
+            return;
+        }
+        pocketHintsPin = pin;
+        if (pin) {
             setHints(hintA(this, R.string.pocket_hint_play),
-                    hintX(this, R.string.pocket_hint_details),
-                    hintY(this, R.string.pocket_hint_library),
+                    hintY(this, R.string.pocket_hint_options),
+                    hintX(this, R.string.pocket_hint_library),
                     hintSelect(this, R.string.pocket_quick_hint),
                     hintStart(this, R.string.pocket_hint_settings));
         }
@@ -1893,9 +1995,33 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         }
     }
 
-    /** The hero tells about the focused game: name, Play / Resume, its PC, playtime; its art behind. */
-    private void pocketShowRecentHero(int position) {
-        if (pocketRecentAdapter == null || position < 0 || position >= pocketRecentAdapter.getCount()) {
+    /** What the hero says about a pin's PC: playing there, ready, asleep (A wakes it), away. */
+    private String pocketPinStatus(ComputerDetails pc, boolean running) {
+        if (pc == null) {
+            return getString(R.string.pocket_status_offline);
+        }
+        if (pc.state == ComputerDetails.State.ONLINE) {
+            if (pc.pairState != PairState.PAIRED) {
+                return getString(R.string.pocket_status_unpaired);
+            }
+            return getString(running ? R.string.pocket_now_playing : R.string.pocket_ready_to_play);
+        }
+        if (pc.state == ComputerDetails.State.OFFLINE && pc.pairState == PairState.PAIRED && pc.macAddress != null) {
+            return getString(R.string.pocket_pin_asleep);
+        }
+        return getString(pc.state == ComputerDetails.State.UNKNOWN
+                ? R.string.pocket_status_checking : R.string.pocket_status_offline);
+    }
+
+    private String pocketPinSubtitle(com.limelight.pocket.ui.PinnedGamesAdapter.Entry entry) {
+        return (entry.pcName.isEmpty() ? "" : entry.pcName + "  \u00b7  ")
+                + pocketPinStatus(pocketPinPc(entry.uuid), entry.running);
+    }
+
+    /** The hero tells about the focused pin: name, Play / Resume, its PC, playtime; its art behind. */
+    private void pocketShowPinHero(int position) {
+        com.limelight.pocket.ui.PinnedGamesAdapter.Entry entry = pocketPinAt(position);
+        if (entry == null) {
             return;
         }
         TextView section = findViewById(R.id.pocketSectionTitle);
@@ -1906,29 +2032,25 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         if (title == null || subtitle == null) {
             return;
         }
-        com.limelight.pocket.RecentGames.Game game = pocketRecentAdapter.getItem(position);
-        String uuid = pocketRecentAdapter.getUuid();
-        ComputerDetails pc = pocketRecentPc();
-        int appId = game.app.getAppId();
-        boolean running = pc != null && pc.runningGameId != 0 && pc.runningGameId == appId;
+        final String uuid = entry.uuid;
+        final int appId = entry.app.getAppId();
 
-        boolean moved = !pocketHeroShowsGame || position != pocketRecentHeroPos;
-        int dir = !pocketHeroShowsGame || pocketRecentHeroPos < 0 ? 1 : Integer.signum(position - pocketRecentHeroPos);
+        boolean moved = !pocketHeroShowsGame || position != pocketPinHeroPos;
+        int dir = !pocketHeroShowsGame || pocketPinHeroPos < 0 ? 1 : Integer.signum(position - pocketPinHeroPos);
         if (title.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
             dir = -dir;
         }
         pocketHeroShowsGame = true;
-        pocketRecentHeroPos = position;
+        pocketPinHeroPos = position;
         pocketHintsFor(true);
 
         if (section != null) {
-            section.setText(R.string.pocket_jump_back_in);
+            section.setText(R.string.pocket_pins_title);
         }
-        com.limelight.pocket.ui.PocketMotion.swapText(title, game.app.getAppName(), dir);
+        com.limelight.pocket.ui.PocketMotion.swapText(title, entry.app.getAppName(), dir);
         // Its logo in place of its name, like the library
-        pocketHeroLogo().forGame(uuid, appId, game.app.getAppName(), dir);
-        String sub = (pc != null ? pc.name + "  \u00b7  " : "")
-                + getString(running ? R.string.pocket_now_playing : R.string.pocket_ready_to_play);
+        pocketHeroLogo().forGame(uuid, appId, entry.app.getAppName(), dir);
+        String sub = pocketPinSubtitle(entry);
         if (!sub.contentEquals(subtitle.getText())) {
             subtitle.setText(sub);
             if (moved) {
@@ -1937,7 +2059,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         }
         if (play != null) {
             com.limelight.pocket.ui.PocketUi.stylePlayPill(play);
-            String text = "\u25B6  " + getString(running ? R.string.pocket_hero_resume : R.string.pocket_hero_play);
+            String text = "\u25B6  " + getString(entry.running ? R.string.pocket_hero_resume : R.string.pocket_hero_play);
             play.setVisibility(View.VISIBLE);
             if (!text.contentEquals(play.getText())) {
                 play.setText(text);
@@ -1956,21 +2078,22 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                         ? getString(R.string.pocket_playtime_hm, hours, minutes)
                         : getString(R.string.pocket_playtime_m, Math.max(1, minutes))));
             }
-            if (game.lastPlayed > 0) {
+            long last = PocketPrefs.getLastPlayed(this, uuid, appId);
+            if (last > 0) {
                 if (line.length() > 0) {
                     line.append("  \u00b7  ");
                 }
-                line.append(android.text.format.DateUtils.getRelativeTimeSpanString(game.lastPlayed,
+                line.append(android.text.format.DateUtils.getRelativeTimeSpanString(last,
                         System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS));
             }
             lastLine.setText(line);
             lastLine.setVisibility(line.length() == 0 ? View.INVISIBLE : View.VISIBLE);
         }
         // Its key art behind everything when it has one, else its colours
-        pocketBackdropFor(uuid, appId, game.app.getAppName());
+        pocketBackdropFor(uuid, appId, entry.app.getAppName());
 
         // Rest on it a moment and its key art and logo are fetched (SteamGridDB), as in the library
-        final String fetchName = game.app.getAppName();
+        final String fetchName = entry.app.getAppName();
         View host = getWindow().getDecorView();
         if (pocketAutoArt != null) {
             host.removeCallbacks(pocketAutoArt);
@@ -1980,11 +2103,10 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         host.postDelayed(pocketAutoArt, 900);
     }
 
-    /** A: play it (or resume it); the library takes over when another game is running. */
     /** Play on the hero (A while it is lifted, or a touch): what A does on the card it tells about. */
     private void pocketHeroPlay() {
         if (pocketHeroShowsGame) {
-            pocketPlayRecent(pocketRecentHeroPos);
+            pocketPlayPin(pocketPinHeroPos);
             return;
         }
         if (pcGridAdapter == null || pcCarousel == null || pocketHeroPos < 0 || pocketHeroPos >= pcGridAdapter.getCount()) {
@@ -1996,12 +2118,18 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         onItemClicked(pocketHeroPos, card);
     }
 
-    private void pocketPlayRecent(int position) {
-        if (pocketRecentAdapter == null || position < 0 || position >= pocketRecentAdapter.getCount()) {
+    /** A on a pin: it plays (or resumes); a sleeping PC is woken first, then the game starts. */
+    private void pocketPlayPin(int position) {
+        com.limelight.pocket.ui.PinnedGamesAdapter.Entry entry = pocketPinAt(position);
+        if (entry == null) {
             return;
         }
-        com.limelight.pocket.RecentGames.Game game = pocketRecentAdapter.getItem(position);
-        pocketLaunch(pocketRecentPc(), game.app);
+        ComputerDetails pc = pocketPinPc(entry.uuid);
+        if (pc == null) {
+            Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pocketLaunch(pc, entry.app);
     }
 
     /** Starts (or resumes) a game on a PC: wakes it, pairs it, or lets the library ask first. */
@@ -2023,7 +2151,10 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                               String commandHandoff, boolean returnHome) {
         if (pc == null || app == null || !pocketOwnsRequest(request)) return;
         if (pc.state == ComputerDetails.State.OFFLINE && pc.pairState == PairState.PAIRED && pc.macAddress != null) {
+            // Woken first; the game starts as soon as the PC answers
             pocketWakeAndOpen(pc);
+            pocketWakingApp = app;
+            pocketWakingRequest = request;
             return;
         }
         if (pc.state != ComputerDetails.State.ONLINE) {
@@ -2209,6 +2340,20 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
     @Override
     protected boolean onButtonX() {
+        if (pocketPinCarousel != null && pocketPinCarousel.hasFocus()) {
+            // On a pinned game: its PC's whole library
+            View focused = pocketPinCarousel.getFocusedChild();
+            int pos = focused != null ? pocketPinCarousel.getChildAdapterPosition(focused) : -1;
+            com.limelight.pocket.ui.PinnedGamesAdapter.Entry entry = pocketPinAt(pos);
+            ComputerDetails pc = entry != null ? pocketPinPc(entry.uuid) : null;
+            if (pc != null && pc.state == ComputerDetails.State.ONLINE && pc.pairState == PairState.PAIRED) {
+                doAppList(pc, false, false);
+            }
+            else if (pc != null) {
+                Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_SHORT).show();
+            }
+            return true;
+        }
         // Add another PC
         startActivity(new Intent(PcView.this, AddComputerManually.class));
         return true;

@@ -16,6 +16,8 @@ files — was removed; it stays in the git history.)
   remotely (needs Pocket Nexus PC on the PC).
 - **Console UI, fully controller-driven**: your PCs on the first screen, a game library with box-art carousel
   and blurred hero art, button hints everywhere (A / B / X / Y / START / L1 / R1).
+- **Pinned games on the first screen**: any game of any PC (Y on it in the library → *Pin to Home*), right after
+  your PCs. A plays it at once; a sleeping PC is woken first and the game starts when it answers.
 - **Streaming over the USB-C cable** — no Wi-Fi, no router, no internet. Plug the cable into the PC and the stream starts.
 - **Menu button**: assign any button (e.g. M1/M2 on the back) to open settings, or the quick menu while streaming.
 - **Back (and optionally Home) acts as the Xbox Guide button** while streaming.

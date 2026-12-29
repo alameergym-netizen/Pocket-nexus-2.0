@@ -995,6 +995,31 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
         final String gameName = obj.app.getAppName();
         List<com.limelight.pocket.ui.StreamMenuView.Item> extra = new ArrayList<>();
         if (computer != null) {
+            // On the start screen, after the PCs: A there plays it at once (any PC's games)
+            final String pinUuid = computer.uuid;
+            final String pcName = computer.name;
+            final boolean pinned = com.limelight.pocket.PinnedGames.isPinned(this, pinUuid, appId);
+            if (pinned) {
+                // Its name follows the PC's (a game renamed there)
+                com.limelight.pocket.PinnedGames.rename(this, pinUuid, appId, gameName, pcName);
+            }
+            extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action(
+                    getString(pinned ? R.string.pocket_pin_remove : R.string.pocket_pin_add), () -> {
+                        hideConsolePanel();
+                        if (pinned) {
+                            com.limelight.pocket.PinnedGames.unpin(this, pinUuid, appId);
+                            com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.TOGGLE_OFF);
+                            Toast.makeText(this, R.string.pocket_pin_removed, Toast.LENGTH_SHORT).show();
+                        }
+                        else if (com.limelight.pocket.PinnedGames.pin(this, pinUuid, appId, gameName, pcName)) {
+                            com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.TOGGLE_ON);
+                            Toast.makeText(this, R.string.pocket_pin_done, Toast.LENGTH_SHORT).show();
+                        }
+                        else {
+                            Toast.makeText(this, getString(R.string.pocket_pin_full,
+                                    com.limelight.pocket.PinnedGames.MAX), Toast.LENGTH_LONG).show();
+                        }
+                    }));
             final String title = getString(R.string.pocket_gs_title);
             String summary = com.limelight.pocket.GameProfile.summary(this, computer.uuid, appId);
             extra.add(com.limelight.pocket.ui.StreamMenuView.Item.submenu(title,

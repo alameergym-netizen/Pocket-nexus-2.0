@@ -637,6 +637,15 @@
     <string name="pocket_quick_play">Play %1$s</string>
     <string name="pocket_quick_resume">Resume %1$s</string>
     <string name="pocket_jump_back_in">Jump back in</string>
+    <string name="pocket_pins_title">Pinned</string>
+    <string name="pocket_pin_add">Pin to Home</string>
+    <string name="pocket_pin_remove">Unpin from Home</string>
+    <string name="pocket_pin_done">Pinned to Home: A there plays it</string>
+    <string name="pocket_pin_removed">Unpinned from Home</string>
+    <string name="pocket_pin_full">Home holds %1$d pinned games. Unpin one first</string>
+    <string name="pocket_pin_move_left">Move left</string>
+    <string name="pocket_pin_move_right">Move right</string>
+    <string name="pocket_pin_asleep">Asleep · A wakes it and plays</string>
     <string name="pocket_hint_library">Library</string>
     <string name="pocket_backdrop_ambient">Ambient (game colours)</string>
     <string name="pocket_hero_playing">Playing: %1$s</string>
