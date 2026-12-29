@@ -440,11 +440,19 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         String host = getIntent().getStringExtra(EXTRA_HOST);
         String pc = getIntent().getStringExtra(EXTRA_PC_NAME);
-        String detail = (pc != null ? pc + "  \u00b7  " : "")
-                + getString(UsbLink.isUsbAddress(host) ? R.string.pocket_link_usb : R.string.pocket_link_wifi);
+        String link = getString(UsbLink.isUsbAddress(host) ? R.string.pocket_link_usb : R.string.pocket_link_wifi);
+        String detail = pc != null ? getString(R.string.pocket_launch_on, pc, link) : link;
         String name = getIntent().getStringExtra(EXTRA_APP_NAME);
         pocketLaunchOverlay = new com.limelight.pocket.ui.LaunchOverlay(this, name != null ? name : title, detail,
                 ConsoleActivity.hintB(this, R.string.pocket_hint_cancel));
+        pocketLaunchOverlay.setLink(link);
+        if (prefConfig != null) {
+            // What this stream asks for (after the game's own profile)
+            pocketLaunchOverlay.setChips(com.limelight.pocket.ui.LaunchOverlay.chips(prefConfig.height, prefConfig.fps,
+                    prefConfig.bitrate, prefConfig.videoFormat != null ? prefConfig.videoFormat.name() : null,
+                    prefConfig.enableHdr));
+        }
+        pocketLaunchOverlay.setTip(com.limelight.pocket.ui.LaunchOverlay.cocoonTip(this));
         pocketLaunchOverlay.setStatus(message);
         ViewGroup content = findViewById(android.R.id.content);
         content.addView(pocketLaunchOverlay, new ViewGroup.LayoutParams(
@@ -5795,6 +5803,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             @Override
             public void run() {
                 if (!ownsStreamCallback()) return;
+                if (pocketLaunchOverlay != null) {
+                    // The game itself (the PC opens it), then the stream's own stages
+                    pocketLaunchOverlay.stage(stage != null && stage.equals(appName));
+                }
                 if (spinner != null) {
                     spinner.setMessage(getResources().getString(R.string.conn_starting) + " " + stage);
                 }
@@ -5803,7 +5815,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     @Override
-    public void stageComplete(String stage) {
+    public void stageComplete(final String stage) {
+        runOnUiThread(() -> {
+            if (!ownsStreamCallback()) return;
+            if (pocketLaunchOverlay != null && stage != null && stage.equals(appName)) {
+                // The PC has the game open: on to connecting
+                pocketLaunchOverlay.setStep(com.limelight.pocket.ui.LaunchOverlay.STEP_CONNECT);
+            }
+        });
     }
 
     private void stopConnection() {

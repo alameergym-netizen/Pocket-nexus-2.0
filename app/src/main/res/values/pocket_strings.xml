@@ -410,6 +410,17 @@
     <string name="pocket_playtime_hm">%1$d h %2$d min</string>
     <string name="pocket_playtime_m">%1$d min</string>
     <string name="pocket_launch_caption">Starting</string>
+    <string name="pocket_launch_on">on %1$s · %2$s</string>
+    <string name="pocket_launch_step_wake">Wake PC</string>
+    <string name="pocket_launch_step_start">Start game</string>
+    <string name="pocket_launch_step_connect">Connect</string>
+    <string name="pocket_launch_next">Next</string>
+    <string name="pocket_launch_awake">Awake</string>
+    <string name="pocket_launch_awake_in">Awake in %1$d s</string>
+    <string name="pocket_launch_seconds">%1$d s</string>
+    <string name="pocket_launch_opening">Opening it</string>
+    <string name="pocket_launch_open">Open</string>
+    <string name="pocket_launch_cocoon_tip">In the game, hold Home to go back to Cocoon. The game keeps running.</string>
     <string name="pocket_header_smart">Smart streaming</string>
     <string name="pocket_framegen_2x">2× (60 → 120)</string>
     <string name="pocket_set_framegen">Frame generation</string>

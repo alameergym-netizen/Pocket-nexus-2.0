@@ -565,6 +565,13 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         PocketPrefs.setLayoutScope(null);
         PocketMusic.screenHidden();
         pausedSinceLaunch = true;
+        if (wakeCarried && blockingCard instanceof com.limelight.pocket.ui.LaunchOverlay) {
+            ((com.limelight.pocket.ui.LaunchOverlay) blockingCard).dismissNow();
+            blockingCard = null;
+            wakeCarried = false;
+            statusHandler.removeCallbacks(dropCarriedWake);
+            blockingCancel = null;
+        }
         abandonBoot();
         if (coachMark != null) {
             // Leaving the screen: the tip goes (it was marked as seen)
@@ -1291,25 +1298,70 @@ public abstract class ConsoleActivity extends AppCompatActivity {
 
     // ---- Blocking card (waking a PC, ...) ---------------------------------------------------
 
-    private com.limelight.pocket.ui.ResumeOverlay blockingCard;
+    /** A ResumeOverlay (a question, a wait), or the connecting screen while a PC wakes for a game. */
+    private View blockingCard;
     private Runnable blockingCancel;
+    /** The connecting screen carries on while the game is asked for: gone once the stream is in front. */
+    private boolean wakeCarried;
+    private final Runnable dropCarriedWake = () -> {
+        if (wakeCarried) {
+            hideBlockingCard();
+        }
+    };
 
     public void showBlockingCard(String caption, String title, String subtitle, long durationMs, Runnable onCancel) {
         hideBlockingCard();
-        blockingCard = new com.limelight.pocket.ui.ResumeOverlay(this);
-        blockingCard.bind(caption, title, subtitle, hintB(this, R.string.pocket_hint_cancel));
+        com.limelight.pocket.ui.ResumeOverlay card = new com.limelight.pocket.ui.ResumeOverlay(this);
+        card.bind(caption, title, subtitle, hintB(this, R.string.pocket_hint_cancel));
         ViewGroup content = findViewById(android.R.id.content);
-        content.addView(blockingCard, new ViewGroup.LayoutParams(
+        content.addView(card, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        blockingCard.start(durationMs);
+        card.start(durationMs);
+        blockingCard = card;
         blockingCancel = onCancel;
     }
 
-    public void hideBlockingCard() {
-        if (blockingCard != null) {
-            blockingCard.dismiss();
-            blockingCard = null;
+    /**
+     * Waking a PC for a game: the connecting screen, its first step lit (B cancels). When the PC
+     * answers, {@link #wakeScreenAwake} moves it on and the stream's own copy carries on from it.
+     */
+    public void showWakeScreen(String title, String detail, java.util.List<String> chips, Runnable onCancel) {
+        dropLaunchLayer();
+        hideBlockingCard();
+        com.limelight.pocket.ui.LaunchOverlay screen = new com.limelight.pocket.ui.LaunchOverlay(this, title, detail,
+                hintB(this, R.string.pocket_hint_cancel)).asWake();
+        screen.setChips(chips);
+        screen.setTip(com.limelight.pocket.ui.LaunchOverlay.cocoonTip(this));
+        ViewGroup content = findViewById(android.R.id.content);
+        content.addView(screen, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        blockingCard = screen;
+        blockingCancel = onCancel;
+    }
+
+    /** The PC answered: the screen moves on to starting the game and stays until the stream is up. */
+    public void wakeScreenAwake(Runnable onCancel) {
+        if (!(blockingCard instanceof com.limelight.pocket.ui.LaunchOverlay)) {
+            return;
         }
+        ((com.limelight.pocket.ui.LaunchOverlay) blockingCard).awake();
+        blockingCancel = onCancel;
+        wakeCarried = true;
+        // Nothing started after all (a question, an error): it steps aside
+        statusHandler.removeCallbacks(dropCarriedWake);
+        statusHandler.postDelayed(dropCarriedWake, 12000);
+    }
+
+    public void hideBlockingCard() {
+        if (blockingCard instanceof com.limelight.pocket.ui.ResumeOverlay) {
+            ((com.limelight.pocket.ui.ResumeOverlay) blockingCard).dismiss();
+        }
+        else if (blockingCard instanceof com.limelight.pocket.ui.LaunchOverlay) {
+            ((com.limelight.pocket.ui.LaunchOverlay) blockingCard).dismiss();
+        }
+        blockingCard = null;
+        wakeCarried = false;
+        statusHandler.removeCallbacks(dropCarriedWake);
         blockingCancel = null;
         blockingConfirm = null;
         blockingAlways = null;
@@ -1332,19 +1384,20 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         // question couldn't be answered and the screen stayed stuck there)
         dropLaunchLayer();
         hideBlockingCard();
-        blockingCard = new com.limelight.pocket.ui.ResumeOverlay(this);
+        com.limelight.pocket.ui.ResumeOverlay card = new com.limelight.pocket.ui.ResumeOverlay(this);
         String runningName = running != null && !running.isEmpty() ? running : getString(R.string.pocket_switch_other);
-        blockingCard.bind(getString(R.string.pocket_switch_caption, runningName),
+        card.bind(getString(R.string.pocket_switch_caption, runningName),
                 getString(R.string.pocket_switch_title, next),
                 getString(R.string.pocket_switch_sub, runningName),
                 new Hint("A", ContextCompat.getColor(this, R.color.pocket_btn_a), getString(R.string.pocket_switch_yes)),
                 hintY(this, R.string.pocket_switch_always),
                 hintB(this, R.string.pocket_hint_cancel));
-        blockingCard.hideProgress();
+        card.hideProgress();
         ViewGroup content = findViewById(android.R.id.content);
-        content.addView(blockingCard, new ViewGroup.LayoutParams(
+        content.addView(card, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        blockingCard.start(1);
+        card.start(1);
+        blockingCard = card;
         PocketSounds.play(this, PocketSounds.OPEN);
         blockingCancel = null;
         blockingConfirm = () -> {
@@ -1366,13 +1419,14 @@ public abstract class ConsoleActivity extends AppCompatActivity {
                              Runnable onCancel, Runnable onConfirm) {
         dropLaunchLayer();
         hideBlockingCard();
-        blockingCard = new com.limelight.pocket.ui.ResumeOverlay(this);
-        blockingCard.bind(caption, title, subtitle, hintA(this, R.string.pocket_hint_start_anyway),
+        com.limelight.pocket.ui.ResumeOverlay card = new com.limelight.pocket.ui.ResumeOverlay(this);
+        card.bind(caption, title, subtitle, hintA(this, R.string.pocket_hint_start_anyway),
                 hintB(this, R.string.pocket_hint_cancel));
         ViewGroup content = findViewById(android.R.id.content);
-        content.addView(blockingCard, new ViewGroup.LayoutParams(
+        content.addView(card, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        blockingCard.start(durationMs);
+        card.start(durationMs);
+        blockingCard = card;
         blockingCancel = onCancel;
         blockingConfirm = onConfirm;
     }
