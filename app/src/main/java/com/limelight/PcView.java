@@ -280,7 +280,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
         setHints(hintA(this, R.string.pocket_hint_open),
                 hintY(this, R.string.pocket_hint_options),
-                hintX(this, R.string.pocket_hint_add_pc),
+                hintX(this, R.string.pocket_hint_all_pcs),
                 hintStart(this, R.string.pocket_hint_settings));
 
         // Setup the list view
@@ -1183,6 +1183,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                     noPcFoundLayout.setVisibility(View.VISIBLE);
                 }
                 updateHero(carouselAdapter != null ? carouselAdapter.getFocusedPosition() : -1);
+                pocketRefreshPcs();
 
                 break;
             }
@@ -1217,6 +1218,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         // Notify the view that the data has changed
         pcGridAdapter.notifyDataSetChanged();
         updateHero(carouselAdapter != null ? carouselAdapter.getFocusedPosition() : -1);
+        pocketRefreshPcs();
         if (pocketWakingUuid != null && pocketWakingUuid.equals(details.uuid)
                 && details.state == ComputerDetails.State.ONLINE) {
             // It woke up: the game it was woken for starts (the connecting screen goes on to its
@@ -2012,7 +2014,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         else {
             setHints(hintA(this, R.string.pocket_hint_open),
                     hintY(this, R.string.pocket_hint_options),
-                    hintX(this, R.string.pocket_hint_add_pc),
+                    hintX(this, R.string.pocket_hint_all_pcs),
                     hintSelect(this, R.string.pocket_quick_hint),
                     hintStart(this, R.string.pocket_hint_settings));
         }
@@ -2383,9 +2385,185 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             }
             return true;
         }
-        // Add another PC
-        startActivity(new Intent(PcView.this, AddComputerManually.class));
+        if (pocketPcs != null && pocketPcs.isShowing()) {
+            // On Your PCs: add another
+            startActivity(new Intent(PcView.this, AddComputerManually.class));
+            return true;
+        }
+        if (pcGridAdapter == null || pcGridAdapter.getCount() == 0) {
+            // No PC yet: straight to adding one
+            startActivity(new Intent(PcView.this, AddComputerManually.class));
+            return true;
+        }
+        pocketOpenPcs();
         return true;
+    }
+
+    // ---- Your PCs (X) -----------------------------------------------------------------
+
+    private com.limelight.pocket.ui.PcsScreen pocketPcs;
+    /** The start screen's focus rule while Your PCs is in front of it (-1: not blocked). */
+    private int pocketPcsBlocked = -1;
+
+    /** Your PCs: every PC as a big card, Add a PC, and what the focused one is set up for. */
+    private void pocketOpenPcs() {
+        if (heroFocus != null && heroFocus.isActive()) {
+            heroFocus.exit(false);
+        }
+        if (pocketPcs == null) {
+            pocketPcs = new com.limelight.pocket.ui.PcsScreen(this, new com.limelight.pocket.ui.PcsScreen.Listener() {
+                @Override
+                public void onPcOpen(int index, View card) {
+                    com.limelight.pocket.PocketSounds.play(PcView.this, com.limelight.pocket.PocketSounds.SELECT);
+                    onItemClicked(index, card);
+                }
+
+                @Override
+                public void onPcOptions(int index, View card) {
+                    onItemOptions(index, card);
+                }
+
+                @Override
+                public void onAddPc() {
+                    com.limelight.pocket.PocketSounds.play(PcView.this, com.limelight.pocket.PocketSounds.SELECT);
+                    startActivity(new Intent(PcView.this, AddComputerManually.class));
+                }
+            });
+            ViewGroup root = findViewById(R.id.pocketRoot);
+            root.addView(pocketPcs, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        // The start screen behind it keeps still: no focus wanders back there
+        ViewGroup main = findViewById(R.id.pocketMain);
+        if (main != null && pocketPcsBlocked < 0) {
+            pocketPcsBlocked = main.getDescendantFocusability();
+            main.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        }
+        int focus = !pocketHeroShowsGame && pocketHeroPos >= 0 && pocketHeroPos < pcGridAdapter.getCount()
+                ? pocketHeroPos : 0;
+        com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.OPEN);
+        pocketPcs.show(pocketPcsList(), focus, pocketPcsStream());
+    }
+
+    /** Back to the start screen, on the PC that was focused. False when Your PCs wasn't open. */
+    private boolean pocketClosePcs() {
+        if (pocketPcs == null || !pocketPcs.isShowing()) {
+            return false;
+        }
+        int index = pocketPcs.focusedIndex();
+        pocketPcs.hide();
+        ViewGroup main = findViewById(R.id.pocketMain);
+        if (main != null && pocketPcsBlocked >= 0) {
+            main.setDescendantFocusability(pocketPcsBlocked);
+            pocketPcsBlocked = -1;
+        }
+        if (pcCarousel != null && pcGridAdapter != null && pcGridAdapter.getCount() > 0) {
+            final int at = Math.max(0, Math.min(index, pcGridAdapter.getCount() - 1));
+            pcCarousel.scrollToPosition(at);
+            pcCarousel.post(() -> {
+                RecyclerView.ViewHolder holder = pcCarousel.findViewHolderForAdapterPosition(at);
+                if (holder != null) {
+                    holder.itemView.requestFocus();
+                }
+            });
+        }
+        return true;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (pocketClosePcs()) {
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void pocketRefreshPcs() {
+        if (pocketPcs != null && pocketPcs.isShowing() && pcGridAdapter != null) {
+            pocketPcs.update(pocketPcsList(), pocketPcsStream());
+        }
+    }
+
+    /** What a stream from here will be: 1080p · 120 FPS · HEVC · 80 Mbps. */
+    private String pocketPcsStream() {
+        PreferenceConfiguration prefs = PreferenceConfiguration.readPreferences(this);
+        return android.text.TextUtils.join("  \u00b7  ", com.limelight.pocket.ui.LaunchOverlay.chips(prefs.height,
+                prefs.fps, prefs.bitrate, prefs.videoFormat != null ? prefs.videoFormat.name() : null, prefs.enableHdr));
+    }
+
+    private List<com.limelight.pocket.ui.PcsScreen.Pc> pocketPcsList() {
+        List<com.limelight.pocket.ui.PcsScreen.Pc> out = new ArrayList<>();
+        for (int i = 0; i < pcGridAdapter.getCount(); i++) {
+            out.add(pocketPcsEntry(((ComputerObject) pcGridAdapter.getItem(i)).details));
+        }
+        return out;
+    }
+
+    /** One PC as Your PCs tells it: its state, how it's reached, what it plays, waking it. */
+    private com.limelight.pocket.ui.PcsScreen.Pc pocketPcsEntry(ComputerDetails pc) {
+        boolean usb = UsbLink.getUsbAddressFor(this, pc.uuid) != null;
+        boolean online = pc.state == ComputerDetails.State.ONLINE;
+        boolean paired = pc.pairState == PairState.PAIRED;
+        boolean canWake = paired && pc.macAddress != null;
+        String reached = usb ? getString(R.string.pocket_link_usb)
+                : pc.activeAddress != null && online ? getString(R.string.pocket_pcs_conn_wifi, pc.activeAddress.address)
+                : getString(R.string.pocket_link_wifi);
+        String lastName = PocketPrefs.getLastAppName(this, pc.uuid);
+        String last = lastName != null && !lastName.isEmpty() ? getString(R.string.pocket_pcs_line_last, lastName) : null;
+        String state;
+        int dot;
+        String line1;
+        String line2;
+        if (online && !paired) {
+            state = getString(R.string.pocket_pcs_state_unpaired);
+            dot = com.limelight.pocket.ui.PcsScreen.DOT_ASLEEP;
+            line1 = getString(R.string.pocket_pcs_line_pair);
+            line2 = reached;
+        }
+        else if (online && pc.runningGameId != 0) {
+            state = getString(R.string.pocket_pcs_state_playing);
+            dot = com.limelight.pocket.ui.PcsScreen.DOT_ONLINE;
+            line1 = reached;
+            String running = null;
+            for (com.limelight.pocket.RecentGames.Game g : com.limelight.pocket.RecentGames.forPc(this, pc.uuid, 200)) {
+                if (g.app.getAppId() == pc.runningGameId) {
+                    running = g.app.getAppName();
+                    break;
+                }
+            }
+            line2 = running != null ? getString(R.string.pocket_pcs_line_playing, running)
+                    : getString(R.string.pocket_status_ingame);
+        }
+        else if (online) {
+            state = getString(R.string.pocket_status_online);
+            dot = com.limelight.pocket.ui.PcsScreen.DOT_ONLINE;
+            line1 = reached;
+            line2 = last;
+        }
+        else if (pc.state == ComputerDetails.State.OFFLINE && canWake) {
+            state = getString(R.string.pocket_pcs_state_asleep);
+            dot = com.limelight.pocket.ui.PcsScreen.DOT_ASLEEP;
+            line1 = getString(R.string.pocket_pcs_line_wake);
+            line2 = last;
+        }
+        else if (pc.state == ComputerDetails.State.OFFLINE) {
+            state = getString(R.string.pocket_status_offline);
+            dot = com.limelight.pocket.ui.PcsScreen.DOT_OFFLINE;
+            line1 = getString(R.string.pocket_pcs_line_offline);
+            line2 = last;
+        }
+        else {
+            state = getString(R.string.pocket_pcs_state_checking);
+            dot = com.limelight.pocket.ui.PcsScreen.DOT_OFFLINE;
+            line1 = getString(R.string.pocket_pcs_line_checking);
+            line2 = null;
+        }
+        String connection = usb ? getString(R.string.pocket_pcs_conn_usb)
+                : online && pc.activeAddress != null ? getString(R.string.pocket_pcs_conn_wifi, pc.activeAddress.address)
+                : getString(R.string.pocket_pcs_conn_none);
+        String wake = !paired ? getString(R.string.pocket_pcs_wake_pair_first)
+                : canWake ? getString(R.string.pocket_pcs_wake_ready) : getString(R.string.pocket_pcs_wake_unknown);
+        return new com.limelight.pocket.ui.PcsScreen.Pc(pc.uuid, pc.name, state, dot, line1, line2, connection, wake);
     }
 
     @Override
@@ -2453,6 +2631,9 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
     @Override
     protected void onStatusTick() {
+        if (pocketPcs != null && pocketPcs.isShowing()) {
+            pocketPcs.refreshStatus();
+        }
         boolean cable = UsbLink.isUsbCableConnected(this);
         if (!cable && cableWasConnected) {
             tetherPromptDismissed = false;
