@@ -35,7 +35,8 @@ import java.util.regex.Pattern;
 /**
  * Updates from inside the app: the newest build on the project's releases page, what changed
  * since this one (its commits' first lines), and one press to download and install it. Checked
- * by itself now and then, so a new build is never missed.
+ * by itself now and then, so a new build is never missed. The stable app reads the "latest"
+ * release; the Dev app reads the "dev" pre-release, which CI replaces with every tested build.
  */
 public final class Updater {
 
@@ -43,6 +44,8 @@ public final class Updater {
     private static final String KEY_LAST_CHECK = "pocket_update_checked";
     private static final String KEY_AVAILABLE = "pocket_update_available";
     private static final long EVERY_MS = 6 * 60 * 60 * 1000L;
+    /** Dev builds come often: looked for every hour. */
+    private static final long DEV_EVERY_MS = 60 * 60 * 1000L;
     private static final Pattern APK = Pattern.compile("PocketNexus2-([0-9a-f]{7})\\.apk");
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -82,6 +85,11 @@ public final class Updater {
         return BuildConfig.GIT_SHA;
     }
 
+    /** Which release this app updates from: the Dev app from the dev pre-release. */
+    static String channel() {
+        return BuildConfig.DEBUG ? HorizonUpdatePolicy.DEV : HorizonUpdatePolicy.STABLE;
+    }
+
     /** A newer build found by the last check (its commit), or null. */
     public static String knownNewer(Context c) {
         String s = PocketPrefs.prefs(c).getString(KEY_AVAILABLE, null);
@@ -92,7 +100,8 @@ public final class Updater {
     public static void checkSometimes(Context context, final Checked done) {
         final Context c = context.getApplicationContext();
         long last = PocketPrefs.prefs(c).getLong(KEY_LAST_CHECK, 0);
-        if (System.currentTimeMillis() - last < EVERY_MS || "dev".equals(current())) {
+        long every = BuildConfig.DEBUG ? DEV_EVERY_MS : EVERY_MS;
+        if (System.currentTimeMillis() - last < every || "dev".equals(current())) {
             return;
         }
         check(c, done);
@@ -100,16 +109,18 @@ public final class Updater {
 
     public static void check(Context context, final Checked done) {
         final Context c = context.getApplicationContext();
-        if (BuildConfig.DEBUG) {
-            MAIN.post(() -> done.onChecked(null, "Updates are disabled in development builds"));
+        if ("dev".equals(current())) {
+            // Built on a computer, not by the project's CI: there is no build of it to compare
+            MAIN.post(() -> done.onChecked(null, "This build was made on a computer, so it can't update itself"));
             return;
         }
+        final String tag = channel();
         IO.execute(() -> {
             Release r = null;
             String error = null;
             try {
-                JSONObject rel = new JSONObject(get("https://api.github.com/repos/" + REPO + "/releases/tags/latest"));
-                Release offer = readOffer(rel, current());
+                JSONObject rel = new JSONObject(get("https://api.github.com/repos/" + REPO + "/releases/tags/" + tag));
+                Release offer = readOffer(rel, current(), tag);
                 if (offer != null) {
                     r = new Release(offer.sha, offer.url, offer.size, offer.digest, changes(offer.sha));
                 }
@@ -125,8 +136,14 @@ public final class Updater {
     }
 
     static Release readOffer(JSONObject release, String currentSha) throws JSONException {
-        if (!"latest".equals(release.optString("tag_name")) || release.getBoolean("draft")
-                || release.getBoolean("prerelease")) return null;
+        return readOffer(release, currentSha, HorizonUpdatePolicy.STABLE);
+    }
+
+    /** The build that release offers, if newer. latest: a full release; dev: the dev pre-release. */
+    static Release readOffer(JSONObject release, String currentSha, String tag) throws JSONException {
+        boolean dev = HorizonUpdatePolicy.DEV.equals(tag);
+        if (!(dev || HorizonUpdatePolicy.STABLE.equals(tag)) || !tag.equals(release.optString("tag_name"))
+                || release.getBoolean("draft") || (!dev && release.getBoolean("prerelease"))) return null;
         Release result = null;
         JSONArray assets = release.getJSONArray("assets");
         for (int i = 0; i < assets.length(); i++) {
@@ -137,7 +154,7 @@ public final class Updater {
             String url = asset.getString("browser_download_url");
             long size = asset.optLong("size");
             String digest = asset.isNull("digest") ? null : asset.getString("digest");
-            if (result != null || !HorizonUpdatePolicy.releaseAsset(url, sha) || size < 0
+            if (result != null || !HorizonUpdatePolicy.releaseAsset(url, sha, tag) || size < 0
                     || size > HorizonUpdatePolicy.MAX_APK_BYTES
                     || (digest != null && !HorizonUpdatePolicy.validDigest(digest))) {
                 throw new JSONException("Invalid or ambiguous stable update metadata");
@@ -172,8 +189,8 @@ public final class Updater {
 
     /** Downloads it (with progress), into the app's cache. */
     public static synchronized void download(Context context, final Release r, final Progress p) {
-        if (BuildConfig.DEBUG || r == null || !HorizonUpdatePolicy.releaseAsset(r.url, r.sha)) {
-            MAIN.post(() -> p.onDone(null, "Invalid update or development build"));
+        if (r == null || !HorizonUpdatePolicy.releaseAsset(r.url, r.sha, channel())) {
+            MAIN.post(() -> p.onDone(null, "Invalid update"));
             return;
         }
         if (downloading) {
@@ -252,7 +269,7 @@ public final class Updater {
 
     /** Hands the downloaded build to Android's installer (asking for the permission first if needed). */
     public static void install(Activity a, File apk) {
-        if (BuildConfig.DEBUG || apk == null || !apk.isFile() || !validPackage(a, apk)) {
+        if (apk == null || !apk.isFile() || !validPackage(a, apk)) {
             android.widget.Toast.makeText(a, "Update package, version or signing certificate mismatch",
                     android.widget.Toast.LENGTH_LONG).show();
             return;

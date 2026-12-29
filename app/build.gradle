@@ -82,6 +82,18 @@ android {
         throw new GradleException('Incomplete Nexus release signing configuration')
     }
     signingConfigs {
+        // CI signs the Dev app with one lasting key (the DEV_SIGNING_KEY secret), so each new build
+        // installs over the last and the in-app updater can take it; without it, the usual debug key
+        def devKeystore = System.getenv('NEXUS_DEV_KEYSTORE')
+        if (devKeystore) {
+            debug {
+                storeFile file(devKeystore)
+                storeType 'pkcs12'
+                storePassword 'android'
+                keyAlias 'pocketdev'
+                keyPassword 'android'
+            }
+        }
         if (hasHorizonSigning) {
             horizon {
                 storeFile rootProject.file(System.getenv('NEXUS_KEYSTORE'))

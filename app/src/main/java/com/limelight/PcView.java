@@ -571,6 +571,13 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         // Display a decoder crash notification if we've returned after a crash
         UiHelper.showDecoderCrashDialog(this);
 
+        // A newer build (every hour for the Dev app): a note, installed from Settings → Updates
+        com.limelight.pocket.Updater.checkSometimes(this, (newer, error) -> {
+            if (newer != null && !isFinishing() && !isDestroyed()) {
+                Toast.makeText(this, getString(R.string.pocket_upd_ready_note, newer.sha), Toast.LENGTH_LONG).show();
+            }
+        });
+
         refreshProfileButton();
 
         inForeground = true;

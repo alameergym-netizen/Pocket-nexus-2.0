@@ -1085,6 +1085,7 @@
     <string name="pocket_upd_check">Check for updates</string>
     <string name="pocket_upd_check_sub">Gets the newest Pocket Nexus build, shows what changed and installs it. This build: %1$s</string>
     <string name="pocket_upd_ready_short">New build ready</string>
+    <string name="pocket_upd_ready_note">New build %1$s is ready: Settings → Updates</string>
     <string name="pocket_upd_this">Up to date · %1$s</string>
     <string name="pocket_upd_checking">Checking…</string>
     <string name="pocket_upd_downloading">Downloading</string>

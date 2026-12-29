@@ -15,6 +15,8 @@ jobs:
   debug:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      signed: ${{ steps.devkey.outputs.signed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +39,19 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
           echo "ndk.dir=$ANDROID_HOME/ndk/27.0.12077973" > local.properties
           echo "sdk.dir=$ANDROID_HOME" >> local.properties
+      - name: Use the lasting Dev signing key
+        id: devkey
+        shell: bash
+        env:
+          DEV_SIGNING_KEY: ${{ secrets.DEV_SIGNING_KEY }}
+        run: |
+          if [ -z "$DEV_SIGNING_KEY" ]; then
+            echo "No DEV_SIGNING_KEY secret: a one-off debug key signs this build, and it is not published"
+            exit 0
+          fi
+          printf '%s' "$DEV_SIGNING_KEY" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/pocket-dev.p12"
+          echo "NEXUS_DEV_KEYSTORE=$RUNNER_TEMP/pocket-dev.p12" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - name: Build development APK
         shell: bash
         run: |
@@ -100,3 +115,48 @@ jobs:
           path: app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  # Every tested build of streaming-focus becomes the "dev" pre-release: the Dev app finds it by
+  # itself (Settings → Updates installs it). Only builds signed with the lasting key are published.
+  publish-dev:
+    needs: debug
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && github.ref == 'refs/heads/streaming-focus' && needs.debug.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: pocket-dev-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: PocketNexus2-foundation-dev
+          path: apk
+      - name: Replace the dev pre-release with this build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT_TITLE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          sha="${GITHUB_SHA::7}"
+          mapfile -t apks < <(find apk -name '*.apk')
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "Expected one APK, found ${#apks[@]}"
+            exit 1
+          fi
+          cp "${apks[0]}" "PocketNexus2-$sha.apk"
+          title="${COMMIT_TITLE%%$'\n'*}"
+          {
+            echo "The newest tested build of streaming-focus ($sha), for the Pocket Nexus 2.0 (Dev) app."
+            echo
+            if [ -n "$title" ]; then echo "Latest change: $title"; echo; fi
+            echo "The Dev app finds it by itself: Settings → Updates installs it over the old one."
+          } > notes.md
+          gh release delete dev --yes --cleanup-tag || true
+          gh release create dev "PocketNexus2-$sha.apk" --prerelease --target "$GITHUB_SHA" \
+            --title "Pocket Nexus 2.0 Dev · $sha" --notes-file notes.md

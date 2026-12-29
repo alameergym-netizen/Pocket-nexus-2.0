@@ -55,6 +55,14 @@ public class PcsScreenTest {
         return screen;
     }
 
+    /** Lays the screen out at the Retroid's size: Android hands keys only to views that have one. */
+    private static void layOut(View screen) {
+        int w = View.MeasureSpec.makeMeasureSpec(1462, View.MeasureSpec.EXACTLY);
+        int h = View.MeasureSpec.makeMeasureSpec(822, View.MeasureSpec.EXACTLY);
+        screen.measure(w, h);
+        screen.layout(0, 0, 1462, 822);
+    }
+
     private static PcsScreen.Pc pc(String uuid, String name, String state) {
         return new PcsScreen.Pc(uuid, name, state, PcsScreen.DOT_ONLINE, "USB-C", null,
                 "Wi-Fi · " + uuid, "Ready: A on it while it sleeps");
@@ -107,15 +115,17 @@ public class PcsScreenTest {
     public void aOpensYAsksForOptionsAndTheLastCardAddsAPc() {
         PcsScreen screen = screen();
         screen.show(Arrays.asList(pc("a", "GAMING-PC", "Online")), 0, null);
+        layOut(screen);
         View card = cardOf(find(screen, "GAMING-PC"));
         card.performClick();
         assertEquals(0, opened.get());
+        assertTrue(card.requestFocus());
         card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_Y));
         card.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BUTTON_Y));
         assertEquals(0, options.get());
 
         View add = cardOf(find(screen, "Add a PC"));
-        add.requestFocus();
+        assertTrue(add.requestFocus());
         assertEquals(1, screen.focusedIndex());
         add.performClick();
         assertEquals(1, adds.get());

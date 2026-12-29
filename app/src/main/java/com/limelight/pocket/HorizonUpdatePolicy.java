@@ -6,6 +6,10 @@ import java.util.Locale;
 /** Conservative update transport rules. Android's package installer remains the final verifier. */
 public final class HorizonUpdatePolicy {
     static final String REPO = "alameergym-netizen/Pocket-nexus-2.0";
+    /** The release the stable app updates from. */
+    static final String STABLE = "latest";
+    /** The pre-release CI replaces with each tested dev build (the Dev app updates from it). */
+    static final String DEV = "dev";
     public static final long MAX_APK_BYTES = 512L * 1024 * 1024;
     private HorizonUpdatePolicy() {}
 
@@ -34,10 +38,15 @@ public final class HorizonUpdatePolicy {
     }
 
     static boolean releaseAsset(String url, String sha) {
-        if (!validSha(sha) || !allowedUrl(url)) return false;
+        return releaseAsset(url, sha, STABLE);
+    }
+
+    /** The APK of that build, on this project's release with that tag (latest or dev) only. */
+    static boolean releaseAsset(String url, String sha, String tag) {
+        if (!validSha(sha) || !allowedUrl(url) || !(STABLE.equals(tag) || DEV.equals(tag))) return false;
         URI uri = URI.create(url);
         return "github.com".equalsIgnoreCase(uri.getHost()) && uri.getRawQuery() == null
-                && uri.getRawFragment() == null && ("/" + REPO + "/releases/download/latest/PocketNexus2-"
+                && uri.getRawFragment() == null && ("/" + REPO + "/releases/download/" + tag + "/PocketNexus2-"
                 + sha + ".apk").equals(uri.getRawPath());
     }
 
