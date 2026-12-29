@@ -805,6 +805,9 @@ public class ComputerManagerService extends Service {
                                 computer.rawAppList = appList;
                                 receivedAppList = true;
 
+                                // Pocket Nexus: Cocoon's grid follows the PC's games
+                                com.limelight.pocket.CocoonLink.onAppList(ComputerManagerService.this, computer, list);
+
                                 // Notify that the app list has been updated
                                 // and ensure that the thread is still active
                                 if (thread == Thread.currentThread()) notifyPollingOwner(computer);

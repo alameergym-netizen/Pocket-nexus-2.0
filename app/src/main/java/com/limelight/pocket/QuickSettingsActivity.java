@@ -849,6 +849,21 @@ public class QuickSettingsActivity extends ConsoleActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == CocoonLink.REQUEST_PICK_FOLDER) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                boolean kept = CocoonLink.onFolderPicked(this, data.getData(), games -> {
+                    if (isFinishing()) return;
+                    PocketSounds.play(this, PocketSounds.TOGGLE_ON);
+                    Toast.makeText(this, getResources().getQuantityString(R.plurals.pocket_cocoon_synced,
+                            games, games), Toast.LENGTH_LONG).show();
+                    buildSelectedTab(currentTab, false);
+                });
+                if (!kept) {
+                    Toast.makeText(this, R.string.pocket_cocoon_failed, Toast.LENGTH_LONG).show();
+                }
+            }
+            return;
+        }
         if (requestCode == REQUEST_LSFG_DLL && resultCode == RESULT_OK && data != null && data.getData() != null) {
             // The user's Lossless.dll: copied in, its shaders made for this GPU (a few seconds)
             Toast.makeText(this, R.string.pocket_lsfgb_working, Toast.LENGTH_LONG).show();
@@ -1433,6 +1448,46 @@ public class QuickSettingsActivity extends ConsoleActivity {
             Toast.makeText(this, R.string.pocket_art_cleared, Toast.LENGTH_SHORT).show();
         });
 
+        addCocoonRows();
+    }
+
+    /** Cocoon, the handheld frontend: the PCs' games on its grid, and Home back to it. */
+    private void addCocoonRows() {
+        addHeader(R.string.pocket_header_cocoon);
+        addAction(getString(R.string.pocket_cocoon_games), getString(R.string.pocket_cocoon_games_sub),
+                () -> {
+                    String folder = CocoonLink.folderName(this);
+                    return folder != null ? folder : getString(R.string.pocket_service_off);
+                },
+                () -> {
+                    if (CocoonLink.folder(this) == null) {
+                        Toast.makeText(this, R.string.pocket_cocoon_pick_hint, Toast.LENGTH_LONG).show();
+                        try {
+                            CocoonLink.pickFolder(this);
+                        } catch (RuntimeException e) {
+                            Toast.makeText(this, R.string.pocket_cocoon_failed, Toast.LENGTH_LONG).show();
+                        }
+                        return;
+                    }
+                    CocoonLink.syncAll(this, games -> {
+                        if (isFinishing()) return;
+                        PocketSounds.play(this, PocketSounds.TOGGLE_ON);
+                        Toast.makeText(this, getResources().getQuantityString(R.plurals.pocket_cocoon_synced,
+                                games, games), Toast.LENGTH_SHORT).show();
+                    });
+                });
+        if (CocoonLink.folder(this) != null) {
+            addAction(getString(R.string.pocket_cocoon_stop), getString(R.string.pocket_cocoon_stop_sub), null, () -> {
+                CocoonLink.stop(this);
+                PocketSounds.play(this, PocketSounds.TOGGLE_OFF);
+                buildSelectedTab(currentTab, false);
+            });
+        }
+        addToggle(getString(R.string.pocket_cocoon_home_hold), getString(R.string.pocket_cocoon_home_hold_sub),
+                () -> ButtonActions.get(this, ButtonActions.BUTTON_HOME, ButtonActions.GESTURE_HOLD)
+                        == PocketAction.ANDROID_HOME,
+                value -> ButtonActions.set(this, ButtonActions.BUTTON_HOME, ButtonActions.GESTURE_HOLD,
+                        value ? PocketAction.ANDROID_HOME : PocketAction.GUIDE));
     }
 
     /** Accounts, the device, and the advanced things. */

@@ -46,11 +46,39 @@ through a single ADB tunnel. Roughly 60 Mbps is comfortable.
 
 Android hands the Home key to the launcher before any app sees it, so this needs a system-level remapper:
 
-- **Inside Pocket Nexus (streaming)**: Settings → Controls → *Home acts as Xbox Guide*, then enable the
-  "Pocket Nexus: Home button and keyboard capture" accessibility service.
+- **Inside Pocket Nexus (streaming)**: enable the "Pocket Nexus: Home button in the stream" accessibility
+  service. It takes keys only while a stream is on screen; in every other app it filters nothing, so
+  there is no input delay there (Android waits on a key-filtering service for every key of every app).
 - **Everywhere (no root)**: [Key Mapper](https://github.com/keymapperorg/KeyMapper) with *Expert mode* — remap Home → key code `BUTTON_MODE`.
   Expert mode needs Wireless debugging to start (Wi-Fi on once after each reboot).
 - **Everywhere (root)**: a Magisk module that maps the Home key to `BUTTON_MODE` in the controller's keylayout file.
+
+## Cocoon
+
+Pocket Nexus keeps every game of every paired PC on [Cocoon](https://cocoon-shell.com/)'s grid:
+
+1. Settings → Libraries → **Games in Cocoon** → pick Cocoon's `moonlight` folder (`ROMs/moonlight`).
+   One `.art` file per game goes there, named after the game (Cocoon finds its box art by the name),
+   and follows the PCs' game lists on its own. Only files Pocket Nexus wrote are ever changed.
+2. In Cocoon: Rescan Games, then set the Moonlight Streaming platform's player to Pocket Nexus.
+3. With Cocoon as the Home app, a tap on Home is the Xbox button on the PC and holding it goes back to
+   Cocoon while the game keeps running (Settings → Libraries → *Hold Home: back to Cocoon*).
+
+Cocoon launches a game through a player named in its platform list
+([`android/moonlight.yaml`](https://github.com/KansoMirai/CocoonFE/blob/main/android/moonlight.yaml)).
+Pocket Nexus needs these entries there (the same `.art` files Artemis opens):
+
+```yaml
+  - name: Pocket Nexus
+    app: com.pocketnexus.console/com.limelight.ShortcutTrampoline
+    game: uri
+    files: [art]
+
+  - name: Pocket Nexus (development build)
+    app: com.pocketnexus.console.debug/com.limelight.ShortcutTrampoline
+    game: uri
+    files: [art]
+```
 
 ## Building
 

@@ -75,7 +75,14 @@ public final class ButtonActions {
 
     public static PocketAction get(Context context, int button, int gesture) {
         SharedPreferences prefs = PocketPrefs.prefs(context);
-        return PocketAction.fromId(prefs.getString(key(button, gesture), null), DEFAULTS[button][gesture]);
+        String stored = prefs.getString(key(button, gesture), null);
+        PocketAction fallback = DEFAULTS[button][gesture];
+        if (stored == null && button == BUTTON_HOME && gesture == GESTURE_HOLD
+                && CocoonLink.isHomeAppCached(context)) {
+            // With Cocoon as the Home app: tap Home is the Xbox button, hold it to go back to Cocoon
+            fallback = PocketAction.ANDROID_HOME;
+        }
+        return PocketAction.fromId(stored, fallback);
     }
 
     public static void set(Context context, int button, int gesture, PocketAction action) {

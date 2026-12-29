@@ -26,6 +26,11 @@ import static org.junit.Assert.*;
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = 33, application = Application.class, qualifiers = "w960dp-h540dp-land")
 public class HorizonSettingsFocusTest {
+    // The tabs, in order: Stream, Buttons, Library, Look, System. Stream is the first tab, so the
+    // tabs switched between here are two others: the first tab must never take the selection.
+    private static final int BUTTONS = 1;
+    private static final int SYSTEM = 4;
+
     @Test(timeout = 60000) public void rebuildingFocusedRowsKeepsTheExplicitTabSelected() {
         PocketPrefs.prefs(RuntimeEnvironment.getApplication()).edit()
                 .putBoolean(PocketPrefs.KEY_FIRST_RUN_DONE, true)
@@ -49,13 +54,14 @@ public class HorizonSettingsFocusTest {
             // Repeated touch selections replace the currently focused row subtree.
             // Android may move that focus to the first tab while removing it.
             for (int i = 0; i < 3; i++) {
-                tabs.getChildAt(3).performClick();
-                assertTrue(tabs.getChildAt(3).isSelected());
+                tabs.getChildAt(BUTTONS).performClick();
+                assertTrue(tabs.getChildAt(BUTTONS).isSelected());
                 assertFalse(tabs.getChildAt(0).isSelected());
-                assertTrue(contains(rows, activity.getString(R.string.horizon_scene_display_cap)));
-                assertTrue(contains(rows, activity.getString(R.string.horizon_eq_title)));
-                tabs.getChildAt(5).performClick();
-                assertTrue(tabs.getChildAt(5).isSelected());
+                assertTrue(contains(rows, activity.getString(R.string.pocket_header_keyboard)));
+                assertTrue(contains(rows, activity.getString(R.string.pocket_set_mouse_speed)));
+                tabs.getChildAt(SYSTEM).performClick();
+                assertTrue(tabs.getChildAt(SYSTEM).isSelected());
+                assertFalse(tabs.getChildAt(0).isSelected());
             }
         } finally { controller.destroy(); }
     }
@@ -73,13 +79,13 @@ public class HorizonSettingsFocusTest {
             QuickSettingsActivity activity = controller.get();
             LinearLayout tabs = activity.findViewById(R.id.pocketTabs);
             LinearLayout rows = activity.findViewById(R.id.pocketRows);
-            for (int index : new int[] {3, 5, 3}) {
+            for (int index : new int[] {BUTTONS, SYSTEM, BUTTONS}) {
                 tabs.getChildAt(index).performClick();
                 assertTrue(tabs.getChildAt(index).isSelected());
                 shadowOf(Looper.getMainLooper()).idleFor(40, TimeUnit.MILLISECONDS);
                 assertTrue(tabs.getChildAt(index).isSelected());
                 assertFalse(tabs.getChildAt(0).isSelected());
-                if (index == 3) assertTrue(contains(rows, activity.getString(R.string.horizon_eq_title)));
+                if (index == BUTTONS) assertTrue(contains(rows, activity.getString(R.string.pocket_set_mouse_speed)));
             }
         } finally { controller.pause().stop().destroy(); }
     }

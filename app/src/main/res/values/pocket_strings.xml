@@ -122,6 +122,19 @@
     <string name="pocket_set_mouse">Mouse mode</string>
     <string name="pocket_set_mouse_sub">Hold START to drive the PC cursor with the sticks</string>
     <string name="pocket_set_mouse_speed">Mouse mode speed</string>
+    <string name="pocket_header_cocoon">Cocoon</string>
+    <string name="pocket_cocoon_games">Games in Cocoon</string>
+    <string name="pocket_cocoon_games_sub">Every game of your PCs on Cocoon\'s grid, kept up to date on its own. Pick Cocoon\'s moonlight folder (ROMs/moonlight); press again to update now</string>
+    <string name="pocket_cocoon_pick_hint">Pick Cocoon\'s moonlight folder (ROMs/moonlight), then Use this folder</string>
+    <string name="pocket_cocoon_failed">Couldn\'t use that folder. Pick Cocoon\'s moonlight folder on the device storage</string>
+    <plurals name="pocket_cocoon_synced">
+        <item quantity="one">%d game is in Cocoon. Rescan games in Cocoon to see changes</item>
+        <item quantity="other">%d games are in Cocoon. Rescan games in Cocoon to see changes</item>
+    </plurals>
+    <string name="pocket_cocoon_stop">Stop sending games to Cocoon</string>
+    <string name="pocket_cocoon_stop_sub">The games already there stay in Cocoon</string>
+    <string name="pocket_cocoon_home_hold">Hold Home: back to Cocoon</string>
+    <string name="pocket_cocoon_home_hold_sub">A tap on Home stays the Xbox button on the PC; holding it goes back to your Home app while the game keeps running</string>
     <string name="pocket_set_mouse_speed_sub">How fast the cursor moves with the stick fully pushed. Hold X to move slowly and precisely</string>
 
     <string name="pocket_set_usb_status">USB-C link</string>
