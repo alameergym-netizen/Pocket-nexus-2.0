@@ -1002,6 +1002,12 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, 1),
                 index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, index).apply(),
                 null);
+        addChoice(getString(R.string.pocket_kb_position), getString(R.string.pocket_kb_position_sub),
+                new String[]{getString(R.string.pocket_kb_pos_middle), getString(R.string.pocket_kb_pos_left),
+                        getString(R.string.pocket_kb_pos_right)},
+                () -> Math.max(0, Math.min(2, prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, 0))),
+                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, index).apply(),
+                null);
     }
 
     private interface ActionPicked { void picked(PocketAction action); }

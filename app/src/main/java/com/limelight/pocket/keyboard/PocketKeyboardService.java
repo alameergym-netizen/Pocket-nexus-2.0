@@ -20,8 +20,9 @@ import com.limelight.pocket.PocketPrefs;
 
 /**
  * Pocket Nexus's keyboard for the controller, for every app (switch to it in Android's keyboard
- * settings): English and Arabic, typed with the D-pad or the stick and A, the way consoles do
- * it. X deletes, Y is a space, L1 / R1 move the cursor, L2 is shift, R2 the numbers and symbols,
+ * settings): English and Arabic, laid out like the iPhone's, typed with the D-pad or the stick
+ * and A, the way consoles do it. X deletes, Y is a space (twice: a full stop), L1 / R1 move the
+ * cursor, L2 is shift, R2 the numbers and symbols, R3 moves the keyboard (middle, left, right),
  * Select the language, Start the field's own action (search, go, send...), B closes it. A
  * keyboard plugged in still types as usual.
  */
@@ -29,7 +30,13 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     public static final String KEY_LANG = "pocket_kb_lang";
     public static final String KEY_SIZE = "pocket_kb_size";
-    public static final int[] SIZES = {30, 34, 40};
+    /** Where it sits: KeyboardView.DOCK_CENTER, DOCK_LEFT or DOCK_RIGHT. */
+    public static final String KEY_DOCK = "pocket_kb_dock";
+    /** Holding a direction: the first step, then one step every... (ms). */
+    static final int REPEAT_FIRST_MS = 260;
+    static final int REPEAT_NEXT_MS = 70;
+    /** The keys' height (small, medium, large), never more than about half the screen in all. */
+    public static final int[] SIZES = {26, 30, 34};
 
     /**
      * Its settings. The keyboard runs in a process of its own (so typing into Pocket Nexus's own
@@ -64,22 +71,46 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     private final Handler main = new Handler(Looper.getMainLooper());
     private int stickX;
     private int stickY;
+    /** The D-pad when the controller reports it as a hat (the Retroid's does). */
+    private int hatX;
+    private int hatY;
+    /** Controllers whose D-pad sends key presses of its own (their hat is then ignored). */
+    private final java.util.Set<Integer> dpadKeyDevices = new java.util.HashSet<>();
     private final Runnable stickRepeat = new Runnable() {
         @Override
         public void run() {
-            if (view == null || (stickX == 0 && stickY == 0)) {
+            if (!step()) {
                 return;
             }
-            if (stickX != 0) {
-                view.moveH(stickX);
-            }
-            if (stickY != 0) {
-                view.moveV(stickY);
-            }
-            click(AudioManager.FX_FOCUS_NAVIGATION_UP);
-            main.postDelayed(this, 120);
+            main.postDelayed(this, REPEAT_NEXT_MS);
         }
     };
+
+    /** One step the way the D-pad (or else the stick) points; false when neither does. */
+    private boolean step() {
+        boolean dpad = hatX != 0 || hatY != 0;
+        int x = dpad ? hatX : stickX;
+        int y = dpad ? hatY : stickY;
+        if (view == null || (x == 0 && y == 0)) {
+            return false;
+        }
+        if (x != 0) {
+            view.moveH(x);
+        }
+        if (y != 0) {
+            view.moveV(y);
+        }
+        click(AudioManager.FX_FOCUS_NAVIGATION_UP);
+        return true;
+    }
+
+    /** A direction changed: a step now, then steps while it's held. */
+    private void directionChanged() {
+        main.removeCallbacks(stickRepeat);
+        if (step()) {
+            main.postDelayed(stickRepeat, REPEAT_FIRST_MS);
+        }
+    }
 
     @Override
     public View onCreateInputView() {
@@ -123,6 +154,30 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     public void onWindowShown() {
         super.onWindowShown();
         edgeToEdge();
+        if (view != null) {
+            view.animateIn();
+        }
+    }
+
+    /**
+     * Only the panel takes touches (the app shows, and can be touched, round it), and the app
+     * makes room for the panel's height only.
+     */
+    @Override
+    public void onComputeInsets(Insets outInsets) {
+        super.onComputeInsets(outInsets);
+        if (view == null || !view.isShown() || view.getWidth() == 0) {
+            return;
+        }
+        int[] at = new int[2];
+        view.getLocationInWindow(at);
+        android.graphics.RectF p = view.panelRect();
+        int top = at[1] + Math.round(p.top);
+        outInsets.contentTopInsets = top;
+        outInsets.visibleTopInsets = top;
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION;
+        outInsets.touchableRegion.set(at[0] + Math.round(p.left), top,
+                at[0] + Math.round(p.right), at[1] + Math.round(p.bottom));
     }
 
     /** Never Android's full screen text box above the keyboard (the panel shows the text). */
@@ -143,6 +198,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         if (view == null) {
             return;
         }
+        view.reloadPrefs();
         view.setEnterLabel(enterLabel(info));
         view.setPlaceholder(info != null ? info.hintText : null);
         // A sentence starts with a capital where the field asks for it
@@ -156,6 +212,8 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         super.onFinishInputView(finishingInput);
         stickX = 0;
         stickY = 0;
+        hatX = 0;
+        hatY = 0;
         main.removeCallbacks(stickRepeat);
     }
 
@@ -183,6 +241,17 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 return getString(R.string.pocket_kb_done);
             default:
                 return "";
+        }
+    }
+
+    /** The panel moved: Android asks for its touch area again (a relayout does it). */
+    private void refreshInsets() {
+        if (view != null) {
+            view.requestLayout();
+            View root = view.getRootView();
+            if (root != null) {
+                root.requestLayout();
+            }
         }
     }
 
@@ -260,10 +329,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 click(AudioManager.FX_KEYPRESS_STANDARD);
                 break;
             case KeyboardView.SPACE:
-                if (ic != null) {
-                    ic.commitText(" ", 1);
-                }
-                click(AudioManager.FX_KEYPRESS_SPACEBAR);
+                space();
                 break;
             case KeyboardView.DELETE:
                 delete();
@@ -277,6 +343,14 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 break;
             case KeyboardView.SYMBOLS:
                 view.toggleSymbols();
+                click(AudioManager.FX_KEYPRESS_STANDARD);
+                break;
+            case KeyboardView.MORE:
+                view.toggleMore();
+                click(AudioManager.FX_KEYPRESS_STANDARD);
+                break;
+            case KeyboardView.EMOJI:
+                view.toggleEmoji();
                 click(AudioManager.FX_KEYPRESS_STANDARD);
                 break;
             case KeyboardView.LANGUAGE:
@@ -293,6 +367,37 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
         view.press();
         refreshPreview();
+    }
+
+    /** A space; twice after a word, a full stop and a space (as on the iPhone). */
+    private void space() {
+        InputConnection ic = getCurrentInputConnection();
+        click(AudioManager.FX_KEYPRESS_SPACEBAR);
+        if (ic == null) {
+            return;
+        }
+        CharSequence two = ic.getTextBeforeCursor(2, 0);
+        if (two != null && two.length() == 2 && two.charAt(1) == ' ' && Character.isLetterOrDigit(two.charAt(0))
+                && plainText()) {
+            ic.deleteSurroundingText(1, 0);
+            ic.commitText(". ", 1);
+        }
+        else {
+            ic.commitText(" ", 1);
+        }
+    }
+
+    /** Words (not a password, an address or a number): a double space can be a full stop. */
+    private boolean plainText() {
+        EditorInfo info = getCurrentInputEditorInfo();
+        if (info == null || isPassword()) {
+            return false;
+        }
+        int cls = info.inputType & InputType.TYPE_MASK_CLASS;
+        int var = info.inputType & InputType.TYPE_MASK_VARIATION;
+        return cls == InputType.TYPE_CLASS_TEXT && var != InputType.TYPE_TEXT_VARIATION_URI
+                && var != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                && var != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
     }
 
     private void delete() {
@@ -378,6 +483,10 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         if (!ours(keyCode, event)) {
             return super.onKeyDown(keyCode, event);
         }
+        if (keyCode >= KeyEvent.KEYCODE_DPAD_UP && keyCode <= KeyEvent.KEYCODE_DPAD_RIGHT) {
+            // This controller's D-pad sends keys: its hat (if it has one too) is not used
+            dpadKeyDevices.add(event.getDeviceId());
+        }
         try {
             return button(keyCode, event);
         } catch (RuntimeException e) {
@@ -418,15 +527,11 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 view.press();
                 refreshPreview();
                 break;
-            case KeyEvent.KEYCODE_BUTTON_Y: {
-                InputConnection ic = getCurrentInputConnection();
-                if (ic != null) {
-                    ic.commitText(" ", 1);
-                }
-                click(AudioManager.FX_KEYPRESS_SPACEBAR);
+            case KeyEvent.KEYCODE_BUTTON_Y:
+                space();
+                view.press();
                 refreshPreview();
                 break;
-            }
             case KeyEvent.KEYCODE_BUTTON_L1:
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT);
                 break;
@@ -440,9 +545,16 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_R2:
-            case KeyEvent.KEYCODE_BUTTON_THUMBR:
                 if (first) {
                     view.toggleSymbols();
+                    view.press();
+                }
+                break;
+            case KeyEvent.KEYCODE_BUTTON_THUMBR:
+                if (first) {
+                    // The keyboard moves on: middle, left, right
+                    view.cycleDock();
+                    view.post(this::refreshInsets);
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_SELECT:
@@ -486,9 +598,20 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         float y = event.getAxisValue(MotionEvent.AXIS_Y);
         float hx = event.getAxisValue(MotionEvent.AXIS_HAT_X);
         float hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y);
-        if (Math.abs(hx) > 0.5f || Math.abs(hy) > 0.5f) {
-            // The D-pad as a hat: its key presses come too (handled there)
-            return true;
+        if (!dpadKeyDevices.contains(event.getDeviceId())) {
+            // The D-pad as a hat (no key presses come for it while this takes the motion):
+            // it moves round the keys here, a step at a press and steps while it's held
+            int nhx = hx > 0.5f ? 1 : hx < -0.5f ? -1 : 0;
+            int nhy = hy > 0.5f ? 1 : hy < -0.5f ? -1 : 0;
+            if (nhx != hatX || nhy != hatY) {
+                hatX = nhx;
+                hatY = nhy;
+                directionChanged();
+                return true;
+            }
+            if (nhx != 0 || nhy != 0) {
+                return true;
+            }
         }
         int nx = x > 0.6f ? 1 : x < -0.6f ? -1 : 0;
         int ny = y > 0.6f ? 1 : y < -0.6f ? -1 : 0;
@@ -501,12 +624,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         if (nx != stickX || ny != stickY) {
             stickX = nx;
             stickY = ny;
-            main.removeCallbacks(stickRepeat);
-            if (nx != 0 || ny != 0) {
-                stickRepeat.run();
-                main.removeCallbacks(stickRepeat);
-                main.postDelayed(stickRepeat, 320);
-            }
+            directionChanged();
         }
         return true;
     }
