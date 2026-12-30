@@ -1266,6 +1266,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             rightStickY = maxByMagnitude(rightStickY, defaultContext.rightStickY);
         }
 
+        if (controllerNumber == 0 && !originalContext.mouseEmulationActive && (gyroStickX != 0 || gyroStickY != 0)) {
+            // Pocket Nexus: gyro aim as the right stick, added to the stick's own position
+            rightStickX = (short) Math.max(-32767, Math.min(32767, rightStickX + gyroStickX));
+            rightStickY = (short) Math.max(-32767, Math.min(32767, rightStickY + gyroStickY));
+        }
+
         if (originalContext.mouseEmulationActive) {
             int changedMask = inputMap ^  originalContext.mouseEmulationLastInputMap;
 
@@ -3077,6 +3083,43 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             GenericControllerContext context = devices.valueAt(i);
             if (context.assignedControllerNumber) sendControllerInputPacket(context);
         }
+    }
+
+    private short gyroStickX;
+    private short gyroStickY;
+
+    /** Pocket Nexus: gyro aim as the right stick of the first controller (0, 0 lets it go). */
+    public void setGyroStick(short x, short y) {
+        if (stopped || (gyroStickX == x && gyroStickY == y)) {
+            return;
+        }
+        gyroStickX = x;
+        gyroStickY = y;
+        GenericControllerContext primary = null;
+        for (int i = 0; i < inputDeviceContexts.size(); i++) {
+            InputDeviceContext c = inputDeviceContexts.valueAt(i);
+            if (c.assignedControllerNumber && c.controllerNumber == 0) {
+                primary = c;
+                break;
+            }
+        }
+        if (primary == null && inputDeviceContexts.size() > 0) {
+            primary = inputDeviceContexts.valueAt(0);
+        }
+        if (primary != null) {
+            sendControllerInputPacket(primary);
+        }
+    }
+
+    /** Pocket Nexus: whether L2 is held on the first controller (gyro aim only while aiming). */
+    public boolean isPrimaryLeftTriggerHeld() {
+        for (int i = 0; i < inputDeviceContexts.size(); i++) {
+            InputDeviceContext c = inputDeviceContexts.valueAt(i);
+            if (c.assignedControllerNumber && c.controllerNumber == 0 && (c.leftTrigger & 0xFF) > 0x30) {
+                return true;
+            }
+        }
+        return (defaultContext.leftTrigger & 0xFF) > 0x30;
     }
 
     /** Artemis Pocket: whether mouse mode is on for the built-in controller. */

@@ -155,6 +155,14 @@ public final class PocketIcons {
                 c.drawLine(8f, 11.6f, 13f, 11.6f, stroke(p));
                 circle(c, p, 17f, 18.6f, 2.6f, true);
                 break;
+            case "GYRO": {
+                // The handheld, with the turn it makes round it
+                rect(c, p, 6f, 8.5f, 18f, 15.5f, 2.4f, false);
+                android.graphics.RectF turn = new android.graphics.RectF(2.5f, 2.5f, 21.5f, 21.5f);
+                c.drawArc(turn, 210f, 120f, false, stroke(p));
+                c.drawArc(turn, 30f, 120f, false, stroke(p));
+                break;
+            }
             case "MOUSE":
                 rect(c, p, 6.5f, 3f, 17.5f, 21f, 5.5f, false);
                 c.drawLine(12f, 3f, 12f, 9f, stroke(p));
@@ -461,6 +469,7 @@ public final class PocketIcons {
             case "STATS":
             case "KEYBOARD":
             case "TOUCH_KEYBOARD":
+            case "GYRO":
             case "MOUSE":
             case "ANDROID_HOME":
             case "DISCONNECT":

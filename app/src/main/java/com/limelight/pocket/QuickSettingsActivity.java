@@ -761,6 +761,22 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> ButtonActions.radialOpensOnLastPage(this),
                 value -> ButtonActions.setRadialOpensOnLastPage(this, value));
 
+        addHeader(R.string.pocket_header_gyro);
+        final String[] gyroModes = {getString(R.string.pocket_gyro_off), getString(R.string.pocket_gyro_mouse),
+                getString(R.string.pocket_gyro_stick), getString(R.string.pocket_gyro_motion)};
+        addChoice(getString(R.string.pocket_gyro_mode), getString(GyroAim.hasGyro(this)
+                        ? R.string.pocket_gyro_mode_sub : R.string.pocket_gyro_none), gyroModes,
+                () -> GyroAim.mode(this), index -> GyroAim.setMode(this, index), null);
+        final String[] gyroWhen = {getString(R.string.pocket_gyro_always), getString(R.string.pocket_gyro_hold_l2)};
+        addChoice(getString(R.string.pocket_gyro_when), getString(R.string.pocket_gyro_when_sub), gyroWhen,
+                () -> GyroAim.when(this), index -> GyroAim.setWhen(this, index), null);
+        final String[] gyroSpeed = {getString(R.string.pocket_gyro_speed_low), getString(R.string.pocket_gyro_speed_normal),
+                getString(R.string.pocket_gyro_speed_high), getString(R.string.pocket_gyro_speed_max)};
+        addChoice(getString(R.string.pocket_gyro_speed), getString(R.string.pocket_gyro_speed_sub), gyroSpeed,
+                () -> GyroAim.speedChoice(this), index -> GyroAim.setSpeedChoice(this, index), null);
+        addToggle(getString(R.string.pocket_gyro_invert), getString(R.string.pocket_gyro_invert_sub),
+                () -> GyroAim.invertY(this), value -> GyroAim.setInvertY(this, value));
+
         addHeader(R.string.pocket_header_more_buttons);
         addAction(getString(R.string.pocket_set_guide_help), getString(R.string.pocket_set_guide_help_sub), null,
                 () -> new AlertDialog.Builder(this)

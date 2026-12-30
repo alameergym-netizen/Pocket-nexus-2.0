@@ -48,6 +48,7 @@ public enum PocketAction {
     KEYBOARD("keyboard", R.string.pocket_act_keyboard),
     TOUCH_KEYBOARD("touchkeys", R.string.pocket_act_touch_keyboard),
     MOUSE("mouse", R.string.pocket_act_mouse),
+    GYRO("gyro", R.string.pocket_act_gyro),
     ANDROID_HOME("androidhome", R.string.pocket_act_androidhome),
     DISCONNECT("disconnect", R.string.pocket_act_disconnect),
     QUIT("quit", R.string.pocket_act_quit),
@@ -161,6 +162,7 @@ public enum PocketAction {
             case KEYBOARD: res = R.string.pocket_short_keyboard; break;
             case TOUCH_KEYBOARD: res = R.string.pocket_short_touch_keyboard; break;
             case MOUSE: res = R.string.pocket_short_mouse; break;
+            case GYRO: res = R.string.pocket_short_gyro; break;
             case ANDROID_HOME: res = R.string.pocket_short_androidhome; break;
             case DISCONNECT: res = R.string.pocket_short_disconnect; break;
             case QUIT: res = R.string.pocket_short_quit; break;

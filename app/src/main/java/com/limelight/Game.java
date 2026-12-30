@@ -570,6 +570,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         // Read the stream preferences
         prefConfig = PreferenceConfiguration.readPreferences(this);
+        if (com.limelight.pocket.GyroAim.mode(this) == com.limelight.pocket.GyroAim.MOTION) {
+            // Gyro as motion input: the handheld's own gyro goes to the PC as the controller's
+            prefConfig.gamepadMotionSensors = true;
+            prefConfig.gamepadMotionSensorsFallbackToDevice = true;
+            prefConfig.forceMotionSensorsFallbackToDevice = true;
+        }
         pocketLowBatteryPercent = pocketLowBatteryLevel();
         // Artemis Pocket: this game's own settings win over the normal ones
         String pocketProfileUuid = getIntent().getStringExtra(EXTRA_PC_UUID);
@@ -2153,6 +2159,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         pocketRecordPlaytime();
         pocketMic.stop();
+        if (pocketGyro != null) {
+            pocketGyro.stop();
+            pocketGyro = null;
+        }
         stopPocketMacro();
 
         SpinnerDialog.closeDialogs(this);
@@ -3814,6 +3824,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         pocketStatsHandler.removeCallbacks(pocketStatsSampler);
         pocketStatsHandler.postDelayed(pocketStatsSampler, 1000);
+        pocketStartGyro();
         pocketApplyBrightness(PocketPrefs.streamBrightness(this));
         startDisplayScene();
         if (!UsbLink.isUsbAddress(host) && !pocketWarned24) {
@@ -4146,6 +4157,49 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
     };
 
+    // ---- Gyro aim ------------------------------------------------------------------------
+
+    private com.limelight.pocket.GyroAim pocketGyro;
+
+    /** Gyro aim, if picked in Settings: the mouse or the right stick follows the handheld. */
+    private void pocketStartGyro() {
+        if (pocketGyro != null) {
+            pocketGyro.stop();
+        }
+        pocketGyro = new com.limelight.pocket.GyroAim(this, getWindowManager().getDefaultDisplay(),
+                new com.limelight.pocket.GyroAim.Output() {
+                    @Override
+                    public void mouse(int dx, int dy) {
+                        NvConnection c = conn;
+                        if (c != null) {
+                            c.sendMouseMove((short) dx, (short) dy);
+                        }
+                    }
+
+                    @Override
+                    public void stick(final short x, final short y) {
+                        timerHandler.post(() -> {
+                            if (controllerHandler != null) {
+                                controllerHandler.setGyroStick(x, y);
+                            }
+                        });
+                    }
+
+                    @Override
+                    public boolean paused() {
+                        return (radialMenu != null && radialMenu.isShowing())
+                                || (streamMenu != null && streamMenu.isShowing());
+                    }
+
+                    @Override
+                    public boolean triggerHeld() {
+                        ControllerHandler h = controllerHandler;
+                        return h != null && h.isPrimaryLeftTriggerHeld();
+                    }
+                });
+        pocketGyro.start();
+    }
+
     /** A heads-up at 15 %, 10 % and 5 % while streaming on battery, each once. */
     private void checkPocketBattery() {
         if (!PocketPrefs.batteryAlerts(this)) {
@@ -4213,7 +4267,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return;
         }
         if (feedback && action != PocketAction.RADIAL && action != PocketAction.QUICK_MENU
-                && action != PocketAction.DEFAULT) {
+                && action != PocketAction.DEFAULT && action != PocketAction.GYRO) {
             showPocketActionToast(action.shortLabel(this));
         }
         switch (action) {
@@ -4351,6 +4405,18 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             case MOUSE:
                 if (controllerHandler != null) {
                     controllerHandler.togglePrimaryMouseEmulation();
+                }
+                break;
+            case GYRO:
+                if (pocketGyro == null || !pocketGyro.isAimMode()) {
+                    showPocketNotice(getString(R.string.pocket_gyro_setup_notice), getString(R.string.pocket_gyro_setup_how),
+                            StreamNotice.WARN, true, 3500);
+                }
+                else {
+                    pocketGyro.setEnabled(!pocketGyro.isEnabled());
+                    boolean on = pocketGyro.isEnabled();
+                    showPocketNotice(getString(on ? R.string.pocket_gyro_on_notice : R.string.pocket_gyro_off_notice), null,
+                            on ? StreamNotice.SUCCESS : StreamNotice.INFO, true, 1400);
                 }
                 break;
             case ANDROID_HOME:
@@ -4650,6 +4716,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             }
             else if (slots[i] == PocketAction.MOUSE) {
                 on[i] = controllerHandler != null && controllerHandler.isPrimaryMouseEmulationActive();
+            }
+            else if (slots[i] == PocketAction.GYRO) {
+                on[i] = pocketGyro != null && pocketGyro.isRunning();
             }
             else if (slots[i] == PocketAction.TOUCH_KEYBOARD) {
                 on[i] = keyBoardLayoutController != null && keyBoardLayoutController.isKeyboardVisible();
