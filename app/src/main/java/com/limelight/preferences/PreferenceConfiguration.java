@@ -76,6 +76,8 @@ public class PreferenceConfiguration {
     /** Mouse mode: cursor speed, in percent (100 = 1200 PC pixels a second at full stick). */
     public static final String MOUSE_EMULATION_SPEED_STRING = "pocket_mouse_speed";
     public static final int DEFAULT_MOUSE_EMULATION_SPEED = 60;
+    /** The speeds offered (percent), in Settings and in the stream menu. */
+    public static final int[] MOUSE_EMULATION_SPEEDS = {20, 30, 40, 50, 60, 70, 80, 100, 120, 150, 200};
     private static final String REMEMBER_MOUSE_MODE_PREF_STRING = "checkbox_remember_mouse_mode";
     private static final String ANALOG_SCROLLING_PREF_STRING = "analog_scrolling";
     private static final String MOUSE_NAV_BUTTONS_STRING = "checkbox_mouse_nav_buttons";

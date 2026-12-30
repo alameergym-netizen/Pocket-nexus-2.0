@@ -53,6 +53,10 @@ public class StreamMenuView extends FrameLayout {
         final boolean keepOpen;
         boolean armed;
         boolean stepButtons;
+        /** What A does on a value row when it isn't "step forward" (mouse mode: on / off). */
+        ValueStepper press;
+        /** Shown in red (quit the game). */
+        boolean danger;
 
         private Item(String title, String value, Runnable action, ValueStepper stepper,
                      boolean header, boolean submenu, boolean confirm, boolean keepOpen) {
@@ -123,6 +127,18 @@ public class StreamMenuView extends FrameLayout {
             return this;
         }
 
+        /** A does this (and shows the text it returns) while left / right still step the value. */
+        public Item withPress(ValueStepper onPress) {
+            this.press = onPress;
+            return this;
+        }
+
+        /** Red words: an action that ends something (quit the game). */
+        public Item withDanger() {
+            this.danger = true;
+            return this;
+        }
+
         boolean isNote() {
             return action == null && stepper == null && value == null && !submenu && !header;
         }
@@ -164,6 +180,9 @@ public class StreamMenuView extends FrameLayout {
         TextView value;
         TextView decrease, increase;
         ImageView icon;
+        boolean danger;
+        /** A value changed with left / right: drawn in the accent off the pill. */
+        boolean stepper;
         /** Lit (on the white pill: dark words) or not; -1 before its first colour. */
         int lit = -1;
         android.animation.ValueAnimator fade;
@@ -188,6 +207,10 @@ public class StreamMenuView extends FrameLayout {
     private final TextView titleView;
     private final TextView subtitleView;
     private final TextView statsView;
+    /** Live numbers as small tiles (ping, FPS, Mbps, battery), under the subtitle. */
+    private final LinearLayout statTiles;
+    /** A note beside the card, on the screen's other side ("The game keeps running"). */
+    private final TextView asideNote;
     private final TextView pageTitleView;
     private final ScrollView scroll;
     private final FrameLayout listFrame;
@@ -275,6 +298,34 @@ public class StreamMenuView extends FrameLayout {
         statsView.setPadding(dp(6), dp(2), 0, 0);
         panel.addView(statsView);
 
+        statTiles = new LinearLayout(context);
+        statTiles.setOrientation(LinearLayout.HORIZONTAL);
+        statTiles.setVisibility(GONE);
+        LinearLayout.LayoutParams tilesLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        tilesLp.setMargins(dp(4), dp(12), dp(2), 0);
+        panel.addView(statTiles, tilesLp);
+
+        asideNote = text(11.5f, 0xFFFFFFFF, true);
+        asideNote.setTypeface(PocketFonts.semibold());
+        asideNote.setGravity(Gravity.CENTER_VERTICAL);
+        asideNote.setSingleLine(true);
+        asideNote.setPadding(dp(12), dp(7), dp(14), dp(7));
+        GradientDrawable noteBg = new GradientDrawable();
+        noteBg.setColor(0xE6121417);
+        noteBg.setStroke(Math.max(1, dp(1)), 0xFF262B32);
+        noteBg.setCornerRadius(dp(18));
+        asideNote.setBackground(noteBg);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(0xFF5BE38F);
+        dot.setSize(dp(7), dp(7));
+        asideNote.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
+        asideNote.setCompoundDrawablePadding(dp(8));
+        asideNote.setVisibility(GONE);
+        addView(asideNote, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START));
+
         // A hairline under the title
         View rule = new View(context);
         rule.setBackgroundColor(0x1FFFFFFF);
@@ -344,6 +395,68 @@ public class StreamMenuView extends FrameLayout {
         lp.setMarginStart(atEnd ? 0 : dp(10));
         lp.setMarginEnd(atEnd ? dp(10) : 0);
         card.setLayoutParams(lp);
+        placeAsideNote();
+    }
+
+    private void placeAsideNote() {
+        LayoutParams lp = (LayoutParams) asideNote.getLayoutParams();
+        lp.gravity = Gravity.TOP | (endSide ? Gravity.START : Gravity.END);
+        lp.topMargin = dp(18);
+        lp.setMarginStart(dp(18));
+        lp.setMarginEnd(dp(18));
+        asideNote.setLayoutParams(lp);
+    }
+
+    /** A note beside the card ("The game keeps running behind the menu"), or null for none. */
+    public void setAsideNote(String text) {
+        asideNote.setText(text);
+        asideNote.setVisibility(text == null || text.isEmpty() ? GONE : VISIBLE);
+    }
+
+    /**
+     * Live numbers under the subtitle, each {value, label} (2 ms / Ping, 120 / FPS...); null
+     * removes them. Called again with the same count it only changes the words (no flicker).
+     */
+    public void setStatTiles(List<String[]> tiles) {
+        if (tiles == null || tiles.isEmpty()) {
+            statTiles.removeAllViews();
+            statTiles.setVisibility(GONE);
+            return;
+        }
+        if (statTiles.getChildCount() != tiles.size()) {
+            statTiles.removeAllViews();
+            for (int i = 0; i < tiles.size(); i++) {
+                LinearLayout tile = new LinearLayout(getContext());
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setPadding(dp(10), dp(7), dp(6), dp(7));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setColor(0x17FFFFFF);
+                bg.setStroke(Math.max(1, dp(1)), 0x1FFFFFFF);
+                bg.setCornerRadius(dp(12));
+                tile.setBackground(bg);
+                TextView value = text(15.5f, 0xFFFFFFFF, false);
+                value.setTypeface(PocketFonts.bold());
+                value.setSingleLine(true);
+                value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                tile.addView(value);
+                TextView label = text(10f, TEXT_SOFT, true);
+                label.setSingleLine(true);
+                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                label.setPadding(0, dp(1), 0, 0);
+                tile.addView(label);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                lp.setMarginStart(i > 0 ? dp(6) : 0);
+                statTiles.addView(tile, lp);
+            }
+        }
+        for (int i = 0; i < tiles.size(); i++) {
+            ViewGroup tile = (ViewGroup) statTiles.getChildAt(i);
+            String[] t = tiles.get(i);
+            ((TextView) tile.getChildAt(0)).setText(t.length > 0 ? t[0] : "");
+            ((TextView) tile.getChildAt(1)).setText(t.length > 1 ? t[1] : "");
+            tile.setContentDescription((t.length > 1 ? t[1] + ", " : "") + (t.length > 0 ? t[0] : ""));
+        }
+        statTiles.setVisibility(VISIBLE);
     }
 
     /** True when the card comes in from the right edge of the screen. */
@@ -612,6 +725,13 @@ public class StreamMenuView extends FrameLayout {
         if (animated() && !wasShowing) {
             scrim.setAlpha(0f);
             scrim.animate().alpha(1f).setDuration(180).start();
+            if (asideNote.getVisibility() == VISIBLE) {
+                asideNote.animate().cancel();
+                asideNote.setAlpha(0f);
+                asideNote.setTranslationY(-dp(10));
+                asideNote.animate().alpha(1f).translationY(0).setStartDelay(140).setDuration(360)
+                        .setInterpolator(Spring.SOFT).start();
+            }
             card.setTranslationX(right ? dp(48) : -dp(48));
             card.setAlpha(0f);
             card.setScaleX(0.97f);
@@ -621,6 +741,9 @@ public class StreamMenuView extends FrameLayout {
         }
         else {
             scrim.setAlpha(1f);
+            asideNote.animate().cancel();
+            asideNote.setAlpha(1f);
+            asideNote.setTranslationY(0);
             card.setTranslationX(0);
             card.setAlpha(1f);
             card.setScaleX(1f);
@@ -638,6 +761,7 @@ public class StreamMenuView extends FrameLayout {
         handler.removeCallbacks(stickRepeat);
         if (animated()) {
             scrim.animate().alpha(0f).setDuration(150).start();
+            asideNote.animate().alpha(0f).setStartDelay(0).setDuration(130).start();
             card.animate().translationX(fromRight() ? dp(36) : -dp(36)).alpha(0f).scaleX(0.98f).scaleY(0.98f).setDuration(160)
                     .setInterpolator(PocketUi.EASE)
                     .withEndAction(() -> {
@@ -912,6 +1036,8 @@ public class StreamMenuView extends FrameLayout {
         });
 
         RowViews views = new RowViews();
+        views.danger = item.danger;
+        views.stepper = item.stepper != null && !item.stepButtons;
         if (item.icon != null) {
             views.icon = new ImageView(getContext());
             views.icon.setImageDrawable(PocketIcons.drawable(item.icon, dp(20), 0xFFFFFFFF));
@@ -1110,9 +1236,10 @@ public class StreamMenuView extends FrameLayout {
     /** A row's words and icon: dark on the white pill, white off it (a short crossfade). */
     private void tint(final RowViews v, boolean selected, final boolean armed, boolean animate) {
         int want = selected ? 1 : 0;
-        final int title = selected ? INK : TEXT;
-        final int value = armed ? (selected ? 0xFFC62828 : 0xFFFF8A80) : (selected ? INK_SOFT : TEXT_SOFT);
-        final int icon = selected ? INK : 0xCCFFFFFF;
+        final int title = v.danger ? (selected ? 0xFFC62828 : 0xFFFF9A8A) : (selected ? INK : TEXT);
+        final int value = armed ? (selected ? 0xFFC62828 : 0xFFFF8A80) : (selected ? INK_SOFT
+                : v.stepper ? stepInk() : TEXT_SOFT);
+        final int icon = v.danger ? (selected ? 0xFFC62828 : 0xFFFF9A8A) : (selected ? INK : 0xCCFFFFFF);
         if (v.fade != null) {
             v.fade.cancel();
             v.fade = null;
@@ -1129,7 +1256,7 @@ public class StreamMenuView extends FrameLayout {
         v.lit = want;
         final int t0 = v.title.getCurrentTextColor();
         final int v0 = v.value.getCurrentTextColor();
-        final int i0 = selected ? 0xCCFFFFFF : INK;
+        final int i0 = v.danger ? (selected ? 0xFFFF9A8A : 0xFFC62828) : (selected ? 0xCCFFFFFF : INK);
         final android.animation.ArgbEvaluator argb = new android.animation.ArgbEvaluator();
         v.fade = android.animation.ValueAnimator.ofFloat(0f, 1f);
         // The pill reaches the row a moment after it starts: the words turn as it arrives
@@ -1144,6 +1271,11 @@ public class StreamMenuView extends FrameLayout {
             }
         });
         v.fade.start();
+    }
+
+    /** A value changed with left / right, off the pill: the accent (white stays a soft white). */
+    private int stepInk() {
+        return (accent & 0x00FFFFFF) == 0x00FFFFFF ? TEXT_SOFT : (accent & 0x00FFFFFF) | 0xE6000000;
     }
 
     private static void tintValues(RowViews views, int color) {
@@ -1254,8 +1386,13 @@ public class StreamMenuView extends FrameLayout {
         if (item.stepper == null) {
             return;
         }
+        runStep(item, item.stepper, direction);
+    }
+
+    private void runStep(Item item, ValueStepper stepper, int direction) {
+        Page page = page();
         String before = item.value;
-        item.value = item.stepper.step(direction);
+        item.value = stepper.step(direction);
         refreshRowValue(item, rowViews.get(page.selected), true);
         updateSelection(false, false);
         String on = getContext().getString(com.limelight.R.string.pocket_on);
@@ -1281,6 +1418,10 @@ public class StreamMenuView extends FrameLayout {
             return;
         }
         Item item = page.items.get(page.selected);
+        if (item.press != null) {
+            runStep(item, item.press, 0);
+            return;
+        }
         if (item.stepper != null) {
             stepValue(1);
             return;
