@@ -4292,8 +4292,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             controllerHandler.releaseAllInputs();
         }
         radialMenu.setRingScale(ButtonActions.ringScale(this));
+        radialMenu.setSpinStyle(ButtonActions.radialSpinChoice(this));
         radialMenu.show(slots, time, battery);
         radialMenu.setPages(radialPageNames(), radialPage);
+        radialMenu.setLit(radialLit(slots));
         // Frosted glass made from the game picture itself
         pocketStartFrost(streamContainer != null ? streamContainer.getSurfaceView() : null,
                 radialMenu::isShowing, bitmap -> radialMenu.setBackdrop(bitmap));
@@ -4505,7 +4507,26 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         radialPage = next;
         ButtonActions.rememberRadialPage(this, next);
-        radialMenu.turnPage(ButtonActions.radialPage(this, next), next, direction);
+        PocketAction[] slots = ButtonActions.radialPage(this, next);
+        radialMenu.turnPage(slots, next, direction);
+        radialMenu.setLit(radialLit(slots));
+    }
+
+    /** Which of these slices are switched on now: the stats, the stick as a mouse, the touch keyboard. */
+    private boolean[] radialLit(PocketAction[] slots) {
+        boolean[] on = new boolean[slots.length];
+        for (int i = 0; i < slots.length; i++) {
+            if (slots[i] == PocketAction.STATS) {
+                on[i] = prefConfig != null && prefConfig.enablePerfOverlay;
+            }
+            else if (slots[i] == PocketAction.MOUSE) {
+                on[i] = controllerHandler != null && controllerHandler.isPrimaryMouseEmulation();
+            }
+            else if (slots[i] == PocketAction.TOUCH_KEYBOARD) {
+                on[i] = keyBoardLayoutController != null && keyBoardLayoutController.isKeyboardVisible();
+            }
+        }
+        return on;
     }
 
     /**

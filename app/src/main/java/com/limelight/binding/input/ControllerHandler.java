@@ -3080,6 +3080,17 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     }
 
     /** Artemis Pocket: toggle mouse mode on the built-in controller. */
+    /** Whether the first controller's stick is moving the mouse now (as togglePrimaryMouseEmulation picks it). */
+    public boolean isPrimaryMouseEmulation() {
+        for (int i = 0; i < inputDeviceContexts.size(); i++) {
+            InputDeviceContext c = inputDeviceContexts.valueAt(i);
+            if (c.assignedControllerNumber && c.controllerNumber == 0) {
+                return c.mouseEmulationActive;
+            }
+        }
+        return inputDeviceContexts.size() > 0 && inputDeviceContexts.valueAt(0).mouseEmulationActive;
+    }
+
     public void togglePrimaryMouseEmulation() {
         for (int i = 0; i < inputDeviceContexts.size(); i++) {
             InputDeviceContext c = inputDeviceContexts.valueAt(i);

@@ -58,6 +58,7 @@ public class RadialEditorActivity extends ConsoleActivity {
 
         ring = new RadialMenuView(this);
         ring.setRingScale(ButtonActions.ringScale(this));
+        ring.setSpinStyle(ButtonActions.radialSpinChoice(this));
         ring.setTouchActions(new RadialMenuView.TouchActions() {
             @Override
             public void choose() {

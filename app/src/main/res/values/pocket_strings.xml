@@ -1194,6 +1194,11 @@
     <string name="pocket_radial_repeat">Press or hold A to repeat</string>
     <string name="pocket_tip_radial">Radial menu: hold Back, point at a slice, let go to choose · L1 / R1 turn pages · touch works too</string>
     <string name="pocket_radial_arming">Keep pointing to confirm</string>
+    <string name="pocket_radial_on">On now · let go to turn it off</string>
+    <string name="pocket_radial_spin">Page turn</string>
+    <string name="pocket_radial_spin_sub">How the ring turns to the next page on L1 / R1</string>
+    <string name="pocket_radial_spin_wheel">Wheel</string>
+    <string name="pocket_radial_spin_quick">Quick</string>
     <string name="pocket_radial_armed">Ready: let go</string>
     <string name="pocket_radial_keep_pointing">%1$s: keep pointing at it until it fills red, then let go</string>
     <string name="pocket_radial_hold">Hold time</string>

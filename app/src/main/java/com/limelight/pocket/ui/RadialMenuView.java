@@ -61,7 +61,13 @@ public class RadialMenuView extends FrameLayout {
     private boolean armed;
     /** When the stick came to rest on such a slice (uptime), or 0. */
     private long armStart;
+    /** The light ticks felt while it fills: one at a third, one at two thirds. */
+    private int armTicks;
     private float ringScale = 1f;
+    /** How far a page turn spins: three chambers (wheel) or one (quick). */
+    private float spinDegrees = SPIN_DEGREES;
+    /** Slices that are switched on now (the stats, the stick as a mouse): a dot shows it. */
+    private boolean[] lit = new boolean[0];
     /** The page before a turn, spinning out as the new one spins in. */
     private String[] oldIcons = new String[0];
     private String[] oldLabels = new String[0];
@@ -144,6 +150,8 @@ public class RadialMenuView extends FrameLayout {
         this.showing = true;
         this.armed = false;
         this.armStart = 0;
+        this.armTicks = 0;
+        this.lit = new boolean[0];
         this.oldIcons = new String[0];
         this.oldLabels = new String[0];
         this.oldEmpty = new boolean[0];
@@ -282,6 +290,18 @@ public class RadialMenuView extends FrameLayout {
         return true;
     }
 
+    /** Which slices are on now (a dot on each); set again after a page turn. */
+    public void setLit(boolean[] on) {
+        lit = on != null ? on : new boolean[0];
+        ring.invalidate();
+    }
+
+    /** How pages turn: 0 = the wheel (three chambers), 1 = quick (one chamber, snappier). */
+    public void setSpinStyle(int style) {
+        spinDegrees = style == 1 ? 45f : SPIN_DEGREES;
+        ring.setSpinStyle(style);
+    }
+
     /** The ring's size: 1 as designed, a little smaller or larger as set in Settings. */
     public void setRingScale(float scale) {
         ringScale = Math.max(0.7f, Math.min(1.2f, scale));
@@ -348,6 +368,8 @@ public class RadialMenuView extends FrameLayout {
             selected = -1;
         }
         armStart = asksFirstAt(selected) ? android.os.SystemClock.uptimeMillis() : 0;
+        armTicks = 0;
+        lit = new boolean[0];
         // (The wheel brings its own sound and feel: a tick per chamber, a click as it locks)
         ring.turn(direction, selected);
     }
@@ -419,6 +441,7 @@ public class RadialMenuView extends FrameLayout {
             selected = slot;
             armed = false;
             armStart = asksFirstAt(slot) ? android.os.SystemClock.uptimeMillis() : 0;
+            armTicks = 0;
             ring.onSelectionChanged(previous, slot);
             // A light detent per slice, like a physical dial (the sound brings its tick)
             PocketSounds.play(getContext(), PocketSounds.RADIAL_TICK);
@@ -461,7 +484,10 @@ public class RadialMenuView extends FrameLayout {
          * The wheel's turn still to go, in degrees (0 = home). A heavy spring: it spins in fast,
          * overshoots a touch and settles, like a well-made cylinder.
          */
-        private final Spring spin = new Spring(150f, 0.7f, 0f);
+        private Spring spin = new Spring(150f, 0.7f, 0f);
+        /** When the ring opened (uptime), for the light that sweeps round it once; 0 when done. */
+        private long openedAt;
+        private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float lastSpin;
         private boolean spinLocked = true;
         /** Where the old page sits on the wheel, relative to the new one. */
@@ -502,6 +528,7 @@ public class RadialMenuView extends FrameLayout {
             armPaint.setStrokeWidth(3f * d);
             armPaint.setStrokeCap(Paint.Cap.ROUND);
             armPaint.setColor(DANGER);
+            shine.setStyle(Paint.Style.STROKE);
             Typeface medium = com.limelight.pocket.ui.PocketFonts.medium();
             label.setTypeface(medium);
             label.setTextSize(10.5f * sp);
@@ -531,6 +558,7 @@ public class RadialMenuView extends FrameLayout {
             pointerAlpha.snap(0f);
             centerSwap.snap(1f);
             flash.snap(0f);
+            openedAt = PocketPrefs.animationsEnabled(getContext()) ? android.os.SystemClock.uptimeMillis() : 0;
             spin.snap(0f);
             lastSpin = 0f;
             spinLocked = true;
@@ -604,9 +632,9 @@ public class RadialMenuView extends FrameLayout {
             int dir = direction >= 0 ? 1 : -1;
             if (PocketPrefs.animationsEnabled(getContext())) {
                 // R1 turns it clockwise, L1 the other way; a second turn mid-spin carries on from there
-                spin.value = Math.max(-2 * SPIN_DEGREES, Math.min(2 * SPIN_DEGREES, spin.value - dir * SPIN_DEGREES));
+                spin.value = Math.max(-2 * spinDegrees, Math.min(2 * spinDegrees, spin.value - dir * spinDegrees));
                 spin.target = 0f;
-                oldOffset = dir * SPIN_DEGREES;
+                oldOffset = dir * spinDegrees;
                 lastSpin = spin.value;
                 spinLocked = false;
             }
@@ -637,6 +665,12 @@ public class RadialMenuView extends FrameLayout {
         void collapse() {
             open.target = 0.7f;
             invalidate();
+        }
+
+        void setSpinStyle(int style) {
+            float value = spin.value;
+            spin = style == 1 ? new Spring(280f, 0.8f, 0f) : new Spring(150f, 0.7f, 0f);
+            spin.snap(value);
         }
 
         /** The outer edge of the ring when it is open. */
@@ -716,10 +750,19 @@ public class RadialMenuView extends FrameLayout {
                 lastSpin = spin.value;
             }
             if (armStart > 0 && !armed) {
-                if (android.os.SystemClock.uptimeMillis() - armStart >= ARM_MS) {
+                long held = android.os.SystemClock.uptimeMillis() - armStart;
+                if (held >= ARM_MS) {
                     armed = true;
                     PocketUi.haptic(getContext(), PocketUi.HAPTIC_WARN);
                     arm();
+                }
+                else {
+                    // A light tick a third and two thirds of the way: it can be felt filling
+                    int third = (int) (3 * held / ARM_MS);
+                    if (third > armTicks) {
+                        armTicks = third;
+                        PocketUi.haptic(getContext(), PocketUi.HAPTIC_TICK);
+                    }
                 }
                 moving = true;
             }
@@ -756,7 +799,7 @@ public class RadialMenuView extends FrameLayout {
             float velocity = spin.velocity + 22f * open.velocity;
             float blur = Math.min(1f, Math.abs(velocity) / 700f);
             float settle = clamp01(1f - Math.abs(spin.value) / step);
-            float progress = 1f - Math.min(1f, Math.abs(spin.value) / SPIN_DEGREES);
+            float progress = 1f - Math.min(1f, Math.abs(spin.value) / spinDegrees);
             float newAlpha = spinLocked ? 1f : clamp01((progress - 0.3f) / 0.55f);
             float oldAlpha = spinLocked ? 0f : clamp01(1f - progress / 0.5f);
 
@@ -841,6 +884,27 @@ public class RadialMenuView extends FrameLayout {
                 canvas.drawArc(oval, start + 2.5f, Math.max(0f, sweep - 5f), false, rim);
             }
 
+            // As it opens, a soft light runs once round the glass, easing out as it goes
+            if (openedAt > 0) {
+                float sp = (now - openedAt) / 640f;
+                if (sp >= 1f) {
+                    openedAt = 0;
+                }
+                else {
+                    float eased = 1f - (1f - sp) * (1f - sp) * (1f - sp);
+                    float head = -90f + twist + 360f * eased;
+                    float mr = (outerR + innerR) / 2f;
+                    float fade = (float) Math.sin(Math.PI * sp);
+                    shine.setStrokeWidth(Math.max(1f, outerR - innerR));
+                    oval.set(cx - mr, cy - mr, cx + mr, cy + mr);
+                    for (int k = 0; k < 6; k++) {
+                        shine.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x24 * fade * (1f - k / 6f))));
+                        canvas.drawArc(oval, head - (k + 1) * 7f, 7f, false, shine);
+                    }
+                    moving = true;
+                }
+            }
+
             // Icons and names ride the wheel: the old page out, the new one in, trailing while it spins
             for (int pass = 0; pass < 2; pass++) {
                 boolean old = pass == 0;
@@ -891,6 +955,14 @@ public class RadialMenuView extends FrameLayout {
                             (int) (0xFF * sliceAlpha / 255f * (1f - 0.85f * blur))));
                     drawFitted(canvas, lb[i], ix, iy + 15 * d - (label.ascent() + label.descent()) / 2,
                             (ro - ri) * 0.9f, label);
+                    // Switched on now: a small dot by the outer edge
+                    if (!old && i < lit.length && lit[i]) {
+                        float dr = ro - 8 * d;
+                        float lx = cx + (float) Math.cos(mid) * dr;
+                        float ly = cy + (float) Math.sin(mid) * dr;
+                        dot.setColor(PocketTheme.withAlpha(t > 0.5f ? 0xFF0A0A0A : accent, (int) sliceAlpha));
+                        canvas.drawCircle(lx, ly, 3 * d, dot);
+                    }
                 }
             }
 
@@ -939,7 +1011,9 @@ public class RadialMenuView extends FrameLayout {
                 else {
                     String keys = slots != null && sel < slots.length ? slots[sel].keys() : null;
                     boolean again = slots != null && sel < slots.length && slots[sel].repeats();
-                    under = keys != null ? keys : getContext().getString(again
+                    boolean isOn = sel < lit.length && lit[sel];
+                    under = isOn ? getContext().getString(R.string.pocket_radial_on)
+                            : keys != null ? keys : getContext().getString(again
                             ? R.string.pocket_radial_repeat : R.string.pocket_radial_hint);
                 }
                 small.setColor(armP > 0f ? DANGER : 0xFFFFFFFF);

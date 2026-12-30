@@ -754,6 +754,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 getString(R.string.pocket_radial_size_normal), getString(R.string.pocket_radial_size_large)};
         addChoice(getString(R.string.pocket_radial_size), getString(R.string.pocket_radial_size_sub), sizeLabels,
                 () -> ButtonActions.ringSizeChoice(this), index -> ButtonActions.setRingSizeChoice(this, index), null);
+        final String[] spinLabels = {getString(R.string.pocket_radial_spin_wheel), getString(R.string.pocket_radial_spin_quick)};
+        addChoice(getString(R.string.pocket_radial_spin), getString(R.string.pocket_radial_spin_sub), spinLabels,
+                () -> ButtonActions.radialSpinChoice(this), index -> ButtonActions.setRadialSpinChoice(this, index), null);
         addToggle(getString(R.string.pocket_radial_last_page), getString(R.string.pocket_radial_last_page_sub),
                 () -> ButtonActions.radialOpensOnLastPage(this),
                 value -> ButtonActions.setRadialOpensOnLastPage(this, value));

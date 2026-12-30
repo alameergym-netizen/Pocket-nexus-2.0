@@ -167,6 +167,17 @@ public final class ButtonActions {
     private static final String KEY_RING_SIZE = "pocket_radial_size";
     private static final String KEY_OPEN_LAST = "pocket_radial_open_last";
     private static final String KEY_LAST_PAGE = "pocket_radial_last_page";
+    private static final String KEY_SPIN = "pocket_radial_spin";
+
+    /** How a page turns: 0 = the wheel (three chambers), 1 = quick (one). */
+    public static int radialSpinChoice(Context context) {
+        int choice = PocketPrefs.prefs(context).getInt(KEY_SPIN, 0);
+        return choice == 1 ? 1 : 0;
+    }
+
+    public static void setRadialSpinChoice(Context context, int index) {
+        PocketPrefs.prefs(context).edit().putInt(KEY_SPIN, index == 1 ? 1 : 0).apply();
+    }
 
     /** Where value is in values, or fallback. */
     static int indexIn(int[] values, int value, int fallback) {
