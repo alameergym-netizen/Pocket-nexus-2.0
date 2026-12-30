@@ -3690,6 +3690,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             if (pocketGraph == null) {
                 pocketGraph = new com.limelight.pocket.ui.PerfGraphView(Game.this, "FPS",
                         getString(R.string.pocket_graph_ping), getString(R.string.pocket_graph_decode));
+                pocketGraph.setTargetFps(prefConfig != null ? prefConfig.fps : 0);
             }
             pocketGraph.push(fps, ping, decode);
             if (streamMenu != null && streamMenu.isShowing()) {

@@ -40,6 +40,11 @@ public class PerfGraphView extends View {
     private final RectF rect = new RectF();
     private float shift;
     private ValueAnimator slide;
+    /** The frame rate asked for (0 = not known): a dashed line on the FPS graph. */
+    private float targetFps;
+    private final Paint target = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint extreme = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public PerfGraphView(Context context, String fpsLabel, String pingLabel, String decodeLabel) {
         super(context);
@@ -64,6 +69,52 @@ public class PerfGraphView extends View {
         value.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
         divider.setColor(0x14FFFFFF);
         divider.setStrokeWidth(Math.max(1f, d));
+        target.setStyle(Paint.Style.STROKE);
+        target.setStrokeWidth(Math.max(1f, d));
+        target.setColor(0x38FFFFFF);
+        target.setPathEffect(new android.graphics.DashPathEffect(new float[]{3 * d, 3 * d}, 0));
+        extreme.set(label);
+        extreme.setColor(0x66FFFFFF);
+        extreme.setTextAlign(Paint.Align.RIGHT);
+    }
+
+    /** The frame rate asked for: a dashed line on the FPS graph, and the FPS turns amber well under it. */
+    public void setTargetFps(float fps) {
+        targetFps = fps;
+        invalidate();
+    }
+
+    /**
+     * Over the samples shown: the lowest frame rate (low, zeros left out: no frame yet) or the
+     * highest time (ping, decode). -1 with fewer than five samples.
+     */
+    static float extremeOf(float[] v, int count, boolean low) {
+        if (count < 5 || v == null) {
+            return -1;
+        }
+        float e = low ? Float.MAX_VALUE : 0f;
+        for (int i = Math.max(0, v.length - count); i < v.length; i++) {
+            if (low) {
+                if (v[i] > 0) {
+                    e = Math.min(e, v[i]);
+                }
+            }
+            else {
+                e = Math.max(e, v[i]);
+            }
+        }
+        return e == Float.MAX_VALUE ? -1 : e;
+    }
+
+    /** A value as the graph writes it: whole frames, times to a tenth under 10 ms. */
+    static String format(int k, float v) {
+        return k == FPS ? String.valueOf(Math.round(v))
+                : (v < 10 ? String.format(java.util.Locale.ROOT, "%.1f", v) : String.valueOf(Math.round(v)));
+    }
+
+    /** FPS well under what was asked for (below 85 %), or no target: false. */
+    static boolean fpsLow(float fps, float target) {
+        return target > 0 && fps > 0 && fps < target * 0.85f;
     }
 
     @Override
@@ -124,11 +175,19 @@ public class PerfGraphView extends View {
     private void drawMetric(Canvas canvas, int k, float left, float right, float h) {
         float[] v = data[k];
         float current = count > 0 ? v[SAMPLES - 1] : 0;
-        boolean warn = (k == PING && current > 40) || (k == DECODE && current > 12);
+        boolean warn = (k == FPS && count > 0 && fpsLow(current, targetFps))
+                || (k == PING && current > 40) || (k == DECODE && current > 12);
         int color = warn ? 0xFFFFB55C : accent;
         canvas.drawText(labels[k], left, 14 * d, label);
-        String text = count == 0 ? "–" : (k == FPS ? String.valueOf(Math.round(current))
-                : (current < 10 ? String.format(java.util.Locale.ROOT, "%.1f", current) : String.valueOf(Math.round(current))));
+        // Across from the name: the low of the minute (FPS) or its worst (ping, decode)
+        float ext = extremeOf(v, count, k == FPS);
+        if (ext >= 0) {
+            String et = (k == FPS ? "LOW " : "MAX ") + format(k, ext);
+            if (label.measureText(labels[k]) + extreme.measureText(et) + 6 * d <= right - left) {
+                canvas.drawText(et, right, 14 * d, extreme);
+            }
+        }
+        String text = count == 0 ? "–" : format(k, current);
         canvas.drawText(text, left, 31 * d, value);
         if (k != FPS) {
             float tw = value.measureText(text);
@@ -138,7 +197,7 @@ public class PerfGraphView extends View {
             return;
         }
         // Scale: fps against its own peak, times against a sensible floor
-        float max = k == FPS ? 30f : 8f;
+        float max = k == FPS ? Math.max(30f, targetFps) : 8f;
         for (int i = SAMPLES - count; i < SAMPLES; i++) {
             max = Math.max(max, v[i]);
         }
@@ -178,8 +237,16 @@ public class PerfGraphView extends View {
         area.setShader(new LinearGradient(0, top, 0, bottom,
                 PocketTheme.withAlpha(color, 0x40), PocketTheme.withAlpha(color, 0), Shader.TileMode.CLAMP));
         canvas.drawPath(fill, area);
+        if (k == FPS && targetFps > 0) {
+            // What was asked for, dashed across the graph
+            float ty = bottom - (bottom - top) * Math.min(1f, targetFps / max);
+            canvas.drawLine(left, ty, right, ty, target);
+        }
         line.setColor(color);
         canvas.drawPath(path, line);
+        // The newest sample: a dot with a soft glow round it
+        halo.setColor(PocketTheme.withAlpha(color, 0x40));
+        canvas.drawCircle(lastX, lastY, 5.5f * d, halo);
         dot.setColor(color);
         canvas.drawCircle(lastX, lastY, 2.4f * d, dot);
     }

@@ -738,6 +738,7 @@ public class StreamMenuView extends FrameLayout {
             card.setScaleY(0.97f);
             card.animate().translationX(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(460)
                     .setInterpolator(Spring.SOFT).start();
+            cascadeHeader();
         }
         else {
             scrim.setAlpha(1f);
@@ -749,6 +750,29 @@ public class StreamMenuView extends FrameLayout {
             card.setScaleX(1f);
             card.setScaleY(1f);
         }
+    }
+
+    /** The graphs and the tiles under the title come in one after another, just after the card. */
+    private void cascadeHeader() {
+        long delay = 110;
+        if (headerExtra != null) {
+            slideIn(headerExtra, delay);
+            delay += 50;
+        }
+        if (statTiles.getVisibility() == VISIBLE) {
+            for (int i = 0; i < statTiles.getChildCount(); i++) {
+                slideIn(statTiles.getChildAt(i), delay);
+                delay += 40;
+            }
+        }
+    }
+
+    private void slideIn(View v, long delay) {
+        v.animate().cancel();
+        v.setAlpha(0f);
+        v.setTranslationY(dp(8));
+        v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(340)
+                .setInterpolator(Spring.SOFT).start();
     }
 
     public void hide() {
