@@ -44,6 +44,7 @@ public class ButtonGestures {
     private PocketAction tap = PocketAction.DEFAULT;
     private PocketAction doubleTap = PocketAction.NONE;
     private PocketAction hold = PocketAction.NONE;
+    private long holdMs = HOLD_MS;
 
     private boolean down;
     private boolean holdFired;
@@ -88,6 +89,11 @@ public class ButtonGestures {
     public ButtonGestures(int button, Callbacks callbacks) {
         this.button = button;
         this.callbacks = callbacks;
+    }
+
+    /** How long a press must last to be a hold (Settings: quick, normal, relaxed). */
+    public void setHoldMs(long ms) {
+        holdMs = ms > 0 ? ms : HOLD_MS;
     }
 
     public void configure(PocketAction tap, PocketAction doubleTap, PocketAction hold) {
@@ -151,7 +157,7 @@ public class ButtonGestures {
             handler.removeCallbacks(tapRunnable);
         }
         if (hold != PocketAction.NONE && !secondPress) {
-            handler.postDelayed(holdRunnable, HOLD_MS);
+            handler.postDelayed(holdRunnable, holdMs);
         }
     }
 

@@ -746,6 +746,17 @@ public class QuickSettingsActivity extends ConsoleActivity {
         // The ring itself, edited on screen (point at a slice, A picks what it does)
         addAction(getString(R.string.pocket_radial_edit), getString(R.string.pocket_radial_edit_stream_sub),
                 () -> radialSummary(false), () -> RadialEditorActivity.open(this, false));
+        final String[] holdLabels = {getString(R.string.pocket_radial_hold_quick),
+                getString(R.string.pocket_radial_hold_normal), getString(R.string.pocket_radial_hold_relaxed)};
+        addChoice(getString(R.string.pocket_radial_hold), getString(R.string.pocket_radial_hold_sub), holdLabels,
+                () -> ButtonActions.holdChoice(this), index -> ButtonActions.setHoldChoice(this, index), null);
+        final String[] sizeLabels = {getString(R.string.pocket_radial_size_small),
+                getString(R.string.pocket_radial_size_normal), getString(R.string.pocket_radial_size_large)};
+        addChoice(getString(R.string.pocket_radial_size), getString(R.string.pocket_radial_size_sub), sizeLabels,
+                () -> ButtonActions.ringSizeChoice(this), index -> ButtonActions.setRingSizeChoice(this, index), null);
+        addToggle(getString(R.string.pocket_radial_last_page), getString(R.string.pocket_radial_last_page_sub),
+                () -> ButtonActions.radialOpensOnLastPage(this),
+                value -> ButtonActions.setRadialOpensOnLastPage(this, value));
 
         addHeader(R.string.pocket_header_more_buttons);
         addAction(getString(R.string.pocket_set_guide_help), getString(R.string.pocket_set_guide_help_sub), null,

@@ -2667,6 +2667,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     ButtonActions.get(this, b, ButtonActions.GESTURE_TAP),
                     ButtonActions.get(this, b, ButtonActions.GESTURE_DOUBLE),
                     ButtonActions.get(this, b, ButtonActions.GESTURE_HOLD));
+            pocketGestures[b].setHoldMs(ButtonActions.holdMs(this));
         }
 
         ViewGroup content = findViewById(android.R.id.content);
@@ -4218,8 +4219,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (streamMenu != null && streamMenu.isShowing()) {
             streamMenu.hide();
         }
-        // It always opens on its first page, so a flick lands where it always has
+        // It opens on its first page, so a flick lands where it always has (or, if set, where it was left)
         radialPage = 0;
+        if (ButtonActions.radialOpensOnLastPage(this)) {
+            int last = ButtonActions.lastRadialPage(this);
+            if (ButtonActions.radialPagesUsed(this)[last]) {
+                radialPage = last;
+            }
+        }
         radialRepeated = false;
         PocketAction[] slots = ButtonActions.radialPage(this, radialPage);
         String time = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date());
@@ -4238,6 +4245,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             // Don't leave a stick or button held on the PC while the menu is open
             controllerHandler.releaseAllInputs();
         }
+        radialMenu.setRingScale(ButtonActions.ringScale(this));
         radialMenu.show(slots, time, battery);
         radialMenu.setPages(radialPageNames(), radialPage);
         // Frosted glass made from the game picture itself
@@ -4442,19 +4450,21 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return;
         }
         radialPage = next;
+        ButtonActions.rememberRadialPage(this, next);
         radialMenu.turnPage(ButtonActions.radialPage(this, next), next, direction);
     }
 
     /**
-     * The slice the player chose (with A, or by letting go of the held button): done, unless it
-     * ends the game and hasn't asked yet, or it is one to press again (volume) and A chose it.
+     * The slice the player chose (with A, or by letting go of the held button). Letting go always
+     * closes the menu. A slice that ends the game only runs once the stick has rested on it until
+     * it filled red; sooner, the menu just closes and says so. A on a slice to press again
+     * (volume) keeps the menu up while the button is still held.
      */
     private void chooseRadial(boolean byA) {
         PocketAction chosen = radialMenu.getSelectedAction();
         if (chosen != null && chosen.asksFirst() && !radialMenu.isArmed()) {
-            // Stays open, no longer held: A again does it, B (or another slice) cancels
-            radialHeldBy = -1;
-            radialMenu.arm();
+            closeRadial(false);
+            showPocketToast(getString(R.string.pocket_radial_keep_pointing, chosen.shortLabel(this)), true, 1800);
             return;
         }
         if (chosen != null && chosen.repeats()) {

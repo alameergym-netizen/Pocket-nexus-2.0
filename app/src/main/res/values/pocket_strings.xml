@@ -1191,7 +1191,22 @@
     <string name="pocket_radial_page_game">Game</string>
     <string name="pocket_radial_page_media">Media</string>
     <string name="pocket_radial_confirm">Press A again</string>
-    <string name="pocket_radial_repeat">A repeats · B closes</string>
+    <string name="pocket_radial_repeat">A to repeat</string>
+    <string name="pocket_radial_arming">Keep pointing to confirm</string>
+    <string name="pocket_radial_armed">Ready: let go</string>
+    <string name="pocket_radial_keep_pointing">%1$s: keep pointing at it until it fills red, then let go</string>
+    <string name="pocket_radial_hold">Hold time</string>
+    <string name="pocket_radial_hold_sub">How long a button is held before its hold action, like the radial menu, starts</string>
+    <string name="pocket_radial_hold_quick">Quick</string>
+    <string name="pocket_radial_hold_normal">Normal</string>
+    <string name="pocket_radial_hold_relaxed">Relaxed</string>
+    <string name="pocket_radial_size">Ring size</string>
+    <string name="pocket_radial_size_sub">How big the radial menu is on the screen</string>
+    <string name="pocket_radial_size_small">Small</string>
+    <string name="pocket_radial_size_normal">Normal</string>
+    <string name="pocket_radial_size_large">Large</string>
+    <string name="pocket_radial_last_page">Open on the last page</string>
+    <string name="pocket_radial_last_page_sub">The radial menu opens on the page you left it on, not on Quick</string>
     <!-- Shortcuts people put together: keys held and a key pressed -->
     <string name="pocket_act_custom_1">Shortcut 1</string>
     <string name="pocket_act_custom_2">Shortcut 2</string>

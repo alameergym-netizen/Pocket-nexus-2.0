@@ -159,6 +159,67 @@ public final class ButtonActions {
         return from;
     }
 
+    /** How long a hold takes: quick, normal (as before), relaxed. */
+    public static final int[] HOLD_TIMES = {300, 420, 600};
+    /** The ring's size in percent: small, normal, large. */
+    public static final int[] RING_SIZES = {85, 100, 110};
+    private static final String KEY_HOLD_MS = "pocket_btn_hold_ms";
+    private static final String KEY_RING_SIZE = "pocket_radial_size";
+    private static final String KEY_OPEN_LAST = "pocket_radial_open_last";
+    private static final String KEY_LAST_PAGE = "pocket_radial_last_page";
+
+    /** Where value is in values, or fallback. */
+    static int indexIn(int[] values, int value, int fallback) {
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == value) {
+                return i;
+            }
+        }
+        return fallback;
+    }
+
+    public static int holdChoice(Context context) {
+        return indexIn(HOLD_TIMES, PocketPrefs.prefs(context).getInt(KEY_HOLD_MS, HOLD_TIMES[1]), 1);
+    }
+
+    public static void setHoldChoice(Context context, int index) {
+        PocketPrefs.prefs(context).edit().putInt(KEY_HOLD_MS, HOLD_TIMES[index]).apply();
+    }
+
+    public static long holdMs(Context context) {
+        return HOLD_TIMES[holdChoice(context)];
+    }
+
+    public static int ringSizeChoice(Context context) {
+        return indexIn(RING_SIZES, PocketPrefs.prefs(context).getInt(KEY_RING_SIZE, RING_SIZES[1]), 1);
+    }
+
+    public static void setRingSizeChoice(Context context, int index) {
+        PocketPrefs.prefs(context).edit().putInt(KEY_RING_SIZE, RING_SIZES[index]).apply();
+    }
+
+    public static float ringScale(Context context) {
+        return RING_SIZES[ringSizeChoice(context)] / 100f;
+    }
+
+    /** Off: it always opens on Quick. On: where it was left. */
+    public static boolean radialOpensOnLastPage(Context context) {
+        return PocketPrefs.prefs(context).getBoolean(KEY_OPEN_LAST, false);
+    }
+
+    public static void setRadialOpensOnLastPage(Context context, boolean on) {
+        PocketPrefs.prefs(context).edit().putBoolean(KEY_OPEN_LAST, on).apply();
+    }
+
+    public static int lastRadialPage(Context context) {
+        int page = PocketPrefs.prefs(context).getInt(KEY_LAST_PAGE, 0);
+        return page >= 0 && page < RADIAL_PAGES ? page : 0;
+    }
+
+    public static void rememberRadialPage(Context context, int page) {
+        PocketPrefs.prefs(context).edit().putInt(KEY_LAST_PAGE, page).apply();
+    }
+
     public static int radialPageName(int page) {
         switch (page) {
             case 1: return R.string.pocket_radial_page_game;

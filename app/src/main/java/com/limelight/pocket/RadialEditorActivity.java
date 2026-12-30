@@ -57,6 +57,7 @@ public class RadialEditorActivity extends ConsoleActivity {
         setContentView(root);
 
         ring = new RadialMenuView(this);
+        ring.setRingScale(ButtonActions.ringScale(this));
         root.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout head = new LinearLayout(this);

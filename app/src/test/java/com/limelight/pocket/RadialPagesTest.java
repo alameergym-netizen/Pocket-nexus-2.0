@@ -27,6 +27,14 @@ public class RadialPagesTest {
     }
 
     @Test
+    public void holdTimesAndRingSizesKeepNormalAsTheDefault() {
+        assertEquals(420, ButtonActions.HOLD_TIMES[1]);
+        assertEquals(100, ButtonActions.RING_SIZES[1]);
+        assertEquals(0, ButtonActions.indexIn(ButtonActions.HOLD_TIMES, 300, 1));
+        assertEquals(1, ButtonActions.indexIn(ButtonActions.HOLD_TIMES, 999, 1));
+    }
+
+    @Test
     public void l1AndR1GoRoundThePagesPastEmptyOnes() {
         boolean[] all = {true, true, true};
         assertEquals(1, ButtonActions.nextRadialPage(0, 1, all));
