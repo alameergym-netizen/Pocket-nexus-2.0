@@ -132,6 +132,7 @@ public class SpinnerDialog implements Runnable,OnCancelListener {
             synchronized (rundownDialogs) {
                 rundownDialogs.add(this);
                 progress.show();
+                com.limelight.pocket.ui.GlassDialog.dress(progress);
             }
         }
         else

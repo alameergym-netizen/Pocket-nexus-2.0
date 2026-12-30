@@ -33,6 +33,7 @@ public final class CoachMark extends FrameLayout {
     private final View target;
     private final float d;
     private final int accent;
+    private final Skin skin;
     private final Paint scrim = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path hole = new Path();
@@ -51,7 +52,8 @@ public final class CoachMark extends FrameLayout {
         super(context);
         this.target = target;
         d = getResources().getDisplayMetrics().density;
-        accent = PocketTheme.accent(context);
+        skin = Skin.of(context);
+        accent = skin.accent;
         radius = (targetRadiusDp + 8) * d;
         setWillNotDraw(false);
         setClickable(true);
@@ -65,7 +67,7 @@ public final class CoachMark extends FrameLayout {
 
         card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.pocket_panel_bg);
+        card.setBackground(skin.panelFace(context, 22, false, true));
         int pad = Math.round(16 * d);
         card.setPadding(pad, Math.round(12 * d), pad, Math.round(10 * d));
 
@@ -192,6 +194,7 @@ public final class CoachMark extends FrameLayout {
                 card.setY(y + 14 * d);
                 card.animate().alpha(1f).y(y).setStartDelay(160).setDuration(520)
                         .setInterpolator(Spring.SOFT).start();
+                PocketMotion.sheen(card, 420);
             }
             else {
                 card.setAlpha(1f);
@@ -242,7 +245,8 @@ public final class CoachMark extends FrameLayout {
         // A steady ring around the spotlight (no pulsing)
         float grow = 4 * d;
         r.inset(-grow, -grow);
-        ring.setColor(PocketTheme.withAlpha(accent, Math.round(255 * visible * 0.6f)));
+        ring.setShader(skin.across(r.left, r.right, 0xFF));
+        ring.setAlpha(Math.round(255 * visible * 0.75f));
         canvas.drawRoundRect(r, rad + grow, rad + grow, ring);
 
         if (!placed) {

@@ -3,7 +3,6 @@ package com.limelight.pocket;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,12 +11,13 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.limelight.R;
-import com.limelight.pocket.ui.AuroraView;
+import com.limelight.pocket.ui.ConsoleScreen;
+import com.limelight.pocket.ui.IconTile;
 import com.limelight.pocket.ui.PlayChart;
 import com.limelight.pocket.ui.PocketFonts;
 import com.limelight.pocket.ui.PocketMotion;
-import com.limelight.pocket.ui.PocketTheme;
 import com.limelight.pocket.ui.PocketUi;
+import com.limelight.pocket.ui.Skin;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -34,6 +34,7 @@ public class PlayStatsActivity extends ConsoleActivity {
 
     private List<PlayLog.Session> sessions;
     private boolean month;
+    private ConsoleScreen screen;
     private PlayChart chart;
     private TextView chartTitle;
     private LinearLayout hints;
@@ -44,36 +45,28 @@ public class PlayStatsActivity extends ConsoleActivity {
         sessions = PlayLog.all(this);
         long now = System.currentTimeMillis();
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF000000);
-        root.addView(new AuroraView(this), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(28), dp(16), dp(28), dp(12));
-        root.addView(column, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        column.addView(text(getString(R.string.pocket_play_title), 19, 0xFFFFFFFF, true));
-        TextView help = text(getString(R.string.pocket_play_help), 11.5f, 0xA3FFFFFF, false);
-        help.setPadding(0, dp(2), 0, dp(12));
-        column.addView(help);
+        screen = ConsoleScreen.column(this, 26, 14, 10);
+        ViewGroup column = screen.main;
+        column.addView(screen.header(getString(R.string.pocket_play_title), getString(R.string.pocket_play_help)));
 
         if (sessions.isEmpty()) {
-            LinearLayout none = panel();
+            LinearLayout none = screen.panel(16, 12);
             none.setGravity(Gravity.CENTER);
-            TextView big = text(getString(R.string.pocket_play_empty_title), 17, 0xFFFFFFFF, true);
+            none.addView(new IconTile(this, screen.skin, "CHART", true), new LinearLayout.LayoutParams(dp(52), dp(52)));
+            TextView big = screen.text(17, 0xFFFFFFFF, PocketFonts.semibold());
+            big.setText(R.string.pocket_play_empty_title);
             big.setGravity(Gravity.CENTER);
+            big.setPadding(0, dp(12), 0, 0);
             none.addView(big);
-            TextView small = text(getString(R.string.pocket_play_empty), 12, 0xA3FFFFFF, false);
+            TextView small = screen.text(12, screen.skin.soft, null);
+            small.setText(R.string.pocket_play_empty);
             small.setGravity(Gravity.CENTER);
-            small.setPadding(0, dp(6), 0, 0);
+            small.setPadding(0, dp(5), 0, 0);
             none.addView(small);
             column.addView(none, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-            addHints(column);
-            setContentView(root);
-            ConsoleActivity.reveal(none, 60);
+            hints = screen.addHints();
+            fillHints();
+            setContentView(screen.root);
             return;
         }
 
@@ -82,10 +75,10 @@ public class PlayStatsActivity extends ConsoleActivity {
         tiles.setOrientation(LinearLayout.HORIZONTAL);
         long week = PlayLog.sum(PlayLog.perDay(sessions, now, 7));
         View[] tile = {
-                tile(SessionSummary.shortDuration(this, week), R.string.pocket_play_week, true),
-                tile(SessionSummary.shortDuration(this, PlayLog.total(sessions)), R.string.pocket_play_all, false),
-                tile(SessionSummary.shortDuration(this, PlayLog.longest(sessions)), R.string.pocket_play_longest, false),
-                tile(String.valueOf(PlayLog.streak(sessions, now)), R.string.pocket_play_streak, false)};
+                tile("CHART", SessionSummary.shortDuration(this, week), R.string.pocket_play_week, true),
+                tile("TIMER", SessionSummary.shortDuration(this, PlayLog.total(sessions)), R.string.pocket_play_all, false),
+                tile("BOLT", SessionSummary.shortDuration(this, PlayLog.longest(sessions)), R.string.pocket_play_longest, false),
+                tile("STAR", String.valueOf(PlayLog.streak(sessions, now)), R.string.pocket_play_streak, false)};
         for (int i = 0; i < tile.length; i++) {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             if (i > 0) {
@@ -103,8 +96,8 @@ public class PlayStatsActivity extends ConsoleActivity {
         column.addView(content, contentLp);
 
         // The days
-        LinearLayout days = panel();
-        chartTitle = caption(getString(R.string.pocket_play_last7));
+        LinearLayout days = screen.panel(16, 12);
+        chartTitle = screen.caption(getString(R.string.pocket_play_last7));
         days.addView(chartTitle);
         chart = new PlayChart(this);
         LinearLayout.LayoutParams chartLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -113,8 +106,8 @@ public class PlayStatsActivity extends ConsoleActivity {
         content.addView(days, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.45f));
 
         // The games
-        LinearLayout games = panel();
-        games.addView(caption(getString(R.string.pocket_play_top)));
+        LinearLayout games = screen.panel(16, 12);
+        games.addView(screen.caption(getString(R.string.pocket_play_top)));
         List<Map.Entry<String, Long>> top = PlayLog.top(sessions, 5);
         long most = top.isEmpty() ? 1 : Math.max(1, top.get(0).getValue());
         for (int i = 0; i < top.size(); i++) {
@@ -124,14 +117,10 @@ public class PlayStatsActivity extends ConsoleActivity {
         gamesLp.setMarginStart(dp(10));
         content.addView(games, gamesLp);
 
-        addHints(column);
-        setContentView(root);
+        hints = screen.addHints();
+        fillHints();
+        setContentView(screen.root);
         fill();
-        for (int i = 0; i < tile.length; i++) {
-            ConsoleActivity.reveal(tile[i], 40 + i * 45);
-        }
-        ConsoleActivity.reveal(days, 220);
-        ConsoleActivity.reveal(games, 280);
     }
 
     /** The chart for the range shown: a week by weekday, or a month by date. */
@@ -147,19 +136,6 @@ public class PlayStatsActivity extends ConsoleActivity {
                     : !month || back % 5 == 0 ? format.format(new Date(PlayLog.dayStart(now, back))) : "";
         }
         chart.setData(values, labels);
-    }
-
-    private void addHints(LinearLayout column) {
-        hints = new LinearLayout(this);
-        hints.setOrientation(LinearLayout.HORIZONTAL);
-        hints.setBackgroundResource(R.drawable.pocket_glass_pill);
-        hints.setPadding(dp(2), dp(6), dp(14), dp(6));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.END;
-        lp.topMargin = dp(10);
-        column.addView(hints, lp);
-        fillHints();
     }
 
     private void fillHints() {
@@ -195,17 +171,31 @@ public class PlayStatsActivity extends ConsoleActivity {
         return chart != null;
     }
 
-    private View tile(String value, int label, boolean lead) {
+    /** A number and what it is, with its icon where there is room for one. */
+    private View tile(String icon, String value, int label, boolean lead) {
         LinearLayout tile = new LinearLayout(this);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setBackgroundResource(R.drawable.pocket_panel_bg);
-        tile.setPadding(dp(14), dp(10), dp(14), dp(10));
-        TextView v = text(value, 20, lead ? PocketPrefs.accentColor(this) : 0xFFFFFFFF, true);
+        tile.setOrientation(LinearLayout.HORIZONTAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        tile.setTag("glass_panel");
+        tile.setPadding(dp(12), dp(9), dp(10), dp(9));
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        if (m.widthPixels / m.density >= 700) {
+            LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+            iconLp.setMarginEnd(dp(10));
+            tile.addView(new IconTile(this, screen.skin, icon, lead), iconLp);
+        }
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        TextView v = screen.text(19, 0xFFFFFFFF, PocketFonts.bold());
+        v.setText(value);
         v.setMaxLines(1);
-        tile.addView(v);
-        TextView l = caption(getString(label));
-        l.setPadding(0, dp(2), 0, 0);
-        tile.addView(l);
+        v.setLetterSpacing(-0.015f);
+        words.addView(v);
+        TextView l = screen.caption(getString(label));
+        l.setMaxLines(1);
+        l.setEllipsize(TextUtils.TruncateAt.END);
+        words.addView(l);
+        tile.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return tile;
     }
 
@@ -217,20 +207,22 @@ public class PlayStatsActivity extends ConsoleActivity {
         LinearLayout line = new LinearLayout(this);
         line.setOrientation(LinearLayout.HORIZONTAL);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        TextView n = text(name, 12.5f, 0xFFFFFFFF, index == 0);
+        TextView n = screen.text(12.5f, 0xFFFFFFFF, index == 0 ? PocketFonts.semibold() : PocketFonts.medium());
+        n.setText(name);
         n.setMaxLines(1);
         n.setEllipsize(TextUtils.TruncateAt.END);
         line.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView v = text(SessionSummary.shortDuration(this, secs), 11.5f, 0xA3FFFFFF, false);
+        TextView v = screen.text(11.5f, screen.skin.soft, PocketFonts.medium());
+        v.setText(SessionSummary.shortDuration(this, secs));
         v.setPadding(dp(8), 0, 0, 0);
         line.addView(v);
         row.addView(line);
 
         FrameLayout track = new FrameLayout(this);
-        track.setBackground(round(0x1AFFFFFF));
+        track.setBackground(round(0x1AFFFFFF, 0x1AFFFFFF));
         View share = new View(this);
-        int accent = PocketPrefs.accentColor(this);
-        share.setBackground(round(index == 0 ? accent : PocketTheme.withAlpha(accent, 0x99)));
+        int alpha = index == 0 ? 0xFF : 0x99;
+        share.setBackground(round(Skin.withAlpha(screen.skin.accent, alpha), Skin.withAlpha(screen.skin.accent2, alpha)));
         track.addView(share, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
@@ -249,36 +241,8 @@ public class PlayStatsActivity extends ConsoleActivity {
         return row;
     }
 
-    private LinearLayout panel() {
-        LinearLayout p = new LinearLayout(this);
-        p.setOrientation(LinearLayout.VERTICAL);
-        p.setBackgroundResource(R.drawable.pocket_panel_bg);
-        p.setPadding(dp(16), dp(12), dp(16), dp(12));
-        return p;
-    }
-
-    private TextView caption(String s) {
-        TextView t = text(s, 9.5f, 0x99FFFFFF, false);
-        t.setAllCaps(true);
-        t.setLetterSpacing(0.12f);
-        t.setTypeface(PocketFonts.semibold());
-        return t;
-    }
-
-    private TextView text(String s, float sp, int color, boolean medium) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(color);
-        if (medium) {
-            t.setTypeface(PocketFonts.medium());
-        }
-        return t;
-    }
-
-    private GradientDrawable round(int color) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
+    private GradientDrawable round(int from, int to) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{from, to});
         g.setCornerRadius(dp(2));
         return g;
     }

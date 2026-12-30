@@ -23,8 +23,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.ContextCompat;
-
 import com.limelight.BuildConfig;
 import com.limelight.KeyboardAccessibilityService;
 import com.limelight.ProfilesActivity;
@@ -32,16 +30,27 @@ import com.limelight.R;
 import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
+import com.limelight.pocket.ui.FocusGlider;
+import com.limelight.pocket.ui.IconTile;
+import com.limelight.pocket.ui.PocketFonts;
+import com.limelight.pocket.ui.PocketIcons;
+import com.limelight.pocket.ui.PocketSlider;
 import com.limelight.pocket.ui.PocketUi;
+import com.limelight.pocket.ui.RowCards;
+import com.limelight.pocket.ui.SettingDetails;
+import com.limelight.pocket.ui.Skin;
+import com.limelight.pocket.ui.SkinSwitch;
 import com.limelight.pocket.ui.StreamMenuView;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The console settings screen: the handful of options people actually change, laid out for a
- * controller (tabs on L1/R1, rows on the D-pad, values on left/right). Everything else lives in
- * the full Artemis settings, one row away under "Advanced".
+ * The console settings screen, laid out for a controller: nine categories down the side (L1 and
+ * R1), their settings in sections on cards of glass (L2 and R2 jump between sections, left and
+ * right change a value), and beside them a pane that says what the setting you are on is for and
+ * shows everything it can be. X finds a setting by name, in English or Arabic. What is changed
+ * less often sits in folds; the full Artemis settings are one row away.
  */
 public class QuickSettingsActivity extends ConsoleActivity {
 
@@ -57,26 +66,48 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private interface BoolSetter { void set(boolean value); }
     private interface TextGetter { String get(); }
 
-    // The stream, the controls, the connection, the look, the library, the system
-    private static final int TAB_STREAM = 0;
-    private static final int TAB_CONTROLS = 1;
-    private static final int TAB_CONNECTION = 2;
-    private static final int TAB_LOOK = 3;
-    private static final int TAB_LIBRARY = 4;
-    private static final int TAB_SYSTEM = 5;
+    // What you see and hear, what you hold and are connected with, and Pocket Nexus itself
+    private static final int TAB_PICTURE = 0;
+    private static final int TAB_PLAYING = 1;
+    private static final int TAB_SOUND = 2;
+    private static final int TAB_BUTTONS = 3;
+    private static final int TAB_KEYS = 4;
+    private static final int TAB_CONNECTION = 5;
+    private static final int TAB_LOOK = 6;
+    private static final int TAB_LIBRARY = 7;
+    private static final int TAB_SYSTEM = 8;
+    private static final int[] TAB_NAMES = {R.string.pocket_cat_picture, R.string.pocket_cat_playing,
+            R.string.pocket_cat_sound, R.string.pocket_tab_buttons, R.string.pocket_cat_keys,
+            R.string.pocket_tab_connection, R.string.pocket_tab_look, R.string.pocket_cat_library,
+            R.string.pocket_tab_system};
+    private static final int[] TAB_ABOUT = {R.string.pocket_cat_picture_about, R.string.pocket_cat_playing_about,
+            R.string.pocket_cat_sound_about, R.string.pocket_cat_buttons_about, R.string.pocket_cat_keys_about,
+            R.string.pocket_cat_connection_about, R.string.pocket_cat_look_about, R.string.pocket_cat_library_about,
+            R.string.pocket_cat_system_about};
+    private static final String[] TAB_ICONS = {"TV", "PLAY", "VOLUME_UP", "GAMEPAD", "KEYBOARD", "WIFI", "PALETTE",
+            "GAME_BAR", "GEAR"};
+    /** The pane beside the rows needs this much room (dp); without it a line at the foot does. */
+    private static final int PANE_FROM_DP = 690;
 
     private static final int[] BITRATES_MBPS = {5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150};
     private static final int[] DEADZONES = {0, 2, 3, 4, 5, 6, 8, 10, 15, 20};
     private static final int[] MOUSE_SPEEDS = PreferenceConfiguration.MOUSE_EMULATION_SPEEDS;
 
     private final List<TextView> tabs = new ArrayList<>();
-    private final List<Runnable> rowRefreshers = new ArrayList<>();
+    private List<Runnable> rowRefreshers = new ArrayList<>();
+    private Skin skin;
+    private SettingDetails details;
+    private boolean paneShown;
+    private RowCards cards;
+    private FocusGlider railGlider;
+    private FocusGlider rowGlider;
+    private String lastSearch = "";
     private View panelReturnFocus;
     private boolean movingFocus;
     private CancellationSignal panelRead;
     private LinearLayout rowsContainer;
     private ScrollView rowsScroll;
-    private int currentTab = TAB_STREAM;
+    private int currentTab = TAB_PICTURE;
     private boolean capturingHotkey;
     // What the capture panel is assigning: the menu button, or which key is Back / Home
     private static final int CAPTURE_MENU = 0;
@@ -99,51 +130,46 @@ public class QuickSettingsActivity extends ConsoleActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_quick_settings);
 
+        skin = Skin.of(this);
         rowsContainer = findViewById(R.id.pocketRows);
         rowsScroll = findViewById(R.id.pocketRowsScroll);
         rowHelp = findViewById(R.id.pocketRowHelp);
-        // Each section's rows on a card, under the light that follows focus
-        rowsContainer.setBackground(new RowCards(rowsContainer));
+        details = findViewById(R.id.pocketDetails);
+        android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+        paneShown = metrics.widthPixels / metrics.density >= PANE_FROM_DP;
+        details.setVisibility(paneShown ? View.VISIBLE : View.GONE);
 
-        LinearLayout tabBar = findViewById(R.id.pocketTabs);
-        int[] tabNames = {R.string.pocket_tab_stream, R.string.pocket_tab_controls_all, R.string.pocket_tab_connection,
-                R.string.pocket_s2_tab_look, R.string.pocket_tab_library, R.string.pocket_tab_system};
-        String[] tabIcons = {"PLAY", "GAMEPAD", "WIFI", "PALETTE", "LIST", "GEAR"};
-        for (int i = 0; i < tabNames.length; i++) {
+        com.limelight.pocket.ui.RailLayout rail = findViewById(R.id.pocketTabs);
+        for (int i = 0; i < TAB_NAMES.length; i++) {
             final int index = i;
             TextView tab = new TextView(this);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
-            lp.bottomMargin = dp(4);
+            // They share the height there is, so all of them show; a little air between the groups
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+            lp.topMargin = i == 0 ? 0 : i % 3 == 0 ? dp(9) : dp(2);
             tab.setLayoutParams(lp);
             tab.setGravity(Gravity.CENTER_VERTICAL);
-            tab.setPaddingRelative(dp(14), 0, dp(10), 0);
-            tab.setText(tabNames[i]);
+            tab.setPaddingRelative(dp(12), 0, dp(16), 0);
+            tab.setText(TAB_NAMES[i]);
             tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            // Each tab with its icon, like a console's settings
-            android.graphics.drawable.Drawable icon = com.limelight.pocket.ui.PocketIcons.drawable(tabIcons[i], dp(15), 0xD9FFFFFF);
-            if (icon != null) {
-                icon.setBounds(0, 0, dp(15), dp(15));
-                tab.setCompoundDrawablesRelative(icon, null, null, null);
-                tab.setCompoundDrawablePadding(dp(10));
-            }
-            tab.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-            tab.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_tab_text));
-            tab.setBackground(com.limelight.pocket.ui.PocketTheme.tabGlide(this));
+            tab.setSingleLine(true);
+            tab.setEllipsize(TextUtils.TruncateAt.END);
+            tab.setCompoundDrawablePadding(dp(11));
+            tab.setTypeface(PocketFonts.medium());
             tab.setFocusable(true);
             tab.setClickable(true);
             tab.setOnFocusChangeListener((v, hasFocus) -> {
-                if (hasFocus) {
-                    PocketUi.tick(this);
-                    showHelp(null);
+                if (!hasFocus) {
+                    return;
                 }
-                if (hasFocus && !movingFocus && currentTab != index) {
+                PocketUi.tick(this);
+                if (!movingFocus && currentTab != index) {
                     selectTab(index, true);
                 }
+                showCategory();
             });
             tab.setOnClickListener(v -> {
                 // The tab is already laid out. Give it focus before removing the
-                // old rows, so Android cannot restore the first (Look) tab while
+                // old rows, so Android cannot restore the first tab while
                 // the new row subtree still has no measured focus targets.
                 focusInSelectedTab(v);
                 selectTab(index, false);
@@ -152,28 +178,100 @@ public class QuickSettingsActivity extends ConsoleActivity {
                             && !isFinishing() && !isConsolePanelShowing()) focusFirstRow();
                 });
             });
-            tabBar.addView(tab);
+            tab.setOnKeyListener((v, keyCode, event) -> {
+                if (keyCode != sideKey(v, true)) {
+                    return false;
+                }
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    focusFirstRow();
+                }
+                return true;
+            });
+            rail.addView(tab);
             tabs.add(tab);
         }
+        rail.setMost(dp(TAB_NAMES.length * 40 + 30));
 
-        setHints(hintA(this, R.string.pocket_hint_select),
-                hintB(this, R.string.pocket_hint_back),
-                hintShoulders(this, R.string.pocket_hint_tabs));
+        // Each section's rows on a card of glass, and one light that glides between the rows (and
+        // one between the categories) as focus moves
+        cards = new RowCards(rowsContainer, ROW_TAG);
+        rowsContainer.setBackground(cards);
+        railGlider = FocusGlider.install(rail, 12);
+        rowGlider = FocusGlider.install(rowsContainer, 12);
+        findViewById(R.id.pocketSearch).setOnClickListener(v -> askSearch());
+        dress();
 
-        // One lit highlight glides between tabs, and one between rows, as focus moves
-        int accent = com.limelight.pocket.ui.PocketTheme.accent(this);
-        com.limelight.pocket.ui.FocusGlider.install(tabBar, accent, 100 * getResources().getDisplayMetrics().density);
-        com.limelight.pocket.ui.FocusGlider.install(rowsContainer, com.limelight.pocket.ui.PocketTheme.withAlpha(accent, 0xF2),
-                12 * getResources().getDisplayMetrics().density);
-
-        int startTab = Math.max(0, Math.min(tabNames.length - 1, getIntent().getIntExtra("tab", TAB_STREAM)));
+        int startTab = Math.max(0, Math.min(TAB_NAMES.length - 1, getIntent().getIntExtra("tab", TAB_PICTURE)));
+        final int startRow = getIntent().getIntExtra("row", -1);
+        getIntent().removeExtra("row");
         selectTab(startTab, true);
         tabs.get(startTab).requestFocus();
+        if (startRow >= 0) {
+            // Built again for a new size or typeface: back on the row that did it
+            rowsContainer.post(() -> focusRow(startRow));
+        }
         ConsoleActivity.reveal(findViewById(R.id.pocketSettingsBody), 0);
     }
 
+    // ---- The look, put on and changed in place ------------------------------------------------
+
+    /** Everything on this screen in the look that is on now. */
+    private void dress() {
+        cards.wear(skin, glassBackdrop() != null
+                ? new com.limelight.pocket.ui.LiveGlass.Lens(rowsContainer, glassBackdrop()) : null);
+        railGlider.wear(skin);
+        rowGlider.wear(skin);
+        for (int i = 0; i < tabs.size(); i++) {
+            TextView tab = tabs.get(i);
+            tab.setTextColor(skin.railWords());
+            tab.setBackground(skin.railFace(this, 12));
+            android.graphics.drawable.Drawable icon = PocketIcons.drawable(TAB_ICONS[i], dp(17), skin.railIcons());
+            icon.setBounds(0, 0, dp(17), dp(17));
+            tab.setCompoundDrawablesRelative(icon, null, null, null);
+        }
+        ViewGroup search = findViewById(R.id.pocketSearch);
+        search.setBackground(skin.tileFace(this, 100));
+        fillHintBar(this, search, hintX(this, R.string.pocket_find_setting));
+        hintsFor = -1;
+        rowsContainer.invalidate();
+    }
+
+    /**
+     * The look was changed on this very screen: it puts the new one on where it is (the backdrop's
+     * colours flow in), and the row you are on keeps the focus.
+     */
+    private void wearLook() {
+        skin = Skin.of(this);
+        com.limelight.pocket.ui.AuroraView aurora = findViewById(R.id.pocketAurora);
+        if (aurora != null) {
+            aurora.preview(PocketPrefs.backdrop(this), skin);
+        }
+        installLiveGlass();
+        dress();
+        for (Row row : rows.values()) {
+            row.wear();
+        }
+        details.wear(skin);
+        showDetails();
+        lookWorn();
+    }
+
+    /** This screen again, on the same row: for what can't be changed in place (sizes, typefaces). */
+    private void buildAgain(long delay) {
+        getIntent().putExtra("tab", currentTab);
+        getIntent().putExtra("row", current != null ? rowsContainer.indexOfChild(current.view) : -1);
+        rowsContainer.removeCallbacks(again);
+        rowsContainer.postDelayed(again, delay);
+    }
+
+    private final Runnable again = this::recreate;
+
     @Override
     protected void onResume() {
+        if (skin != null && lookChanged()) {
+            // Back from the themes with another one on: it goes on in place
+            wearLook();
+        }
         super.onResume();
         // Values may have changed in the advanced screen or system settings
         refreshRows();
@@ -240,6 +338,47 @@ public class QuickSettingsActivity extends ConsoleActivity {
         return true;
     }
 
+    /** L2 / R2: the section before, the section after. */
+    @Override
+    protected boolean onTrigger(int direction) {
+        List<View> firsts = new ArrayList<>();
+        boolean fresh = true;
+        for (int i = 0; i < rowsContainer.getChildCount(); i++) {
+            View v = rowsContainer.getChildAt(i);
+            if (v.getVisibility() != View.VISIBLE) {
+                continue;
+            }
+            boolean isRow = ROW_TAG.equals(v.getTag());
+            if (isRow && fresh) {
+                firsts.add(v);
+            }
+            fresh = !isRow;
+        }
+        int at = current != null ? rowsContainer.indexOfChild(current.view) : -1;
+        int here = -1;
+        for (int i = 0; i < firsts.size(); i++) {
+            if (rowsContainer.indexOfChild(firsts.get(i)) <= at) {
+                here = i;
+            }
+        }
+        // Back goes to the top of this section first
+        int to = direction > 0 ? here + 1
+                : here >= 0 && rowsContainer.indexOfChild(firsts.get(here)) < at ? here : here - 1;
+        if (to >= 0 && to < firsts.size()) {
+            focusRow(rowsContainer.indexOfChild(firsts.get(to)));
+        }
+        else if (to < 0) {
+            tabs.get(currentTab).requestFocus();
+        }
+        return true;
+    }
+
+    @Override
+    protected boolean onButtonX() {
+        askSearch();
+        return true;
+    }
+
     @Override
     protected void onStatusTick() {
         if (currentTab == TAB_CONNECTION) {
@@ -252,6 +391,11 @@ public class QuickSettingsActivity extends ConsoleActivity {
         if (capturingHotkey) {
             handleCaptureKey(event);
             return true;
+        }
+        lookOnly = false;
+        if (isBooting()) {
+            // Watching the boot: any button ends it (B would close Settings otherwise)
+            return super.dispatchKeyEvent(event);
         }
         if (dispatchConsolePanelKey(event)) return true;
         if (swallowKeyUp >= 0 && event.getKeyCode() == swallowKeyUp) {
@@ -303,16 +447,42 @@ public class QuickSettingsActivity extends ConsoleActivity {
         rowRefreshers.clear();
         rules.clear();
         hiddenBy.clear();
-        nextIcon = null;
-        sectionIcon = "SLIDERS";
-        foldStart = -1;
+        rows.clear();
+        touched(null);
+        current = null;
         showHelp(null);
+        build(index);
+        rowsScroll.scrollTo(0, 0);
+        if (animate && PocketPrefs.animationsEnabled(this) && from != index) {
+            // The new rows come in from the side of the tab you moved to
+            float dy = index > from ? 16 : -16;
+            com.limelight.pocket.ui.PocketMotion.cascade(rowsContainer, 0, 22, 0, dy, 10);
+        }
+    }
+
+    /** Fills rowsContainer with a category's rows. */
+    private void build(int index) {
+        nextIcon = null;
+        nextPress = 0;
+        sectionIcon = "SLIDERS";
+        section = null;
+        foldStart = -1;
+        foldKey = null;
         switch (index) {
-            case TAB_STREAM:
-                buildStreamTab();
+            case TAB_PICTURE:
+                buildPictureTab();
                 break;
-            case TAB_CONTROLS:
-                buildControlsTab();
+            case TAB_PLAYING:
+                buildPlayingTab();
+                break;
+            case TAB_SOUND:
+                buildSoundTab();
+                break;
+            case TAB_BUTTONS:
+                buildButtonsTab();
+                break;
+            case TAB_KEYS:
+                buildKeysTab();
                 break;
             case TAB_CONNECTION:
                 buildConnectionTab();
@@ -328,12 +498,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 buildSystemTab();
                 break;
         }
-        rowsScroll.scrollTo(0, 0);
-        if (animate && PocketPrefs.animationsEnabled(this) && from != index) {
-            // The new rows come in from the side of the tab you moved to
-            float dy = index > from ? 16 : -16;
-            com.limelight.pocket.ui.PocketMotion.cascade(rowsContainer, 0, 22, 0, dy, 10);
-        }
     }
 
     /** Android restores a default focus while leaving touch mode. Keep the selected tab
@@ -348,7 +512,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private void focusFirstRow() {
         for (int i = 0; i < rowsContainer.getChildCount(); i++) {
             View child = rowsContainer.getChildAt(i);
-            if (child.isFocusable()) {
+            if (child.isFocusable() && child.getVisibility() == View.VISIBLE) {
                 focusInSelectedTab(child);
                 return;
             }
@@ -360,15 +524,112 @@ public class QuickSettingsActivity extends ConsoleActivity {
             r.run();
         }
         applyRules();
+        showDetails();
+    }
+
+    /** Puts the focus on a row by its place, in the middle of the screen if there is room. */
+    private void focusRow(int index) {
+        final View row = rowsContainer.getChildAt(index);
+        if (row == null || row.getVisibility() != View.VISIBLE || isFinishing()) {
+            return;
+        }
+        focusInSelectedTab(row);
+        rowsContainer.post(() -> rowsScroll.smoothScrollTo(0,
+                Math.max(0, row.getTop() - (rowsScroll.getHeight() - row.getHeight()) / 3)));
+    }
+
+    // ---- Finding a setting ---------------------------------------------------------------------
+
+    /** X: type what you are looking for. */
+    private void askSearch() {
+        PocketSounds.play(this, PocketSounds.OPEN);
+        com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_find_setting),
+                getString(R.string.pocket_find_help), lastSearch, "", text -> {
+                    lastSearch = text.trim();
+                    if (!lastSearch.isEmpty()) {
+                        rowsContainer.postDelayed(this::showFound, 160);
+                    }
+                });
+    }
+
+    private void showFound() {
+        if (isFinishing()) {
+            return;
+        }
+        List<SettingsSearch.Entry> found = SettingsSearch.find(lastSearch, everySetting());
+        List<StreamMenuView.Item> items = new ArrayList<>();
+        for (int i = 0; i < found.size() && i < 24; i++) {
+            final SettingsSearch.Entry e = found.get(i);
+            items.add(StreamMenuView.Item.action(e.title, () -> goTo(e)).withIcon(e.icon)
+                    .withValue(e.fold != null ? e.fold : getString(TAB_NAMES[e.tab])));
+        }
+        if (items.isEmpty()) {
+            items.add(StreamMenuView.Item.note(getString(R.string.pocket_find_none)));
+        }
+        items.add(StreamMenuView.Item.action(getString(R.string.pocket_find_again), () -> {
+            hideConsolePanel();
+            askSearch();
+        }).withIcon("SEARCH"));
+        PocketSounds.play(this, found.isEmpty() ? PocketSounds.ERROR : PocketSounds.OPEN);
+        showConsolePanel(getString(R.string.pocket_find_results, lastSearch),
+                getResources().getQuantityString(R.plurals.pocket_find_count, found.size(), found.size()), null, items);
+    }
+
+    /** Every setting there is: each category is built once out of sight and read. */
+    private List<SettingsSearch.Entry> everySetting() {
+        List<SettingsSearch.Entry> out = new ArrayList<>();
+        LinearLayout shownRows = rowsContainer;
+        List<Runnable> shownRefreshers = rowRefreshers;
+        List<Runnable> shownRules = rules;
+        java.util.Map<View, Integer> shownHidden = hiddenBy;
+        java.util.Map<View, Row> shownMap = rows;
+        try {
+            for (int tab = 0; tab < TAB_NAMES.length; tab++) {
+                rowsContainer = new LinearLayout(this);
+                rowRefreshers = new ArrayList<>();
+                rules = new ArrayList<>();
+                hiddenBy = new java.util.HashMap<>();
+                rows = new java.util.LinkedHashMap<>();
+                build(tab);
+                for (Row r : rows.values()) {
+                    Integer hidden = hiddenBy.get(r.view);
+                    if (hidden != null && (hidden & HIDDEN_BY_RULE) != 0) {
+                        continue; // it doesn't apply now (Lossless Scaling's options without it...)
+                    }
+                    out.add(new SettingsSearch.Entry(tab, rowsContainer.indexOfChild(r.view), r.title, r.help,
+                            r.section, r.fold, r.icon));
+                }
+            }
+        } finally {
+            rowsContainer = shownRows;
+            rowRefreshers = shownRefreshers;
+            rules = shownRules;
+            hiddenBy = shownHidden;
+            rows = shownMap;
+        }
+        return out;
+    }
+
+    /** Opens a setting that was found: its category, its fold, and the row itself. */
+    private void goTo(SettingsSearch.Entry e) {
+        if (e.fold != null) {
+            openFolds.put(e.fold, true);
+        }
+        selectTab(e.tab, false);
+        // The panel gives the focus back when it closes: to that row
+        panelReturnFocus = rowsContainer.getChildAt(e.row);
+        hideConsolePanel();
+        rowsContainer.post(() -> focusRow(e.row));
     }
 
     private SharedPreferences prefs() {
         return PocketPrefs.prefs(this);
     }
 
-    // ---- Stream -------------------------------------------------------------------------
+    // ---- The picture ----------------------------------------------------------------------
 
-    private void buildStreamTab() {
+    /** What the stream looks like, and what it costs. */
+    private void buildPictureTab() {
         addHeader(R.string.pocket_header_quality, "STAR");
         final String[] presetKeys = {PocketSetup.PRESET_BATTERY, PocketSetup.PRESET_BALANCED, PocketSetup.PRESET_QUALITY};
         final String[] presetLabels = {getString(R.string.pocket_preset_battery), getString(R.string.pocket_preset_balanced),
@@ -529,6 +790,62 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> PocketPrefs.adaptiveStream(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_ADAPTIVE, value).apply());
 
+        // Everything else, folded away until it is wanted
+        addHeader(R.string.pocket_header_advanced, "SLIDERS");
+        beginFold(getString(R.string.pocket_section_all_stream), "SLIDERS");
+        final String[] pacingValues = {"latency", "balanced", "smoothness"};
+        final String[] pacingLabels = {getString(R.string.pocket_pacing_latency), getString(R.string.pocket_pacing_balanced),
+                getString(R.string.pocket_pacing_smooth)};
+        addChoice(getString(R.string.pocket_set_pacing), null, pacingLabels,
+                () -> indexOf(pacingValues, prefs().getString("frame_pacing", "balanced")),
+                index -> prefs().edit().putString("frame_pacing", pacingValues[index]).apply(),
+                getString(R.string.pocket_value_custom));
+        // Horizon connection profiles are opt-in and never alter codec, controls or FrameGen.
+        final com.limelight.pocket.streaming.HorizonStreamProfiles.Profile[] horizonProfiles =
+                com.limelight.pocket.streaming.HorizonStreamProfiles.Profile.values();
+        final String[] horizonLabels = new String[horizonProfiles.length];
+        for (int i = 0; i < horizonProfiles.length; i++) {
+            horizonLabels[i] = horizonProfiles[i].description();
+        }
+        addChoice(getString(R.string.horizon_stream_profiles), getString(R.string.horizon_stream_profiles_sub),
+                horizonLabels,
+                () -> com.limelight.pocket.streaming.HorizonStreamProfiles.current(prefs()),
+                index -> {
+                    if (index >= 0 && index < horizonProfiles.length) {
+                        horizonProfiles[index].apply(prefs());
+                        refreshRows();
+                    }
+                }, getString(R.string.pocket_value_custom));
+        addToggle(getString(R.string.pocket_set_vdisplay), getString(R.string.pocket_set_vdisplay_sub),
+                () -> prefs().getBoolean("checkbox_use_virtual_display", false),
+                value -> prefs().edit().putBoolean("checkbox_use_virtual_display", value).apply());
+        addToggle(getString(R.string.pocket_set_signin_helper), getString(R.string.pocket_set_signin_helper_sub),
+                () -> prefs().getBoolean(PocketPrefs.KEY_SIGNIN_HELPER, false),
+                value -> prefs().edit().putBoolean(PocketPrefs.KEY_SIGNIN_HELPER, value).apply());
+        addAdvanced("category_video_settings", "category_advanced_settings", "checkbox_enable_sops");
+        endFold();
+        icon("GEAR");
+        addAction(getString(R.string.pocket_set_advanced), getString(R.string.pocket_set_advanced_sub), null,
+                () -> startActivity(new Intent(this, StreamSettings.class)));
+    }
+
+    private static int nearestBitrate(int kbps) {
+        int best = 0;
+        int bestDiff = Integer.MAX_VALUE;
+        for (int i = 0; i < BITRATES_MBPS.length; i++) {
+            int diff = Math.abs(BITRATES_MBPS[i] * 1000 - kbps);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    // ---- In the game ----------------------------------------------------------------------
+
+    /** What shows over the game, and how the handheld looks after itself meanwhile. */
+    private void buildPlayingTab() {
         addHeader(R.string.pocket_s2_playing, "PLAY");
         final String[] perfLabels = {getString(R.string.pocket_off), getString(R.string.pocket_perf_lite),
                 getString(R.string.pocket_perf_full)};
@@ -548,6 +865,11 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> PocketPrefs.modernHud(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_MODERN_HUD, value).apply());
         showWhen(hudRow, () -> prefs().getBoolean("checkbox_enable_perf_overlay", false));
+        addToggle(getString(R.string.pocket_set_resume), getString(R.string.pocket_set_resume_sub),
+                () -> PocketPrefs.seamlessResume(this),
+                value -> prefs().edit().putBoolean(PocketPrefs.KEY_SEAMLESS_RESUME, value).apply());
+
+        addHeader(R.string.pocket_header_notifs, "BELL");
         addToggle(getString(R.string.pocket_notif_show), getString(R.string.pocket_notif_show_sub),
                 () -> StreamNotifications.enabled(this), value -> {
                     StreamNotifications.setEnabled(this, value);
@@ -594,35 +916,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     return 0;
                 },
                 index -> prefs().edit().putInt(PocketPrefs.KEY_BREAK_REMINDER, breakValues[index]).apply(), null);
-        addToggle(getString(R.string.pocket_set_resume), getString(R.string.pocket_set_resume_sub),
-                () -> PocketPrefs.seamlessResume(this),
-                value -> prefs().edit().putBoolean(PocketPrefs.KEY_SEAMLESS_RESUME, value).apply());
-        addToggle(getString(R.string.pocket_set_mic), getString(R.string.pocket_set_mic_sub),
-                () -> PocketPrefs.micPassthrough(this),
-                value -> {
-                    prefs().edit().putBoolean(PocketPrefs.KEY_MIC, value).apply();
-                    if (value && !PocketMic.hasPermission(this)) {
-                        androidx.core.app.ActivityCompat.requestPermissions(this,
-                                new String[]{android.Manifest.permission.RECORD_AUDIO}, 4712);
-                    }
-                });
-
-        addHeader(R.string.pocket_s2_sound, "MUSIC");
-        String[] dspKeys = {"off", "bass_restraint", "dialogue", "soft_treble",
-                com.limelight.binding.audio.HorizonStreamEqSettings.CUSTOM};
-        String[] dspLabels = {getString(R.string.pocket_off),getString(R.string.horizon_dsp_bass),
-                getString(R.string.horizon_dsp_dialogue), getString(R.string.horizon_dsp_treble), getString(R.string.horizon_eq_custom)};
-        addChoice(getString(R.string.horizon_dsp_title),getString(R.string.horizon_dsp_sub),dspLabels,
-                () -> indexOf(dspKeys,prefs().getString(com.limelight.binding.audio.HorizonStreamDsp.KEY_PROFILE,"off")),
-                index -> prefs().edit().putString(com.limelight.binding.audio.HorizonStreamDsp.KEY_PROFILE,dspKeys[index]).apply(),
-                getString(R.string.pocket_off));
-        int eqRow = mark();
-        addAction(getString(R.string.horizon_eq_title), getString(R.string.horizon_eq_sub), null,
-                () -> com.limelight.pocket.device.HorizonStreamEqPanel.show(this));
-        showWhen(eqRow, () -> com.limelight.binding.audio.HorizonStreamEqSettings.CUSTOM.equals(
-                prefs().getString(com.limelight.binding.audio.HorizonStreamDsp.KEY_PROFILE, "off")));
-        addAction(getString(R.string.horizon_audio_title), getString(R.string.horizon_audio_sub), null,
-                () -> com.limelight.pocket.device.HorizonAudio.show(this));
 
         addHeader(R.string.pocket_s2_power, "BATTERY");
         addToggle(getString(R.string.pocket_set_auto_battery), getString(R.string.pocket_set_auto_battery_sub),
@@ -647,66 +940,110 @@ public class QuickSettingsActivity extends ConsoleActivity {
             }
         }
 
-        // Everything else, folded away until it is wanted
         addHeader(R.string.pocket_header_advanced, "SLIDERS");
-        beginFold(getString(R.string.pocket_section_all_stream), "SLIDERS");
-        final String[] pacingValues = {"latency", "balanced", "smoothness"};
-        final String[] pacingLabels = {getString(R.string.pocket_pacing_latency), getString(R.string.pocket_pacing_balanced),
-                getString(R.string.pocket_pacing_smooth)};
-        addChoice(getString(R.string.pocket_set_pacing), null, pacingLabels,
-                () -> indexOf(pacingValues, prefs().getString("frame_pacing", "balanced")),
-                index -> prefs().edit().putString("frame_pacing", pacingValues[index]).apply(),
-                getString(R.string.pocket_value_custom));
-        // Horizon connection profiles are opt-in and never alter codec, controls or FrameGen.
-        final com.limelight.pocket.streaming.HorizonStreamProfiles.Profile[] horizonProfiles =
-                com.limelight.pocket.streaming.HorizonStreamProfiles.Profile.values();
-        final String[] horizonLabels = new String[horizonProfiles.length];
-        for (int i = 0; i < horizonProfiles.length; i++) {
-            horizonLabels[i] = horizonProfiles[i].description();
-        }
-        addChoice(getString(R.string.horizon_stream_profiles), getString(R.string.horizon_stream_profiles_sub),
-                horizonLabels,
-                () -> com.limelight.pocket.streaming.HorizonStreamProfiles.current(prefs()),
-                index -> {
-                    if (index >= 0 && index < horizonProfiles.length) {
-                        horizonProfiles[index].apply(prefs());
-                        refreshRows();
-                    }
-                }, getString(R.string.pocket_value_custom));
-        addToggle(getString(R.string.pocket_set_vdisplay), getString(R.string.pocket_set_vdisplay_sub),
-                () -> prefs().getBoolean("checkbox_use_virtual_display", false),
-                value -> prefs().edit().putBoolean("checkbox_use_virtual_display", value).apply());
-        addToggle(getString(R.string.pocket_set_signin_helper), getString(R.string.pocket_set_signin_helper_sub),
-                () -> prefs().getBoolean(PocketPrefs.KEY_SIGNIN_HELPER, false),
-                value -> prefs().edit().putBoolean(PocketPrefs.KEY_SIGNIN_HELPER, value).apply());
+        beginFold(getString(R.string.pocket_section_all_playing), "SLIDERS");
+        addAdvanced("category_perf_monitor_settings", "category_ui_settings", "checkbox_smart_clipboard_sync");
+        endFold();
+    }
+
+    // ---- Sound ------------------------------------------------------------------------------
+
+    /** The game's sound, and Pocket Nexus's own. */
+    private void buildSoundTab() {
+        addHeader(R.string.pocket_cat_game_sound, "VOLUME_UP");
+        String[] dspKeys = {"off", "bass_restraint", "dialogue", "soft_treble",
+                com.limelight.binding.audio.HorizonStreamEqSettings.CUSTOM};
+        String[] dspLabels = {getString(R.string.pocket_off),getString(R.string.horizon_dsp_bass),
+                getString(R.string.horizon_dsp_dialogue), getString(R.string.horizon_dsp_treble), getString(R.string.horizon_eq_custom)};
+        addChoice(getString(R.string.horizon_dsp_title),getString(R.string.horizon_dsp_sub),dspLabels,
+                () -> indexOf(dspKeys,prefs().getString(com.limelight.binding.audio.HorizonStreamDsp.KEY_PROFILE,"off")),
+                index -> prefs().edit().putString(com.limelight.binding.audio.HorizonStreamDsp.KEY_PROFILE,dspKeys[index]).apply(),
+                getString(R.string.pocket_off));
+        int eqRow = mark();
+        addAction(getString(R.string.horizon_eq_title), getString(R.string.horizon_eq_sub), null,
+                () -> com.limelight.pocket.device.HorizonStreamEqPanel.show(this));
+        showWhen(eqRow, () -> com.limelight.binding.audio.HorizonStreamEqSettings.CUSTOM.equals(
+                prefs().getString(com.limelight.binding.audio.HorizonStreamDsp.KEY_PROFILE, "off")));
+        addAction(getString(R.string.horizon_audio_title), getString(R.string.horizon_audio_sub), null,
+                () -> com.limelight.pocket.device.HorizonAudio.show(this));
         addToggle(getString(R.string.horizon_audio_fx_title), getString(R.string.horizon_audio_fx_sub),
                 () -> prefs().getBoolean("checkbox_enable_audiofx", false),
                 value -> prefs().edit().putBoolean("checkbox_enable_audiofx",value).apply());
-        addAdvanced("category_video_settings", "list_audio_config", "category_advanced_settings",
-                "checkbox_enable_sops", "checkbox_smart_clipboard_sync", "category_ui_settings",
-                "category_perf_monitor_settings");
+        addOne("list_audio_config");
+        addOne("checkbox_host_audio");
+        addToggle(getString(R.string.pocket_set_mic), getString(R.string.pocket_set_mic_sub),
+                () -> PocketPrefs.micPassthrough(this),
+                value -> {
+                    prefs().edit().putBoolean(PocketPrefs.KEY_MIC, value).apply();
+                    if (value && !PocketMic.hasPermission(this)) {
+                        androidx.core.app.ActivityCompat.requestPermissions(this,
+                                new String[]{android.Manifest.permission.RECORD_AUDIO}, 4712);
+                    }
+                });
+
+        addHeader(R.string.pocket_header_sounds, "VOLUME_UP");
+        addToggle(getString(R.string.pocket_set_sounds), getString(R.string.pocket_set_sounds_sub),
+                () -> PocketPrefs.uiSounds(this),
+                value -> {
+                    prefs().edit().putBoolean(PocketPrefs.KEY_UI_SOUNDS, value).apply();
+                    if (value) {
+                        PocketSounds.preload(this);
+                    }
+                });
+        int soundRows = mark();
+        final String[] styleLabels = {getString(R.string.pocket_sound_glass), getString(R.string.pocket_sound_soft),
+                getString(R.string.pocket_sound_crisp), getString(R.string.pocket_sound_retro),
+                getString(R.string.pocket_sound_pop), getString(R.string.pocket_sound_aurora),
+                getString(R.string.pocket_sound_crystal), getString(R.string.pocket_sound_tactile)};
+        addChoice(getString(R.string.pocket_set_sound_style), getString(R.string.pocket_set_sound_style_sub), styleLabels,
+                () -> PocketPrefs.soundStyleIndex(this),
+                index -> {
+                    prefs().edit().putString(PocketPrefs.KEY_SOUND_STYLE, PocketPrefs.SOUND_STYLES[index]).apply();
+                    PocketSounds.reload(this);
+                    // Let the new set load, then play a sample of it
+                    rowsContainer.postDelayed(() -> PocketSounds.preview(this, PocketSounds.CATEGORY_MENU), 260);
+                }, null);
+        addSlider(getString(R.string.pocket_set_vol_master), getString(R.string.pocket_set_vol_master_sub),
+                PocketPrefs.KEY_VOL_MASTER, PocketSounds.CATEGORY_MENU);
+        beginFold(getString(R.string.pocket_s2_levels), "SLIDERS");
+        addSlider(getString(R.string.pocket_set_vol_nav), getString(R.string.pocket_set_vol_nav_sub),
+                PocketPrefs.KEY_VOL_NAV, PocketSounds.CATEGORY_NAV);
+        addSlider(getString(R.string.pocket_set_vol_menu), getString(R.string.pocket_set_vol_menu_sub),
+                PocketPrefs.KEY_VOL_MENU, PocketSounds.CATEGORY_MENU);
+        addSlider(getString(R.string.pocket_set_vol_boot), getString(R.string.pocket_set_vol_boot_sub),
+                PocketPrefs.KEY_VOL_BOOT, PocketSounds.CATEGORY_BOOT);
         endFold();
-        icon("GEAR");
-        addAction(getString(R.string.pocket_set_advanced), getString(R.string.pocket_set_advanced_sub), null,
-                () -> startActivity(new Intent(this, StreamSettings.class)));
-    }
+        showWhen(soundRows, () -> PocketPrefs.uiSounds(this));
 
-    private static int nearestBitrate(int kbps) {
-        int best = 0;
-        int bestDiff = Integer.MAX_VALUE;
-        for (int i = 0; i < BITRATES_MBPS.length; i++) {
-            int diff = Math.abs(BITRATES_MBPS[i] * 1000 - kbps);
-            if (diff < bestDiff) {
-                bestDiff = diff;
-                best = i;
-            }
+        addHeader(R.string.pocket_s2_music, "MUSIC");
+        final String[] musicLabels = {getString(R.string.pocket_off), getString(R.string.pocket_music_ambient),
+                getString(R.string.pocket_music_file)};
+        addChoice(getString(R.string.pocket_set_music), getString(R.string.pocket_set_music_sub), musicLabels,
+                () -> java.util.Arrays.asList(PocketMusic.MODES).indexOf(PocketMusic.mode(this)),
+                index -> {
+                    PocketMusic.setMode(this, PocketMusic.MODES[index]);
+                    if (PocketMusic.MODE_FILE.equals(PocketMusic.MODES[index])
+                            && !prefs().contains(PocketMusic.KEY_URI)) {
+                        pickMusic();
+                    }
+                }, null);
+        int musicVolume = mark();
+        final String[] volumeLabels = new String[11];
+        for (int i = 0; i <= 10; i++) {
+            volumeLabels[i] = (i * 10) + "%";
         }
-        return best;
+        addChoice(getString(R.string.pocket_set_music_volume), getString(R.string.pocket_set_music_volume_sub), volumeLabels,
+                () -> Math.round(PocketMusic.volume(this) / 10f),
+                index -> PocketMusic.setVolume(this, index * 10), null);
+        showWhen(musicVolume, () -> !PocketMusic.MODE_OFF.equals(PocketMusic.mode(this)));
+        int musicFile = mark();
+        press(R.string.pocket_det_choose);
+        addAction(getString(R.string.pocket_set_music_pick), getString(R.string.pocket_set_music_pick_sub), null,
+                this::pickMusic);
+        showWhen(musicFile, () -> PocketMusic.MODE_FILE.equals(PocketMusic.mode(this)));
     }
 
-    // ---- Controls -----------------------------------------------------------------------
-
-    // ---- Buttons ------------------------------------------------------------------------
+    // ---- What the buttons' rows share ---------------------------------------------------
 
     /** What M1 / M2 do on the home screen and in the library. */
     private void addLauncherRow(final int button) {
@@ -976,11 +1313,12 @@ public class QuickSettingsActivity extends ConsoleActivity {
         showConsolePanel(title, getString(R.string.pocket_pick_action_sub), null, items);
     }
 
-    // ---- Controls -----------------------------------------------------------------------
+    // ---- Buttons --------------------------------------------------------------------------
 
-    private void buildControlsTab() {
+    private void buildButtonsTab() {
         // Each button folds open to its key and what press, double press and hold do
         addHeader(R.string.pocket_header_buttons, "GAMEPAD");
+        press(R.string.pocket_det_apply);
         addAction(getString(R.string.horizon_console_buttons),getString(R.string.horizon_console_buttons_sub),
                 () -> getString(HorizonConsoleButtons.matches(prefs())
                         ? R.string.horizon_console_buttons_active : R.string.horizon_console_buttons_custom),
@@ -1092,6 +1430,46 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     return DEADZONES.length - 1;
                 },
                 index -> prefs().edit().putInt("seekbar_deadzone", DEADZONES[index]).apply(), null);
+
+        addHeader(R.string.pocket_s2_help, "INFO");
+        addAction(getString(R.string.pocket_set_button_test), getString(R.string.pocket_set_button_test_sub), null,
+                () -> startActivity(new Intent(this, ButtonTestActivity.class)));
+        addToggle(getString(R.string.pocket_set_feedback), getString(R.string.pocket_set_feedback_sub),
+                () -> PocketPrefs.actionFeedback(this),
+                value -> prefs().edit().putBoolean(PocketPrefs.KEY_ACTION_FEEDBACK, value).apply());
+        addAction(getString(R.string.pocket_set_guide_help), getString(R.string.pocket_set_guide_help_sub), null,
+                () -> ConsoleActivity.showImmersive(new AlertDialog.Builder(this)
+                        .setTitle(R.string.pocket_set_guide_help)
+                        .setMessage(R.string.pocket_guide_help_body)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .create()));
+        press(R.string.pocket_det_reset);
+        addAction(getString(R.string.pocket_set_buttons_reset), null, null, () -> {
+            SharedPreferences.Editor e = prefs().edit();
+            for (String key : prefs().getAll().keySet()) {
+                if (key.startsWith("pocket_btn_") || key.startsWith("pocket_radial_")) {
+                    e.remove(key);
+                }
+            }
+            e.apply();
+            refreshRows();
+            Toast.makeText(this, R.string.pocket_buttons_reset_done, Toast.LENGTH_SHORT).show();
+        });
+
+        addHeader(R.string.pocket_header_advanced, "SLIDERS");
+        beginFold(getString(R.string.pocket_section_all_buttons), "SLIDERS");
+        addAdvanced("category_gamepad_settings", "category_onscreen_controls", "category_special_key_layout");
+        endFold();
+    }
+
+    // ---- Keys and mouse ---------------------------------------------------------------------
+
+    /** Typing, the mouse, and keys pressed together. */
+    private void buildKeysTab() {
+        addHeader(R.string.pocket_header_keyboard, "KEYBOARD");
+        addKeyboardRows();
+
+        addHeader(R.string.pocket_cat_mouse, "MOUSE");
         addToggle(getString(R.string.pocket_set_mouse), getString(R.string.pocket_set_mouse_sub),
                 () -> prefs().getBoolean("checkbox_mouse_emulation", true),
                 value -> prefs().edit().putBoolean("checkbox_mouse_emulation", value).apply());
@@ -1116,10 +1494,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                         MOUSE_SPEEDS[index]).apply(), null);
         showWhen(mouseRow, () -> prefs().getBoolean("checkbox_mouse_emulation", true));
 
-        addHeader(R.string.pocket_s2_keys, "KEYBOARD");
-        beginFold(getString(R.string.pocket_header_keyboard), "KEYBOARD");
-        addKeyboardRows();
-        endFold();
+        addHeader(R.string.pocket_cat_combos, "ALT_TAB");
         beginFold(getString(R.string.pocket_header_macros), "RECORD");
         for (int i = 0; i < ButtonActions.MACRO_SLOTS; i++) {
             final int slot = i;
@@ -1143,34 +1518,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
         }
         endFold();
 
-        addHeader(R.string.pocket_s2_help, "INFO");
-        addAction(getString(R.string.pocket_set_button_test), getString(R.string.pocket_set_button_test_sub), null,
-                () -> startActivity(new Intent(this, ButtonTestActivity.class)));
-        addToggle(getString(R.string.pocket_set_feedback), getString(R.string.pocket_set_feedback_sub),
-                () -> PocketPrefs.actionFeedback(this),
-                value -> prefs().edit().putBoolean(PocketPrefs.KEY_ACTION_FEEDBACK, value).apply());
-        addAction(getString(R.string.pocket_set_guide_help), getString(R.string.pocket_set_guide_help_sub), null,
-                () -> new AlertDialog.Builder(this)
-                        .setTitle(R.string.pocket_set_guide_help)
-                        .setMessage(R.string.pocket_guide_help_body)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show());
-        addAction(getString(R.string.pocket_set_buttons_reset), null, null, () -> {
-            SharedPreferences.Editor e = prefs().edit();
-            for (String key : prefs().getAll().keySet()) {
-                if (key.startsWith("pocket_btn_") || key.startsWith("pocket_radial_")) {
-                    e.remove(key);
-                }
-            }
-            e.apply();
-            refreshRows();
-            Toast.makeText(this, R.string.pocket_buttons_reset_done, Toast.LENGTH_SHORT).show();
-        });
-
         addHeader(R.string.pocket_header_advanced, "SLIDERS");
-        beginFold(getString(R.string.pocket_section_all_controls), "SLIDERS");
-        addAdvanced("category_gamepad_settings", "category_input_settings", "category_onscreen_controls",
-                "category_special_key_layout", "category_virtual_trackpad_settings");
+        beginFold(getString(R.string.pocket_section_all_keys), "SLIDERS");
+        addAdvanced("category_input_settings", "category_virtual_trackpad_settings");
         endFold();
     }
 
@@ -1178,6 +1528,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     private void buildConnectionTab() {
         addHeader(R.string.pocket_header_pcs, "DESKTOP");
+        press(R.string.pocket_det_start);
         addAction(getString(R.string.pocket_cc_title), getString(R.string.pocket_cc_sub), null, this::connectionCheck);
         addAction(getString(R.string.pocket_set_add_pc), getString(R.string.pocket_set_add_pc_sub), null,
                 () -> startActivity(new Intent(this, AddComputerManually.class)));
@@ -1256,9 +1607,27 @@ public class QuickSettingsActivity extends ConsoleActivity {
         endFold();
     }
 
-    // ---- System -------------------------------------------------------------------------
+    // ---- The look -------------------------------------------------------------------------
 
-    /** How it looks and sounds: theme, accent, glass, size, sounds, music. */
+    /** The accents' names, in {@link com.limelight.pocket.ui.PocketTheme#ACCENTS}' order. */
+    private static final int[] ACCENT_NAMES = {R.string.pocket_accent_white, R.string.pocket_accent_ice,
+            R.string.pocket_accent_mint, R.string.pocket_accent_lilac, R.string.pocket_accent_rose,
+            R.string.pocket_accent_amber, R.string.pocket_accent_coral, R.string.pocket_accent_lime,
+            R.string.pocket_accent_cyan, R.string.pocket_accent_violet, R.string.pocket_accent_neon,
+            R.string.pocket_accent_portal};
+    private static final String[] BACKDROPS = {PocketPrefs.BACKDROP_AMBIENT, PocketPrefs.BACKDROP_ART,
+            PocketPrefs.BACKDROP_GLOW, PocketPrefs.BACKDROP_MESH, PocketPrefs.BACKDROP_WAVES, PocketPrefs.BACKDROP_GRID,
+            PocketPrefs.BACKDROP_STARS, PocketPrefs.BACKDROP_DUST, PocketPrefs.BACKDROP_BLACK};
+
+    private String[] names(int[] ids) {
+        String[] out = new String[ids.length];
+        for (int i = 0; i < ids.length; i++) {
+            out[i] = getString(ids[i]);
+        }
+        return out;
+    }
+
+    /** How it looks and moves: the theme, its parts, its glass, the boot. */
     private void buildLookTab() {
         addHeader(R.string.pocket_s2_theme, "PALETTE");
         final com.limelight.pocket.ui.PocketTheme.Preset[] themes = com.limelight.pocket.ui.PocketTheme.THEMES;
@@ -1266,48 +1635,115 @@ public class QuickSettingsActivity extends ConsoleActivity {
         for (int i = 0; i < themes.length; i++) {
             themeLabels[i] = getString(themes[i].name);
         }
-        addChoice(getString(R.string.pocket_set_theme), getString(R.string.pocket_set_theme_sub), themeLabels,
+        Row theme = addChoice(getString(R.string.pocket_set_theme), getString(R.string.pocket_set_theme_sub), themeLabels,
                 () -> com.limelight.pocket.ui.PocketTheme.themeIndex(this),
                 index -> {
                     com.limelight.pocket.ui.PocketTheme.applyTheme(this, index);
                     PocketSounds.reload(this);
                     rowsContainer.postDelayed(() -> PocketSounds.preview(this, PocketSounds.CATEGORY_MENU), 260);
-                    getIntent().putExtra("tab", currentTab);
-                    rowsContainer.postDelayed(this::recreate, 420);
+                    wearLook();
                 }, getString(R.string.pocket_value_custom));
-        final String[] accentLabels = {getString(R.string.pocket_accent_white), getString(R.string.pocket_accent_ice),
-                getString(R.string.pocket_accent_mint), getString(R.string.pocket_accent_lilac),
-                getString(R.string.pocket_accent_rose), getString(R.string.pocket_accent_amber),
-                getString(R.string.pocket_accent_coral), getString(R.string.pocket_accent_lime),
-                getString(R.string.pocket_accent_cyan), getString(R.string.pocket_accent_violet),
-                getString(R.string.pocket_accent_neon), getString(R.string.pocket_accent_portal)};
-        addChoice(getString(R.string.pocket_set_accent), getString(R.string.pocket_set_accent_sub), accentLabels,
+        theme.look = true;
+        theme.kind = KIND_THEME;
+        // A opens them all, each one filling the screen as you pass it
+        theme.opens(R.string.pocket_themes_browse, () -> {
+            startActivity(new Intent(this, ThemesActivity.class));
+            overridePendingTransition(R.anim.pocket_pop_enter, R.anim.pocket_pop_exit);
+        });
+        final int[] accents = com.limelight.pocket.ui.PocketTheme.ACCENTS;
+        Row accent = addChoice(getString(R.string.pocket_set_accent), getString(R.string.pocket_set_accent_sub),
+                names(ACCENT_NAMES),
                 () -> {
                     int current = PocketPrefs.accentColor(this);
-                    for (int i = 0; i < com.limelight.pocket.ui.PocketTheme.ACCENTS.length; i++) {
-                        if (com.limelight.pocket.ui.PocketTheme.ACCENTS[i] == current) {
+                    for (int i = 0; i < accents.length; i++) {
+                        if (accents[i] == current) {
                             return i;
                         }
                     }
                     return -1;
                 },
                 index -> {
-                    prefs().edit().putInt(PocketPrefs.KEY_ACCENT, com.limelight.pocket.ui.PocketTheme.ACCENTS[index]).apply();
-                    getIntent().putExtra("tab", currentTab);
-                    rowsContainer.postDelayed(this::recreate, 250);
-                }, null);
-        final String[] backdropValues = {PocketPrefs.BACKDROP_AMBIENT, PocketPrefs.BACKDROP_ART, PocketPrefs.BACKDROP_GLOW,
-                PocketPrefs.BACKDROP_WAVES, PocketPrefs.BACKDROP_STARS, PocketPrefs.BACKDROP_BLACK};
-        final String[] backdropLabels = {getString(R.string.pocket_backdrop_ambient), getString(R.string.pocket_backdrop_art), getString(R.string.pocket_backdrop_glow),
-                getString(R.string.pocket_backdrop_waves), getString(R.string.pocket_backdrop_stars),
-                getString(R.string.pocket_backdrop_black)};
-        addChoice(getString(R.string.pocket_set_backdrop), getString(R.string.pocket_set_backdrop_sub), backdropLabels,
-                () -> indexOf(backdropValues, PocketPrefs.backdrop(this)),
+                    com.limelight.pocket.ui.Skin.keepLook(this);
+                    // The second colour goes along with the new one until another is picked
+                    prefs().edit().putInt(PocketPrefs.KEY_ACCENT, accents[index])
+                            .putInt(com.limelight.pocket.ui.Skin.KEY_ACCENT2, 0).apply();
+                    wearLook();
+                }, getString(R.string.pocket_look_themes_own));
+        accent.look = true;
+        accent.colors = accents;
+        final int[] seconds = new int[accents.length + 1];
+        final String[] secondLabels = new String[accents.length + 1];
+        secondLabels[0] = getString(R.string.pocket_accent2_auto);
+        for (int i = 0; i < accents.length; i++) {
+            seconds[i + 1] = accents[i];
+            secondLabels[i + 1] = getString(ACCENT_NAMES[i]);
+        }
+        Row second = addChoice(getString(R.string.pocket_set_accent2), getString(R.string.pocket_set_accent2_sub),
+                secondLabels,
+                () -> {
+                    int current = com.limelight.pocket.ui.Skin.accent2Choice(this);
+                    for (int i = 0; i < seconds.length; i++) {
+                        if (seconds[i] == current) {
+                            return i;
+                        }
+                    }
+                    return -1;
+                },
                 index -> {
-                    prefs().edit().putString(PocketPrefs.KEY_BACKDROP, backdropValues[index]).apply();
-                    getIntent().putExtra("tab", currentTab);
-                    rowsContainer.postDelayed(this::recreate, 250);
-                }, null);
+                    com.limelight.pocket.ui.Skin.keepLook(this);
+                    prefs().edit().putInt(com.limelight.pocket.ui.Skin.KEY_ACCENT2, seconds[index]).apply();
+                    wearLook();
+                }, getString(R.string.pocket_look_themes_own));
+        second.look = true;
+        second.colors = seconds;
+        addChoice(getString(R.string.pocket_set_backdrop), getString(R.string.pocket_set_backdrop_sub), backdropNames(),
+                () -> indexOf(BACKDROPS, PocketPrefs.backdrop(this)),
+                index -> {
+                    com.limelight.pocket.ui.Skin.keepLook(this);
+                    prefs().edit().putString(PocketPrefs.KEY_BACKDROP, BACKDROPS[index]).apply();
+                    wearLook();
+                }, null).look = true;
+
+        addHeader(R.string.pocket_look_material, "LAYERS");
+        if (com.limelight.pocket.ui.LiveGlass.supported()) {
+            // How much of what's behind comes through, and how blurred
+            addChoice(getString(R.string.pocket_set_glass), getString(R.string.pocket_set_glass_sub),
+                    new String[]{getString(R.string.pocket_glass_solid), getString(R.string.pocket_glass_clear),
+                            getString(R.string.pocket_glass_frost), getString(R.string.pocket_glass_deep)},
+                    () -> com.limelight.pocket.ui.Skin.glass(this),
+                    index -> {
+                        com.limelight.pocket.ui.Skin.setGlass(this, index);
+                        wearLook();
+                    }, null).look = true;
+        }
+        addChoice(getString(R.string.pocket_set_surface), getString(R.string.pocket_set_surface_sub),
+                names(com.limelight.pocket.ui.PocketTheme.SURFACE_NAMES),
+                () -> indexOf(com.limelight.pocket.ui.Skin.SURFACES, com.limelight.pocket.ui.Skin.surfaceChoice(this)),
+                index -> {
+                    com.limelight.pocket.ui.Skin.keepLook(this);
+                    prefs().edit().putString(com.limelight.pocket.ui.Skin.KEY_SURFACE,
+                            com.limelight.pocket.ui.Skin.SURFACES[index]).apply();
+                    wearLook();
+                }, null).look = true;
+        addChoice(getString(R.string.pocket_set_select), getString(R.string.pocket_set_select_sub),
+                names(com.limelight.pocket.ui.PocketTheme.SELECT_NAMES),
+                () -> indexOf(com.limelight.pocket.ui.Skin.SELECTS, com.limelight.pocket.ui.Skin.selectChoice(this)),
+                index -> {
+                    com.limelight.pocket.ui.Skin.keepLook(this);
+                    prefs().edit().putString(com.limelight.pocket.ui.Skin.KEY_SELECT,
+                            com.limelight.pocket.ui.Skin.SELECTS[index]).apply();
+                    wearLook();
+                }, null).look = true;
+        String[] cornerLabels = {getString(R.string.horizon_density_classic),
+                getString(R.string.horizon_corners_sharp), getString(R.string.horizon_corners_soft)};
+        addChoice(getString(R.string.horizon_corners_title), getString(R.string.horizon_corners_sub),
+                cornerLabels, () -> com.limelight.pocket.ui.HorizonAppearance.corners(this),
+                index -> {
+                    prefs().edit().putInt(com.limelight.pocket.ui.HorizonAppearance.KEY_CORNERS, index).apply();
+                    wearLook();
+                }, null).look = true;
+
+        addHeader(R.string.pocket_look_type, "TEXT");
         // T09: the typeface. The device's own font suits scripts Inter doesn't cover (Arabic...)
         final String[] typefaceLabels = {getString(R.string.horizon_typeface_inter),
                 getString(R.string.horizon_typeface_system), getString(R.string.horizon_typeface_condensed)};
@@ -1315,8 +1751,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> indexOf(com.limelight.pocket.ui.PocketFonts.TYPEFACES, com.limelight.pocket.ui.PocketFonts.chosen(this)),
                 index -> {
                     com.limelight.pocket.ui.PocketFonts.choose(this, com.limelight.pocket.ui.PocketFonts.TYPEFACES[index]);
-                    getIntent().putExtra("tab", currentTab);
-                    rowsContainer.postDelayed(this::recreate, 250);
+                    buildAgain(250);
                 }, null);
         final int[] scaleValues = {75, 80, 85, 90, 100, 110, 120};
         final String[] scaleLabels = new String[scaleValues.length];
@@ -1336,44 +1771,38 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 index -> {
                     prefs().edit().putInt(PocketPrefs.KEY_UI_SCALE, scaleValues[index]).apply();
                     // Rebuild this screen at the new size; the others follow when you go back
-                    getIntent().putExtra("tab", currentTab);
-                    rowsContainer.postDelayed(this::recreate, 350);
+                    buildAgain(350);
                 }, null);
 
-        addHeader(R.string.pocket_s2_motion, "SPARKLE");
+        addHeader(R.string.pocket_look_moves, "SPARKLE");
         // The user's own setting; when Android's "Remove animations" is on, the row says why
         // nothing moves (S10: reduced motion is honoured everywhere)
         addToggle(getString(R.string.pocket_set_animations), PocketPrefs.systemMotionAllowed(this)
                         ? getString(R.string.pocket_set_animations_sub) : getString(R.string.horizon_motion_system_off),
                 () -> PocketPrefs.animationsPreferred(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_ANIMATIONS, value).apply());
-        addToggle(getString(R.string.pocket_set_intro), getString(R.string.pocket_set_intro_sub),
-                () -> PocketPrefs.introAnimation(this),
-                value -> prefs().edit().putBoolean(PocketPrefs.KEY_INTRO, value).apply());
         final String[] focusValues = {PocketPrefs.FOCUS_RING_ZOOM, PocketPrefs.FOCUS_RING, PocketPrefs.FOCUS_ZOOM};
         final String[] focusLabels = {getString(R.string.pocket_focus_ring_zoom), getString(R.string.pocket_focus_ring),
                 getString(R.string.pocket_focus_zoom)};
         addChoice(getString(R.string.pocket_set_focus_style), getString(R.string.pocket_set_focus_style_sub), focusLabels,
                 () -> indexOf(focusValues, PocketPrefs.focusStyle(this)),
                 index -> prefs().edit().putString(PocketPrefs.KEY_FOCUS_STYLE, focusValues[index]).apply(), null);
-        if (com.limelight.pocket.ui.LiveGlass.supported()) {
-            addToggle(getString(R.string.pocket_set_frost), getString(R.string.pocket_set_frost_sub),
-                    () -> PocketPrefs.frost(this),
-                    value -> {
-                        PocketPrefs.setFrost(this, value);
-                        getIntent().putExtra("tab", currentTab);
-                        rowsContainer.postDelayed(this::recreate, 300);
-                    });
-        }
-        if (com.limelight.pocket.ui.LiveGlass.supported()) {
-            addToggle(getString(R.string.pocket_set_live_glass), getString(R.string.pocket_set_live_glass_sub),
-                    () -> PocketPrefs.liveGlass(this),
-                    value -> {
-                        prefs().edit().putBoolean(PocketPrefs.KEY_LIVE_GLASS, value).apply();
-                        getIntent().putExtra("tab", currentTab);
-                        rowsContainer.postDelayed(this::recreate, 300);
-                    });
-        }
+
+        addHeader(R.string.pocket_look_boot, "STAR");
+        addToggle(getString(R.string.pocket_set_intro), getString(R.string.pocket_set_intro_sub),
+                () -> PocketPrefs.introAnimation(this),
+                value -> prefs().edit().putBoolean(PocketPrefs.KEY_INTRO, value).apply());
+        int bootRows = mark();
+        final String[] bootStyles = {PocketPrefs.BOOT_NEXUS, PocketPrefs.BOOT_CLASSIC, PocketPrefs.BOOT_QUICK};
+        addChoice(getString(R.string.pocket_set_boot_style), getString(R.string.pocket_set_boot_style_sub),
+                new String[]{getString(R.string.pocket_boot_nexus), getString(R.string.pocket_boot_classic),
+                        getString(R.string.pocket_boot_quick)},
+                () -> indexOf(bootStyles, PocketPrefs.bootStyle(this)),
+                index -> prefs().edit().putString(PocketPrefs.KEY_BOOT_STYLE, bootStyles[index]).apply(), null);
+        press(R.string.pocket_det_play);
+        addAction(getString(R.string.pocket_set_boot_play), getString(R.string.pocket_set_boot_play_sub), null,
+                () -> previewBoot(PocketPrefs.bootStyle(this)));
+        showWhen(bootRows, () -> PocketPrefs.introAnimation(this));
 
         addHeader(R.string.pocket_s2_haptics, "VIBRATE");
         addToggle(getString(R.string.pocket_set_haptics), getString(R.string.pocket_set_haptics_sub),
@@ -1389,67 +1818,17 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     com.limelight.pocket.ui.PocketUi.haptic(this, com.limelight.pocket.ui.PocketUi.HAPTIC_HEAVY);
                 }, null);
         showWhen(strengthRow, () -> PocketPrefs.hapticsEnabled(this));
-
-        addHeader(R.string.pocket_header_sounds, "VOLUME_UP");
-        addToggle(getString(R.string.pocket_set_sounds), getString(R.string.pocket_set_sounds_sub),
-                () -> PocketPrefs.uiSounds(this),
-                value -> {
-                    prefs().edit().putBoolean(PocketPrefs.KEY_UI_SOUNDS, value).apply();
-                    if (value) {
-                        PocketSounds.preload(this);
-                    }
-                });
-        int soundRows = mark();
-        final String[] styleLabels = {getString(R.string.pocket_sound_glass), getString(R.string.pocket_sound_soft),
-                getString(R.string.pocket_sound_crisp), getString(R.string.pocket_sound_retro),
-                getString(R.string.pocket_sound_pop), getString(R.string.pocket_sound_aurora),
-                getString(R.string.pocket_sound_crystal), getString(R.string.pocket_sound_tactile)};
-        addChoice(getString(R.string.pocket_set_sound_style), getString(R.string.pocket_set_sound_style_sub), styleLabels,
-                () -> PocketPrefs.soundStyleIndex(this),
-                index -> {
-                    prefs().edit().putString(PocketPrefs.KEY_SOUND_STYLE, PocketPrefs.SOUND_STYLES[index]).apply();
-                    PocketSounds.reload(this);
-                    // Let the new set load, then play a sample of it
-                    rowsContainer.postDelayed(() -> PocketSounds.preview(this, PocketSounds.CATEGORY_MENU), 260);
-                }, null);
-        addSlider(getString(R.string.pocket_set_vol_master), getString(R.string.pocket_set_vol_master_sub),
-                PocketPrefs.KEY_VOL_MASTER, PocketSounds.CATEGORY_MENU);
-        beginFold(getString(R.string.pocket_s2_levels), "SLIDERS");
-        addSlider(getString(R.string.pocket_set_vol_nav), getString(R.string.pocket_set_vol_nav_sub),
-                PocketPrefs.KEY_VOL_NAV, PocketSounds.CATEGORY_NAV);
-        addSlider(getString(R.string.pocket_set_vol_menu), getString(R.string.pocket_set_vol_menu_sub),
-                PocketPrefs.KEY_VOL_MENU, PocketSounds.CATEGORY_MENU);
-        addSlider(getString(R.string.pocket_set_vol_boot), getString(R.string.pocket_set_vol_boot_sub),
-                PocketPrefs.KEY_VOL_BOOT, PocketSounds.CATEGORY_BOOT);
-        endFold();
-        showWhen(soundRows, () -> PocketPrefs.uiSounds(this));
-
-        addHeader(R.string.pocket_s2_music, "MUSIC");
-        final String[] musicLabels = {getString(R.string.pocket_off), getString(R.string.pocket_music_ambient),
-                getString(R.string.pocket_music_file)};
-        addChoice(getString(R.string.pocket_set_music), getString(R.string.pocket_set_music_sub), musicLabels,
-                () -> java.util.Arrays.asList(PocketMusic.MODES).indexOf(PocketMusic.mode(this)),
-                index -> {
-                    PocketMusic.setMode(this, PocketMusic.MODES[index]);
-                    if (PocketMusic.MODE_FILE.equals(PocketMusic.MODES[index])
-                            && !prefs().contains(PocketMusic.KEY_URI)) {
-                        pickMusic();
-                    }
-                }, null);
-        int musicVolume = mark();
-        final String[] volumeLabels = new String[11];
-        for (int i = 0; i <= 10; i++) {
-            volumeLabels[i] = (i * 10) + "%";
-        }
-        addChoice(getString(R.string.pocket_set_music_volume), getString(R.string.pocket_set_music_volume_sub), volumeLabels,
-                () -> Math.round(PocketMusic.volume(this) / 10f),
-                index -> PocketMusic.setVolume(this, index * 10), null);
-        showWhen(musicVolume, () -> !PocketMusic.MODE_OFF.equals(PocketMusic.mode(this)));
-        int musicFile = mark();
-        addAction(getString(R.string.pocket_set_music_pick), getString(R.string.pocket_set_music_pick_sub), null,
-                this::pickMusic);
-        showWhen(musicFile, () -> PocketMusic.MODE_FILE.equals(PocketMusic.mode(this)));
     }
+
+    private String[] backdropNames() {
+        String[] out = new String[BACKDROPS.length];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = getString(com.limelight.pocket.ui.PocketTheme.backdropName(BACKDROPS[i]));
+        }
+        return out;
+    }
+
+    // ---- Library ----------------------------------------------------------------------------
 
     /** The game library: layout, sorting, art. */
     private void buildLibraryTab() {
@@ -1469,11 +1848,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addChoice(getString(R.string.horizon_density_title), getString(R.string.horizon_density_sub),
                 densityLabels, () -> com.limelight.pocket.ui.HorizonAppearance.density(this),
                 index -> prefs().edit().putInt(com.limelight.pocket.ui.HorizonAppearance.KEY_DENSITY, index).apply(), null);
-        String[] cornerLabels = {getString(R.string.horizon_density_classic),
-                getString(R.string.horizon_corners_sharp), getString(R.string.horizon_corners_soft)};
-        addChoice(getString(R.string.horizon_corners_title), getString(R.string.horizon_corners_sub),
-                cornerLabels, () -> com.limelight.pocket.ui.HorizonAppearance.corners(this),
-                index -> prefs().edit().putInt(com.limelight.pocket.ui.HorizonAppearance.KEY_CORNERS, index).apply(), null);
 
         addHeader(R.string.pocket_header_library, "LIST");
         addChoice(getString(R.string.pocket_set_sort), getString(R.string.pocket_set_sort_sub),
@@ -1537,6 +1911,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     null);
         }
         showWhen(logoRow, () -> PocketArt.logosForNames(this));
+        press(R.string.pocket_det_clear);
         addAction(getString(R.string.pocket_set_clear_art), getString(R.string.pocket_set_clear_art_sub), null, () -> {
             PocketArt.clearAll(this);
             PocketSounds.play(this, PocketSounds.TOGGLE_OFF);
@@ -1572,6 +1947,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     });
                 });
         if (CocoonLink.folder(this) != null) {
+            press(R.string.pocket_det_stop);
             addAction(getString(R.string.pocket_cocoon_stop), getString(R.string.pocket_cocoon_stop_sub), null, () -> {
                 CocoonLink.stop(this);
                 PocketSounds.play(this, PocketSounds.TOGGLE_OFF);
@@ -1585,12 +1961,15 @@ public class QuickSettingsActivity extends ConsoleActivity {
                         value ? PocketAction.ANDROID_HOME : PocketAction.GUIDE));
     }
 
-    /** Accounts, the device, and the advanced things. */
+    // ---- System -----------------------------------------------------------------------------
+
     /** Where the update is (checking, downloading 40%...), shown on its row. */
     private String updateStatus;
 
+    /** Updates, the device, backups, accounts. */
     private void buildSystemTab() {
         addHeader(R.string.pocket_upd_header, "DOWNLOAD");
+        press(R.string.pocket_det_check);
         addAction(getString(R.string.pocket_upd_check), getString(R.string.pocket_upd_check_sub, Updater.current()),
                 () -> updateStatus != null ? updateStatus
                         : Updater.knownNewer(this) != null ? getString(R.string.pocket_upd_ready_short)
@@ -1660,7 +2039,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addHeader(R.string.pocket_s2_backup, "BOX");
         addAction(getString(R.string.pocket_set_profiles), getString(R.string.pocket_set_profiles_sub), null,
                 () -> startActivity(new Intent(this, ProfilesActivity.class)));
+        press(R.string.pocket_det_save);
         addAction(getString(R.string.pocket_backup_title), getString(R.string.pocket_backup_sub), null, this::backup);
+        press(R.string.pocket_det_choose);
         addAction(getString(R.string.pocket_restore_title), getString(R.string.pocket_restore_sub), null, this::restore);
 
         addHeader(R.string.pocket_header_accounts, "USER");
@@ -1675,8 +2056,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> com.limelight.pocket.pclib.PcLibraryActivity.askToLink(this, this::refreshRows));
 
         addHeader(R.string.pocket_s2_setup, "RESTART");
+        press(R.string.pocket_det_apply);
         addAction(getString(R.string.pocket_set_rp6), getString(R.string.pocket_set_rp6_sub), null, () ->
-                new AlertDialog.Builder(this)
+                ConsoleActivity.showImmersive(new AlertDialog.Builder(this)
                         .setTitle(R.string.pocket_set_rp6)
                         .setMessage(R.string.pocket_rp6_confirm)
                         .setPositiveButton(R.string.pocket_apply, (d, w) -> {
@@ -1685,12 +2067,14 @@ public class QuickSettingsActivity extends ConsoleActivity {
                             refreshRows();
                         })
                         .setNegativeButton(android.R.string.cancel, null)
-                        .show());
+                        .create()));
+        press(R.string.pocket_det_start);
         addAction(getString(R.string.pocket_set_rerun_setup), getString(R.string.pocket_set_rerun_setup_sub), null, () -> {
             startActivity(new Intent(this, OnboardingActivity.class).putExtra(OnboardingActivity.EXTRA_RERUN, true));
             overridePendingTransition(R.anim.pocket_pop_enter, R.anim.pocket_pop_exit);
             finish();
         });
+        press(R.string.pocket_det_reset);
         addAction(getString(R.string.pocket_set_reset_tips), getString(R.string.pocket_set_reset_tips_sub), null, () -> {
             PocketPrefs.resetTips(this);
             PocketSounds.play(this, PocketSounds.TOGGLE_ON);
@@ -1702,8 +2086,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> BuildConfig.VERSION_NAME, null);
     }
 
-    // ---- Row builders -------------------------------------------------------------------
-
     // ---- Rows: an icon on each, cards per section, folds, rows shown only when they apply --
 
     private static final String ROW_TAG = "pocket_row";
@@ -1711,22 +2093,254 @@ public class QuickSettingsActivity extends ConsoleActivity {
     private static final int HIDDEN_BY_RULE = 2;
     /** The icon the next row gets (else the one its title has, else its section's). */
     private String nextIcon;
+    /** What A does on the next action, in a word (else "Open"). */
+    private int nextPress;
     private String sectionIcon = "SLIDERS";
+    private String section;
     private String iconBeforeFold;
     private java.util.Map<String, String> rowIcons;
     private final java.util.Map<String, Boolean> openFolds = new java.util.HashMap<>();
-    private final java.util.Map<View, Integer> hiddenBy = new java.util.HashMap<>();
-    private final List<Runnable> rules = new ArrayList<>();
+    private java.util.Map<View, Integer> hiddenBy = new java.util.HashMap<>();
+    private List<Runnable> rules = new ArrayList<>();
+    private java.util.Map<View, Row> rows = new java.util.LinkedHashMap<>();
+    /** The row the focus (or the last touch) is on; null: a category. */
+    private Row current;
+    private Row touchedRow;
+    /** This touch only looks at a row: the pane beside it has everything it can be set to. */
+    private boolean lookOnly;
     private int foldStart = -1;
     private String foldKey;
-    private ImageView foldChevron;
-    private TextView foldCount;
+    private Row foldRow;
     private int revealOrder;
     private TextView rowHelp;
     private CharSequence helpShown;
+    private int rowCount;
+
+    private interface PageFiller { void fill(SettingDetails.Page page); }
+
+    // What the buttons at the foot of the screen say on it
+    private static final int KIND_TAB = 0;
+    private static final int KIND_VALUE = 1;
+    private static final int KIND_SWITCH = 2;
+    private static final int KIND_OPENS = 3;
+    private static final int KIND_FOLD = 4;
+    private static final int KIND_PLAIN = 5;
+    /** The theme: left and right change it, A shows them all. */
+    private static final int KIND_THEME = 6;
+    private int hintsFor = -1;
+
+    /** A row: what it is, how it is set now, and what the pane beside the rows shows for it. */
+    private final class Row {
+        final LinearLayout view;
+        final String key = "row" + rowCount++;
+        final String title;
+        final String help;
+        final String icon;
+        final String section = QuickSettingsActivity.this.section;
+        final String fold = foldStart >= 0 ? foldKey : null;
+        final IconTile tile;
+        final TextView name;
+        int kind = KIND_PLAIN;
+        TextView value;
+        boolean quiet;
+        /** The value with its arrows; they show on the row you are on. */
+        LinearLayout group;
+        ImageView left;
+        ImageView right;
+        ImageView chevron;
+        SkinSwitch toggle;
+        PocketSlider slider;
+        /** How it is set, in words (null: it only opens something). */
+        TextGetter says;
+        PageFiller fill;
+        int press = R.string.pocket_det_open;
+        Runnable open;
+        boolean look;
+        int[] colors;
+
+        Row(LinearLayout view, String title, String help, String icon, IconTile tile, TextView name) {
+            this.view = view;
+            this.title = title;
+            this.help = help;
+            this.icon = icon;
+            this.tile = tile;
+            this.name = name;
+        }
+
+        /** A opens something instead of stepping to the next value. */
+        void opens(int press, Runnable open) {
+            this.press = press;
+            this.open = open;
+            view.setOnClickListener(v -> {
+                PocketSounds.play(QuickSettingsActivity.this, PocketSounds.SELECT);
+                open.run();
+            });
+        }
+
+        void wear() {
+            view.setBackground(rowInCard());
+            tile.wear(skin);
+            name.setTextColor(skin.words(skin.text));
+            if (value != null) {
+                value.setTextColor(skin.words(quiet ? skin.soft : skin.text));
+            }
+            android.content.res.ColorStateList arrows = skin.words(skin.faint);
+            for (ImageView arrow : new ImageView[]{left, right, chevron}) {
+                if (arrow != null) {
+                    arrow.setImageTintList(arrows);
+                }
+            }
+            if (toggle != null) {
+                toggle.wear(skin);
+            }
+            if (slider != null) {
+                slider.wear(skin);
+            }
+        }
+
+        /** Without the pane the arrows are always there (to be touched); with it, on the lit row. */
+        void lit(boolean on, boolean animate) {
+            if (group == null || !paneShown) {
+                return;
+            }
+            boolean rtl = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            float rest = on ? 0f : (rtl ? -1 : 1) * dp(ARROW_DP - 4);
+            float alpha = on ? 1f : 0f;
+            if (animate && PocketPrefs.animationsEnabled(QuickSettingsActivity.this)) {
+                group.animate().translationX(rest).setStartDelay(0).setDuration(on ? 300 : 180)
+                        .setInterpolator(com.limelight.pocket.ui.PocketMotion.DECELERATE).start();
+                left.animate().alpha(alpha).setStartDelay(0).setDuration(160).start();
+                right.animate().alpha(alpha).setStartDelay(0).setDuration(160).start();
+            }
+            else {
+                group.setTranslationX(rest);
+                left.setAlpha(alpha);
+                right.setAlpha(alpha);
+            }
+        }
+
+        SettingDetails.Page page() {
+            SettingDetails.Page p = new SettingDetails.Page(key, icon, title, help);
+            p.look = look;
+            p.colors = colors;
+            if (open != null) {
+                p.press = getString(press);
+                p.open = open;
+            }
+            if (fill != null) {
+                fill.fill(p);
+            }
+            return p;
+        }
+    }
+
+    private static final int ARROW_DP = 20;
 
     private void icon(String name) {
         nextIcon = name;
+    }
+
+    private void press(int word) {
+        nextPress = word;
+    }
+
+    // ---- The pane beside the rows ---------------------------------------------------------------
+
+    /** What the row (or the category) you are on is, and everything it can be. */
+    private void showDetails() {
+        if (details == null) {
+            return;
+        }
+        if (current == null) {
+            showCategory();
+            return;
+        }
+        if (paneShown) {
+            details.show(current.page());
+        }
+        hints(current.kind);
+    }
+
+    /** On a category: what is in it, and how its main settings are set. */
+    private void showCategory() {
+        current = null;
+        if (paneShown) {
+            SettingDetails.Page p = new SettingDetails.Page("tab" + currentTab, TAB_ICONS[currentTab],
+                    getString(TAB_NAMES[currentTab]), getString(TAB_ABOUT[currentTab]));
+            List<Row> shown = new ArrayList<>();
+            for (Row r : rows.values()) {
+                if (r.view.getVisibility() == View.VISIBLE && r.kind != KIND_FOLD) {
+                    shown.add(r);
+                }
+            }
+            p.facts = facts(shown, 6);
+            details.show(p);
+        }
+        hints(KIND_TAB);
+    }
+
+    private static String[][] facts(List<Row> of, int most) {
+        List<String[]> out = new ArrayList<>();
+        for (Row r : of) {
+            String says = r.says != null ? r.says.get() : null;
+            if (!TextUtils.isEmpty(says) && out.size() < most) {
+                out.add(new String[]{r.title, says});
+            }
+        }
+        return out.toArray(new String[0][]);
+    }
+
+    /** The focus (or a finger) is on this row now. */
+    private void on(Row r) {
+        current = r;
+        if (paneShown) {
+            details.show(r.page());
+        }
+        else {
+            showHelp(r.help);
+        }
+        hints(r.kind);
+    }
+
+    /** With no focus to show (touch), the row last touched keeps a quiet tint. */
+    private void touched(Row r) {
+        if (touchedRow != null && touchedRow != r) {
+            touchedRow.view.setSelected(false);
+        }
+        touchedRow = r;
+        if (r != null) {
+            r.view.setSelected(true);
+        }
+    }
+
+    private void hints(int kind) {
+        if (hintsFor == kind) {
+            return;
+        }
+        hintsFor = kind;
+        Hint back = hintB(this, R.string.pocket_hint_back);
+        Hint tab = hintShoulders(this, R.string.pocket_set_hint_category);
+        Hint jump = hintTriggers(this, R.string.pocket_set_hint_section);
+        switch (kind) {
+            case KIND_VALUE:
+                setHints(hintSides(this, R.string.pocket_hint_change), back, tab, jump);
+                break;
+            case KIND_THEME:
+                setHints(hintA(this, R.string.pocket_themes_browse), hintSides(this, R.string.pocket_hint_change), back, tab);
+                break;
+            case KIND_SWITCH:
+                setHints(hintA(this, R.string.pocket_set_hint_switch), back, tab, jump);
+                break;
+            case KIND_PLAIN:
+                setHints(back, tab, jump);
+                break;
+            case KIND_FOLD:
+                setHints(hintA(this, R.string.pocket_set_hint_fold), back, tab, jump);
+                break;
+            default:
+                setHints(hintA(this, R.string.pocket_hint_open), back, tab, jump);
+                break;
+        }
     }
 
     /** A section title; its rows without an icon of their own take this one. */
@@ -1785,10 +2399,12 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_set_usb_tether, "GEAR",
                     // Look and sound
                     R.string.pocket_set_theme, "PALETTE", R.string.pocket_set_accent, "DROP",
-                    R.string.pocket_set_backdrop, "PHOTO", R.string.horizon_typeface, "TEXT",
+                    R.string.pocket_set_accent2, "DROP", R.string.pocket_set_backdrop, "PHOTO",
+                    R.string.pocket_set_glass, "SPARKLE", R.string.pocket_set_surface, "LAYERS",
+                    R.string.pocket_set_select, "TARGET", R.string.horizon_typeface, "TEXT",
                     R.string.pocket_set_ui_scale, "EXPAND", R.string.pocket_set_animations, "PLAY",
-                    R.string.pocket_set_intro, "STAR", R.string.pocket_set_focus_style, "TARGET",
-                    R.string.pocket_set_frost, "LAYERS", R.string.pocket_set_live_glass, "SPARKLE",
+                    R.string.pocket_set_intro, "STAR", R.string.pocket_set_boot_style, "SPARKLE",
+                    R.string.pocket_set_boot_play, "PLAY", R.string.pocket_set_focus_style, "GAME_BAR",
                     R.string.pocket_set_haptics, "VIBRATE", R.string.pocket_set_haptic_strength, "SLIDERS",
                     R.string.pocket_set_sounds, "VOLUME_UP", R.string.pocket_set_sound_style, "MUSIC",
                     R.string.pocket_set_vol_master, "VOLUME_UP", R.string.pocket_set_vol_nav, "VOLUME_DOWN",
@@ -1876,18 +2492,17 @@ public class QuickSettingsActivity extends ConsoleActivity {
     /** A row that opens to show the rows after it (until endFold): what is changed less often. */
     private void beginFold(String title, String icon) {
         nextIcon = icon;
-        LinearLayout row = newRow(title, null);
-        TextView count = valueText();
-        count.setMinWidth(0);
-        count.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text_dim));
-        count.setPaddingRelative(dp(10), 0, dp(2), 0);
-        row.addView(count);
-        ImageView chev = chevron(R.drawable.ic_chevron_right);
-        row.addView(chev);
-        rowsContainer.addView(row);
+        Row r = newRow(title, null);
+        r.kind = KIND_FOLD;
+        r.quiet = true;
+        r.value = valueText(true);
+        r.value.setPaddingRelative(dp(10), 0, dp(4), 0);
+        r.view.addView(r.value);
+        r.chevron = chevron(R.drawable.ic_chevron_right, ARROW_DP);
+        r.view.addView(r.chevron);
+        r.wear();
         foldKey = title;
-        foldChevron = chev;
-        foldCount = count;
+        foldRow = r;
         foldStart = rowsContainer.getChildCount();
         iconBeforeFold = sectionIcon;
         sectionIcon = icon;
@@ -1897,31 +2512,30 @@ public class QuickSettingsActivity extends ConsoleActivity {
         if (foldStart < 0) {
             return;
         }
-        final View row = rowsContainer.getChildAt(foldStart - 1);
+        final Row r = foldRow;
         final List<View> kids = new ArrayList<>();
-        int rows = 0;
+        final List<Row> inside = new ArrayList<>();
         for (int i = foldStart; i < rowsContainer.getChildCount(); i++) {
             View kid = rowsContainer.getChildAt(i);
             kids.add(kid);
             if (ROW_TAG.equals(kid.getTag())) {
-                rows++;
+                inside.add(rows.get(kid));
                 // Inside a fold: set in a little
-                kid.setPaddingRelative(kid.getPaddingStart() + dp(16), kid.getPaddingTop(),
+                kid.setPaddingRelative(kid.getPaddingStart() + dp(14), kid.getPaddingTop(),
                         kid.getPaddingEnd(), kid.getPaddingBottom());
             }
         }
         final String key = foldKey;
-        final ImageView chev = foldChevron;
-        foldCount.setText(String.valueOf(rows));
+        r.value.setText(String.valueOf(inside.size()));
         final Runnable apply = () -> {
             boolean open = Boolean.TRUE.equals(openFolds.get(key));
             for (View kid : kids) {
                 setHidden(kid, HIDDEN_BY_FOLD, !open);
             }
         };
-        chev.setRotation(Boolean.TRUE.equals(openFolds.get(key)) ? 90f : 0f);
+        r.chevron.setRotation(Boolean.TRUE.equals(openFolds.get(key)) ? 90f : 0f);
         apply.run();
-        row.setOnClickListener(v -> {
+        final Runnable turn = () -> {
             boolean open = !Boolean.TRUE.equals(openFolds.get(key));
             openFolds.put(key, open);
             PocketSounds.play(this, open ? PocketSounds.OPEN : PocketSounds.BACK);
@@ -1929,17 +2543,27 @@ public class QuickSettingsActivity extends ConsoleActivity {
             revealOrder = 0;
             apply.run();
             if (PocketPrefs.animationsEnabled(this)) {
-                chev.animate().rotation(open ? 90f : 0f).setDuration(260)
+                r.chevron.animate().rotation(open ? 90f : 0f).setDuration(260)
                         .setInterpolator(com.limelight.pocket.ui.Spring.POP).start();
             }
             else {
-                chev.setRotation(open ? 90f : 0f);
+                r.chevron.setRotation(open ? 90f : 0f);
             }
             if (open) {
-                rowsContainer.postDelayed(() -> scrollToShow(row, kids), 40);
+                rowsContainer.postDelayed(() -> scrollToShow(r.view, kids), 40);
             }
-        });
+            showDetails();
+        };
+        // The pane tells what is inside before it is opened
+        r.fill = page -> {
+            page.value = getResources().getQuantityString(R.plurals.pocket_find_count, inside.size(), inside.size());
+            page.facts = facts(inside, 6);
+            page.press = getString(Boolean.TRUE.equals(openFolds.get(key)) ? R.string.pocket_det_hide : R.string.pocket_det_show);
+            page.open = turn;
+        };
+        r.view.setOnClickListener(v -> turn.run());
         foldStart = -1;
+        foldKey = null;
         sectionIcon = iconBeforeFold;
     }
 
@@ -1963,9 +2587,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
         }
     }
 
-    /** What the row you are on does, at the foot of the screen. */
+    /** What the row you are on does, at the foot of the screen (where there is no room for the pane). */
     private void showHelp(CharSequence text) {
-        if (rowHelp == null || TextUtils.equals(text, helpShown)) {
+        if (rowHelp == null || paneShown || TextUtils.equals(text, helpShown)) {
             return;
         }
         helpShown = text;
@@ -1986,245 +2610,24 @@ public class QuickSettingsActivity extends ConsoleActivity {
         }
     }
 
-    /** A row on a card: clear, so the card and the focus light show through. */
+    /** A row on a card: clear, so the card and the light that follows focus show through. */
     private android.graphics.drawable.Drawable rowInCard() {
-        android.graphics.drawable.GradientDrawable pressed = new android.graphics.drawable.GradientDrawable();
-        pressed.setCornerRadius(12 * getResources().getDisplayMetrics().density);
-        pressed.setColor(0x1FFFFFFF);
+        float radius = skin.corner(12) * getResources().getDisplayMetrics().density;
         android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
         states.addState(new int[]{android.R.attr.state_focused}, new android.graphics.drawable.ColorDrawable(0));
-        states.addState(new int[]{android.R.attr.state_pressed}, pressed);
+        states.addState(new int[]{android.R.attr.state_pressed}, tint(0x1FFFFFFF, radius));
+        states.addState(new int[]{android.R.attr.state_selected}, tint(0x12FFFFFF, radius));
         states.addState(new int[]{}, new android.graphics.drawable.ColorDrawable(0));
         states.setExitFadeDuration(200);
         return states;
     }
 
-    private static boolean isLit(View v) {
-        for (int s : v.getDrawableState()) {
-            if (s == android.R.attr.state_focused) {
-                return true;
-            }
-        }
-        return false;
+    private static android.graphics.drawable.Drawable tint(int color, float radius) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(radius);
+        g.setColor(color);
+        return g;
     }
-
-    /** A row's icon on a small tile; dark on the lit row. */
-    private static final class RowIcon extends View {
-        private final String name;
-        private final int tint;
-        private final android.graphics.Paint tile = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Paint ink = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.RectF box = new android.graphics.RectF();
-
-        RowIcon(Context context, String name, int tint) {
-            super(context);
-            this.name = name;
-            this.tint = tint;
-            setDuplicateParentStateEnabled(true);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        @Override
-        protected void drawableStateChanged() {
-            super.drawableStateChanged();
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(android.graphics.Canvas canvas) {
-            boolean lit = isLit(this);
-            float w = getWidth();
-            float h = getHeight();
-            float r = Math.min(w, h) * 0.32f;
-            box.set(0, 0, w, h);
-            tile.setColor(lit ? 0x24000000 : com.limelight.pocket.ui.PocketTheme.withAlpha(tint, 0x2A));
-            canvas.drawRoundRect(box, r, r, tile);
-            com.limelight.pocket.ui.PocketIcons.draw(canvas, name, w / 2f, h / 2f, Math.min(w, h) * 0.62f,
-                    lit ? 0xFF000000 : 0xF5FFFFFF, ink);
-        }
-    }
-
-    /** On / off: a small switch whose knob slides across (with a little bounce) as the track fills. */
-    private static final class RowSwitch extends View {
-        private final int accent;
-        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.RectF track = new android.graphics.RectF();
-        private boolean on;
-        private boolean set;
-        private float pos;
-        private android.animation.ValueAnimator anim;
-
-        RowSwitch(Context context, int accent) {
-            super(context);
-            this.accent = accent | 0xFF000000;
-            setDuplicateParentStateEnabled(true);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        void setOn(boolean value, boolean animate) {
-            if (set && value == on) {
-                return;
-            }
-            boolean first = !set;
-            set = true;
-            on = value;
-            float to = value ? 1f : 0f;
-            if (anim != null) {
-                anim.cancel();
-            }
-            if (first || !animate) {
-                pos = to;
-                invalidate();
-                return;
-            }
-            anim = android.animation.ValueAnimator.ofFloat(pos, to);
-            anim.setDuration(320);
-            anim.setInterpolator(new android.view.animation.OvershootInterpolator(1.6f));
-            anim.addUpdateListener(a -> {
-                pos = (float) a.getAnimatedValue();
-                invalidate();
-            });
-            anim.start();
-        }
-
-        @Override
-        protected void drawableStateChanged() {
-            super.drawableStateChanged();
-            invalidate();
-        }
-
-        private static int mix(int a, int b, float t) {
-            t = Math.max(0f, Math.min(1f, t));
-            int aa = a >>> 24, ar = (a >> 16) & 0xFF, ag = (a >> 8) & 0xFF, ab = a & 0xFF;
-            int ba = b >>> 24, br = (b >> 16) & 0xFF, bg = (b >> 8) & 0xFF, bb = b & 0xFF;
-            return (Math.round(aa + (ba - aa) * t) << 24) | (Math.round(ar + (br - ar) * t) << 16)
-                    | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
-        }
-
-        private static boolean light(int c) {
-            int r = (c >> 16) & 0xFF;
-            int g = (c >> 8) & 0xFF;
-            int b = c & 0xFF;
-            return (r * 299 + g * 587 + b * 114) / 1000 > 150;
-        }
-
-        @Override
-        protected void onDraw(android.graphics.Canvas canvas) {
-            boolean lit = isLit(this);
-            float w = getWidth();
-            float h = getHeight();
-            float th = Math.min(h, w * 0.58f);
-            float top = (h - th) / 2f;
-            track.set(0, top, w, top + th);
-            float t = Math.max(0f, Math.min(1f, pos));
-            int offColor = lit ? 0x33000000 : 0x33FFFFFF;
-            int onColor = lit ? 0xF0000000 : accent;
-            paint.setColor(mix(offColor, onColor, t));
-            canvas.drawRoundRect(track, th / 2f, th / 2f, paint);
-            float knob = th / 2f - th * 0.13f;
-            float cx = th / 2f + (w - th) * pos;
-            if (getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) {
-                cx = w - cx;
-            }
-            paint.setColor(lit ? 0xFFFFFFFF : mix(0xFFF2F2F2, light(accent) ? 0xFF0A0A0C : 0xFFFFFFFF, t));
-            canvas.drawCircle(cx, h / 2f, knob, paint);
-        }
-    }
-
-    /** Each section's rows on one rounded card with hairlines between them, under the focus light. */
-    private static final class RowCards extends android.graphics.drawable.Drawable {
-        private final ViewGroup host;
-        private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Paint edge = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Paint hair = new android.graphics.Paint();
-        private final android.graphics.RectF box = new android.graphics.RectF();
-        private final float density;
-
-        RowCards(ViewGroup host) {
-            this.host = host;
-            density = host.getResources().getDisplayMetrics().density;
-            edge.setStyle(android.graphics.Paint.Style.STROKE);
-            edge.setStrokeWidth(Math.max(1f, density * 0.7f));
-            edge.setColor(0x1AFFFFFF);
-            hair.setStrokeWidth(Math.max(1f, density * 0.6f));
-            hair.setColor(0x14FFFFFF);
-        }
-
-        private static boolean isRow(View v) {
-            return v.getVisibility() == View.VISIBLE && ROW_TAG.equals(v.getTag());
-        }
-
-        @Override
-        public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas) {
-            float pad = 4 * density;
-            float radius = 16 * density;
-            int n = host.getChildCount();
-            View first = null;
-            View last = null;
-            for (int i = 0; i <= n; i++) {
-                View v = i < n ? host.getChildAt(i) : null;
-                if (v != null && isRow(v)) {
-                    if (first == null) {
-                        first = v;
-                    }
-                    last = v;
-                    continue;
-                }
-                if (v != null && v.getVisibility() != View.VISIBLE) {
-                    continue; // a hidden title does not split a card
-                }
-                if (first != null) {
-                    box.set(first.getLeft() - pad, first.getTop() - pad, first.getRight() + pad, last.getBottom() + pad);
-                    fill.setShader(new android.graphics.LinearGradient(0, box.top, 0, box.bottom,
-                            0x15FFFFFF, 0x0AFFFFFF, android.graphics.Shader.TileMode.CLAMP));
-                    canvas.drawRoundRect(box, radius, radius, fill);
-                    float e = edge.getStrokeWidth() / 2f;
-                    box.inset(e, e);
-                    canvas.drawRoundRect(box, radius - e, radius - e, edge);
-                }
-                first = null;
-                last = null;
-            }
-            // Hairlines between a card's rows, from where the text starts
-            boolean rtl = host.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            View prev = null;
-            for (int i = 0; i < n; i++) {
-                View v = host.getChildAt(i);
-                if (v.getVisibility() != View.VISIBLE) {
-                    continue;
-                }
-                if (!ROW_TAG.equals(v.getTag())) {
-                    prev = null;
-                    continue;
-                }
-                if (prev != null) {
-                    float y = v.getTop();
-                    float inset = v.getPaddingStart() + 40 * density;
-                    if (rtl) {
-                        canvas.drawLine(v.getLeft() + 12 * density, y, v.getRight() - inset, y, hair);
-                    }
-                    else {
-                        canvas.drawLine(v.getLeft() + inset, y, v.getRight() - 12 * density, y, hair);
-                    }
-                }
-                prev = v;
-            }
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-        }
-
-        @Override
-        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
-        }
-
-        @Override
-        public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
-        }
-    }
-
 
     /** One line typed with the controller's keyboard into a setting (then, maybe, the next). */
     private void askText(int title, int help, final String key, boolean secret, final Runnable then) {
@@ -2474,7 +2877,20 @@ public class QuickSettingsActivity extends ConsoleActivity {
             "checkbox_use_virtual_display", "checkbox_ultra_low_latency", "checkbox_enable_perf_overlay",
             "checkbox_enable_perf_overlay_lite", "checkbox_enable_rumble", "checkbox_flip_face_buttons",
             "checkbox_gamepad_motion_fallback", "checkbox_mouse_emulation", "checkbox_vibrate_fallback",
-            "seekbar_deadzone", "video_format", "pref_low_latency_frame_balance"));
+            "seekbar_deadzone", "video_format", "pref_low_latency_frame_balance", "checkbox_enable_audiofx",
+            "list_audio_config", "checkbox_host_audio"));
+
+    /** One setting of the full settings screen, as a row here. */
+    private void addOne(String key) {
+        for (AdvancedPrefs.Category cat : AdvancedPrefs.load(this)) {
+            for (AdvancedPrefs.Item it : cat.items) {
+                if (key.equals(it.key)) {
+                    addAdvancedRow(it);
+                    return;
+                }
+            }
+        }
+    }
 
     /**
      * Every setting of these groups of the full settings screen, as rows here (each group under
@@ -2590,17 +3006,18 @@ public class QuickSettingsActivity extends ConsoleActivity {
         TextView header = new TextView(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = rowsContainer.getChildCount() == 0 ? dp(2) : dp(18);
-        lp.bottomMargin = dp(8);
+        lp.topMargin = rowsContainer.getChildCount() == 0 ? dp(1) : dp(19);
+        lp.bottomMargin = dp(10);
         header.setLayoutParams(lp);
-        header.setPaddingRelative(dp(12), 0, dp(12), 0);
+        header.setPaddingRelative(dp(14), 0, dp(14), 0);
         header.setText(text);
         header.setAllCaps(true);
-        header.setLetterSpacing(0.16f);
+        header.setLetterSpacing(0.14f);
         header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        header.setTypeface(com.limelight.pocket.ui.PocketFonts.semibold());
-        header.setTextColor(0x8CFFFFFF);
+        header.setTypeface(PocketFonts.semibold());
+        header.setTextColor(0x99FFFFFF);
         rowsContainer.addView(header);
+        section = text;
         sectionIcon = "SLIDERS";
     }
 
@@ -2608,104 +3025,136 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addHeaderText(getString(text));
     }
 
-    private LinearLayout newRow(String title, String subtitle) {
+    /** A row with its icon and its title; what it can do is added by whoever asked for it. */
+    private Row newRow(String title, String subtitle) {
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.setMarginStart(dp(4));
-        lp.setMarginEnd(dp(4));
+        lp.setMarginStart(dp(RowCards.PAD_DP + 1));
+        lp.setMarginEnd(dp(RowCards.PAD_DP + 1));
         row.setLayoutParams(lp);
         row.setTag(ROW_TAG);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(42));
-        row.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
-        row.setBackground(rowInCard());
+        row.setMinimumHeight(dp(44));
+        row.setPaddingRelative(dp(9), dp(4), dp(9), dp(4));
         row.setFocusable(true);
         row.setClickable(true);
 
         // Every row with its icon, on a small tile
         String iconName = nextIcon != null ? nextIcon : iconFor(title);
         nextIcon = null;
-        RowIcon icon = new RowIcon(this, iconName != null ? iconName : sectionIcon,
-                com.limelight.pocket.ui.PocketTheme.accent(this));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(28), dp(28));
-        iconLp.setMarginEnd(dp(12));
-        row.addView(icon, iconLp);
-
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView titleView = new TextView(this);
-        titleView.setText(title);
-        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        titleView.setMaxLines(2);
-        titleView.setEllipsize(TextUtils.TruncateAt.END);
-        titleView.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text));
-        titleView.setDuplicateParentStateEnabled(true);
-        texts.setDuplicateParentStateEnabled(true);
-        texts.addView(titleView);
-
-        // What a row does is said once, at the foot of the screen, for the row you are on
-        TextView sub = null;
-        if (!TextUtils.isEmpty(subtitle)) {
-            sub = new TextView(this);
-            sub.setText(subtitle);
-            sub.setVisibility(View.GONE);
-            texts.addView(sub);
+        if (iconName == null) {
+            iconName = sectionIcon;
         }
-        row.addView(texts);
-        final TextView help = sub;
+        IconTile tile = new IconTile(this, skin, iconName, false);
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(29), dp(29));
+        iconLp.setMarginEnd(dp(12));
+        row.addView(tile, iconLp);
+
+        // What a row is for is said once, beside the rows, for the row you are on
+        TextView name = new TextView(this);
+        name.setText(title);
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        name.setTypeface(PocketFonts.medium());
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setDuplicateParentStateEnabled(true);
+        row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        final Row r = new Row(row, title, subtitle, iconName, tile, name);
         row.setOnFocusChangeListener((v, hasFocus) -> {
+            r.lit(hasFocus, true);
             if (hasFocus) {
                 PocketUi.tick(this);
-                showHelp(help != null ? help.getText() : null);
+                touched(null);
+                on(r);
             }
+        });
+        row.setOnKeyListener((v, keyCode, event) -> {
+            // Back to its category (not to whichever is nearest: that one would open)
+            if (keyCode != sideKey(v, false)) {
+                return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                tabs.get(currentTab).requestFocus();
+            }
+            return true;
         });
         row.setOnTouchListener((v, event) -> {
             if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
-                showHelp(help != null ? help.getText() : null);
+                // The first touch on a value shows what it can be; it changes there, or on the next
+                lookOnly = paneShown && r.kind == KIND_VALUE && current != r;
+                touched(r);
+                on(r);
             }
             return false;
         });
-        return row;
+        rows.put(row, r);
+        rowsContainer.addView(row);
+        return r;
     }
 
-    private TextView valueText() {
+    /** The D-pad key that goes toward the rows' end (forward) or their start, right-to-left or not. */
+    private static int sideKey(View v, boolean forward) {
+        boolean rtl = v.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        return forward != rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+    }
+
+    private TextView valueText(boolean quiet) {
         TextView value = new TextView(this);
         value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        value.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        value.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text));
+        value.setTypeface(PocketFonts.medium());
         value.setDuplicateParentStateEnabled(true);
         value.setGravity(Gravity.CENTER);
-        value.setMinWidth(dp(96));
+        value.setSingleLine(true);
+        value.setEllipsize(TextUtils.TruncateAt.END);
+        value.setMaxWidth(dp(paneShown ? 150 : quiet ? 260 : 200));
         return value;
     }
 
-    private ImageView chevron(int res) {
+    private ImageView chevron(int res, int sizeDp) {
         ImageView chev = new ImageView(this);
         chev.setImageResource(res);
-        chev.setImageTintList(ContextCompat.getColorStateList(this, R.color.pocket_row_text_dim));
         chev.setDuplicateParentStateEnabled(true);
-        // The same 18 dp arrow inside a touch target large enough to tap (WCAG 2.2 target size)
+        // An 18 dp arrow, inside a touch target large enough to tap where it is one (WCAG 2.2)
         chev.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        chev.setPadding(dp(7), dp(7), dp(7), dp(7));
-        chev.setLayoutParams(new LinearLayout.LayoutParams(dp(32), dp(32)));
+        int pad = dp((sizeDp - 18) / 2f);
+        chev.setPadding(pad, pad, pad, pad);
+        chev.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
         return chev;
     }
 
+    private int dp(float v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private boolean step(View row, int keyCode, KeyEvent event, StepHandler step) {
+        if (keyCode != KeyEvent.KEYCODE_DPAD_LEFT && keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) {
+            return false;
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            int dir = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
+            step.step(row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -dir : dir);
+        }
+        return true;
+    }
+
+    private interface StepHandler { void step(int direction); }
+
     /** A 0-100% level. LEFT/RIGHT move it in steps of 5 (hold to sweep), touch drags it. */
-    private void addSlider(String title, String subtitle, final String key, final int previewCategory) {
-        LinearLayout row = newRow(title, subtitle);
-        final com.limelight.pocket.ui.PocketSlider slider = new com.limelight.pocket.ui.PocketSlider(this);
-        slider.setDuplicateParentStateEnabled(true);
-        LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(dp(150), dp(30));
+    private Row addSlider(String title, String subtitle, final String key, final int previewCategory) {
+        final Row r = newRow(title, subtitle);
+        r.kind = KIND_VALUE;
+        r.slider = new PocketSlider(this);
+        r.slider.setDuplicateParentStateEnabled(true);
+        LinearLayout.LayoutParams sliderLp = new LinearLayout.LayoutParams(dp(paneShown ? 112 : 150), dp(30));
         sliderLp.setMarginStart(dp(10));
-        row.addView(slider, sliderLp);
-        final TextView value = valueText();
-        value.setMinWidth(dp(50));
-        row.addView(value);
+        r.view.addView(r.slider, sliderLp);
+        r.value = valueText(false);
+        r.value.setMinWidth(dp(44));
+        r.value.setGravity(Gravity.END);
+        r.view.addView(r.value);
 
         final long[] lastPreview = {0};
         final Runnable preview = () -> {
@@ -2715,159 +3164,192 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 PocketSounds.preview(this, previewCategory);
             }
         };
+        r.says = () -> PocketPrefs.soundVolume(this, key) + "%";
         final Runnable refresh = () -> {
-            int v = PocketPrefs.soundVolume(this, key);
-            slider.setValue(v, false);
-            value.setText(v + "%");
+            r.slider.setValue(PocketPrefs.soundVolume(this, key), false);
+            r.value.setText(r.says.get());
         };
         refresh.run();
         rowRefreshers.add(refresh);
 
-        final StepHandler step = direction -> {
-            int v = Math.max(0, Math.min(100, PocketPrefs.soundVolume(this, key) + direction * 5));
-            prefs().edit().putInt(key, v).apply();
-            slider.setValue(v, true);
-            value.setText(v + "%");
+        final IndexSetter set = level -> {
+            prefs().edit().putInt(key, level).apply();
+            r.slider.setValue(level, true);
+            r.value.setText(r.says.get());
             preview.run();
-        };
-        slider.setListener(v -> {
-            prefs().edit().putInt(key, v).apply();
-            value.setText(v + "%");
-            preview.run();
-        });
-        row.setOnKeyListener((v, keyCode, event) -> {
-            boolean rtl = v.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    int dir = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
-                    step.step(rtl ? -dir : dir);
-                }
-                return true;
+            if (current == r) {
+                showDetails();
             }
-            return false;
+        };
+        r.slider.setListener(level -> {
+            if (current != r) {
+                touched(r);
+                on(r);
+            }
+            set.set(level);
         });
-        row.setOnClickListener(v -> {
+        r.view.setOnKeyListener((v, keyCode, event) -> step(v, keyCode, event, direction ->
+                set.set(Math.max(0, Math.min(100, PocketPrefs.soundVolume(this, key) + direction * 5)))));
+        r.view.setOnClickListener(v -> {
+            lookOnly = false;
             lastPreview[0] = 0;
             preview.run();
         });
-        rowsContainer.addView(row);
+        final String[] levels = new String[21];
+        for (int i = 0; i < levels.length; i++) {
+            levels[i] = (i * 5) + "%";
+        }
+        r.fill = page -> {
+            page.choices = levels;
+            page.current = Math.round(PocketPrefs.soundVolume(this, key) / 5f);
+            page.pick = index -> set.set(index * 5);
+        };
+        r.wear();
+        return r;
     }
 
     /** A value picked from a list; LEFT/RIGHT step through it, A steps forward. */
-    private void addChoice(String title, String subtitle, final String[] labels,
-                           final IndexGetter getter, final IndexSetter setter, final String unknownLabel) {
-        LinearLayout row = newRow(title, subtitle);
-        ImageView left = chevron(R.drawable.ic_chevron_left);
-        final TextView value = valueText();
-        ImageView right = chevron(R.drawable.ic_chevron_right);
-        left.setContentDescription(getString(R.string.horizon_a11y_choice_previous, title));
-        right.setContentDescription(getString(R.string.horizon_a11y_choice_next, title));
-        row.addView(left);
-        row.addView(value);
-        row.addView(right);
+    private Row addChoice(String title, String subtitle, final String[] labels,
+                          final IndexGetter getter, final IndexSetter setter, final String unknownLabel) {
+        final Row r = newRow(title, subtitle);
+        r.kind = KIND_VALUE;
+        int arrow = paneShown ? ARROW_DP : 32;
+        r.left = chevron(R.drawable.ic_chevron_left, arrow);
+        r.value = valueText(false);
+        r.right = chevron(R.drawable.ic_chevron_right, arrow);
+        r.group = new LinearLayout(this);
+        r.group.setOrientation(LinearLayout.HORIZONTAL);
+        r.group.setGravity(Gravity.CENTER_VERTICAL);
+        r.group.setDuplicateParentStateEnabled(true);
+        r.group.addView(r.left);
+        r.group.addView(r.value);
+        r.group.addView(r.right);
+        r.view.addView(r.group);
 
-        final Runnable refresh = () -> {
+        final String unknown = unknownLabel != null ? unknownLabel : "\u2014";
+        r.says = () -> {
             int index = getter.get();
-            if (index >= 0 && index < labels.length) {
-                value.setText(labels[index]);
-            }
-            else {
-                value.setText(unknownLabel != null ? unknownLabel : "—");
-            }
+            return index >= 0 && index < labels.length ? labels[index] : unknown;
+        };
+        final Runnable refresh = () -> {
+            r.value.setText(r.says.get());
+            r.view.setContentDescription(title + ", " + r.value.getText());
         };
         refresh.run();
         rowRefreshers.add(refresh);
 
-        final StepHandler step = direction -> {
-            int index = getter.get();
-            int next;
-            if (index < 0) {
-                next = direction > 0 ? 0 : labels.length - 1;
-            }
-            else {
-                next = (index + direction + labels.length) % labels.length;
-            }
-            setter.set(next);
+        // direction 0: picked beside the rows, not stepped to
+        final StepPicker put = (index, direction) -> {
+            setter.set(index);
             applyRules();
             // The new value slides in from the side you pressed, and that arrow gives a tap
-            boolean rtl = row.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            int now = getter.get();
-            CharSequence label = now >= 0 && now < labels.length ? labels[now] : (unknownLabel != null ? unknownLabel : "\u2014");
-            com.limelight.pocket.ui.PocketMotion.swapText(value, label, rtl ? -direction : direction);
-            com.limelight.pocket.ui.PocketMotion.pop(direction > 0 ? right : left, 0.7f);
-            PocketUi.tick(this);
-        };
-        row.setOnKeyListener((v, keyCode, event) -> {
-            boolean rtl = v.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) {
-                if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                    int dir = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1;
-                    step.step(rtl ? -dir : dir);
-                }
-                return true;
+            boolean rtl = r.view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            com.limelight.pocket.ui.PocketMotion.swapText(r.value, r.says.get(), rtl ? -direction : direction);
+            r.view.setContentDescription(title + ", " + r.says.get());
+            if (direction != 0) {
+                com.limelight.pocket.ui.PocketMotion.pop(direction > 0 ? r.right : r.left, 0.7f);
             }
-            return false;
+            PocketUi.tick(this);
+            if (current == r) {
+                showDetails();
+            }
+        };
+        final StepHandler step = direction -> {
+            int index = getter.get();
+            put.put(index < 0 ? (direction > 0 ? 0 : labels.length - 1)
+                    : (index + direction + labels.length) % labels.length, direction);
+        };
+        r.view.setOnKeyListener((v, keyCode, event) -> step(v, keyCode, event, step));
+        r.view.setOnClickListener(v -> {
+            if (lookOnly) {
+                lookOnly = false;
+                com.limelight.pocket.ui.PocketMotion.pop(details, 0.985f);
+                return;
+            }
+            step.step(1);
         });
-        row.setOnClickListener(v -> step.step(1));
-        left.setOnClickListener(v -> step.step(-1));
-        right.setOnClickListener(v -> step.step(1));
-        rowsContainer.addView(row);
+        if (!paneShown) {
+            r.left.setContentDescription(getString(R.string.horizon_a11y_choice_previous, title));
+            r.right.setContentDescription(getString(R.string.horizon_a11y_choice_next, title));
+            r.left.setOnClickListener(v -> step.step(-1));
+            r.right.setOnClickListener(v -> step.step(1));
+        }
+        r.fill = page -> {
+            page.choices = labels;
+            page.current = getter.get();
+            page.other = unknown;
+            page.pick = index -> put.put(index, 0);
+        };
+        r.wear();
+        r.lit(false, false);
+        return r;
     }
 
-    private interface StepHandler { void step(int direction); }
+    private interface StepPicker { void put(int index, int direction); }
 
     /** On/off. A toggles. */
-    private void addToggle(String title, String subtitle, final BoolGetter getter, final BoolSetter setter) {
-        LinearLayout row = newRow(title, subtitle);
-        final RowSwitch toggle = new RowSwitch(this, com.limelight.pocket.ui.PocketTheme.accent(this));
-        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(40), dp(24));
+    private Row addToggle(String title, String subtitle, final BoolGetter getter, final BoolSetter setter) {
+        final Row r = newRow(title, subtitle);
+        r.kind = KIND_SWITCH;
+        r.toggle = new SkinSwitch(this, skin);
+        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(dp(38), dp(23));
         toggleLp.setMarginStart(dp(10));
-        toggleLp.setMarginEnd(dp(4));
-        row.addView(toggle, toggleLp);
+        toggleLp.setMarginEnd(dp(3));
+        r.view.addView(r.toggle, toggleLp);
 
         final boolean animated = PocketPrefs.animationsEnabled(this);
+        r.says = () -> getString(getter.get() ? R.string.pocket_on : R.string.pocket_off);
         final Runnable refresh = () -> {
-            boolean on = getter.get();
-            toggle.setOn(on, animated);
-            row.setContentDescription(title + ", " + getString(on ? R.string.pocket_on : R.string.pocket_off));
+            r.toggle.setOn(getter.get(), animated);
+            r.view.setContentDescription(title + ", " + r.says.get());
         };
         refresh.run();
         rowRefreshers.add(refresh);
 
-        row.setOnClickListener(v -> {
-            boolean on = !getter.get();
+        final BoolSetter put = on -> {
             setter.set(on);
             refresh.run();
             applyRules();
             PocketSounds.play(this, on ? PocketSounds.TOGGLE_ON : PocketSounds.TOGGLE_OFF);
-        });
-        rowsContainer.addView(row);
+            if (current == r) {
+                showDetails();
+            }
+        };
+        r.view.setOnClickListener(v -> put.set(!getter.get()));
+        final String[] both = {getString(R.string.pocket_on), getString(R.string.pocket_off)};
+        r.fill = page -> {
+            page.choices = both;
+            page.current = getter.get() ? 0 : 1;
+            page.pick = index -> put.set(index == 0);
+        };
+        r.wear();
+        return r;
     }
 
     /** Opens something. A runs the action. */
-    private void addAction(String title, String subtitle, final TextGetter value, final Runnable action) {
-        LinearLayout row = newRow(title, subtitle);
+    private Row addAction(String title, String subtitle, final TextGetter value, final Runnable action) {
+        final Row r = newRow(title, subtitle);
+        final int word = nextPress != 0 ? nextPress : R.string.pocket_det_open;
+        nextPress = 0;
         if (value != null) {
-            final TextView valueView = valueText();
-            valueView.setMinWidth(0);
-            valueView.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text_dim));
-            valueView.setPaddingRelative(dp(10), 0, dp(4), 0);
-            valueView.setMaxWidth(dp(260));
-            valueView.setSingleLine(true);
-            valueView.setEllipsize(TextUtils.TruncateAt.END);
-            row.addView(valueView);
-            Runnable refresh = () -> valueView.setText(value.get());
+            r.says = value;
+            r.quiet = true;
+            r.value = valueText(true);
+            r.value.setPaddingRelative(dp(10), 0, dp(action != null ? 4 : 3), 0);
+            r.view.addView(r.value);
+            Runnable refresh = () -> r.value.setText(value.get());
             refresh.run();
             rowRefreshers.add(refresh);
         }
         if (action != null) {
-            row.addView(chevron(R.drawable.ic_chevron_right));
-            row.setOnClickListener(v -> {
-                PocketSounds.play(this, PocketSounds.SELECT);
-                action.run();
-            });
+            r.kind = KIND_OPENS;
+            r.chevron = chevron(R.drawable.ic_chevron_right, ARROW_DP);
+            r.view.addView(r.chevron);
+            r.opens(word, action);
         }
-        rowsContainer.addView(row);
+        r.fill = page -> page.value = value != null ? value.get() : null;
+        r.wear();
+        return r;
     }
 
     private static int indexOf(String[] values, String value) {
@@ -2905,7 +3387,10 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     break;
             }
         }
-        View overlay = findViewById(R.id.pocketCaptureOverlay);
+        ViewGroup overlay = findViewById(R.id.pocketCaptureOverlay);
+        // (The screen behind it is blurred while it asks)
+        overlay.getChildAt(0).setBackground(skin.panelFace(this, 24,
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, true));
         ViewGroup hints = findViewById(R.id.pocketCaptureHints);
         fillHintBar(this, hints, hintB(this, R.string.pocket_hint_cancel),
                 hintX(this, target == CAPTURE_MENU || target == CAPTURE_M2 ? R.string.pocket_hint_clear : R.string.pocket_hint_reset_auto));

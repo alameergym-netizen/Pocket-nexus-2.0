@@ -82,7 +82,7 @@ public class PcsScreen extends FrameLayout {
     private static final float FOCUS_SCALE = 1.08f;
 
     private final float d;
-    private final int accent;
+    private final Skin skin;
     private final Listener listener;
     private final TextView summary;
     private final TextView battery;
@@ -105,10 +105,14 @@ public class PcsScreen extends FrameLayout {
         super(context);
         this.listener = listener;
         d = getResources().getDisplayMetrics().density;
-        accent = PocketTheme.accent(context);
-        setBackgroundColor(0xFF000000);
+        skin = Skin.of(context);
+        setBackgroundColor(skin.bg);
         setClickable(true);
         setVisibility(GONE);
+
+        // The same moving backdrop as every other screen
+        addView(new AuroraView(context), new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -121,17 +125,17 @@ public class PcsScreen extends FrameLayout {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(30), 0, dp(24), 0);
         column.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
-        TextView title = text(21, 0xFFF2F4F7, PocketFonts.bold());
+        TextView title = text(21, 0xFFFFFFFF, PocketFonts.bold());
         title.setText(context.getString(R.string.pocket_my_pcs));
         title.setLetterSpacing(-0.015f);
         header.addView(title);
-        summary = text(12, 0xFFA3ACB8, null);
+        summary = text(12, skin.soft, null);
         summary.setPadding(dp(10), dp(3), 0, 0);
         header.addView(summary);
         header.addView(new Space(context), new LinearLayout.LayoutParams(0, 1, 1f));
-        battery = text(12, 0xFFF2F4F7, PocketFonts.semibold());
+        battery = text(12, skin.text, PocketFonts.semibold());
         header.addView(battery);
-        clock = text(12.5f, 0xFFF2F4F7, PocketFonts.semibold());
+        clock = text(12.5f, skin.text, PocketFonts.semibold());
         clock.setPadding(dp(12), 0, 0, 0);
         header.addView(clock);
 
@@ -168,17 +172,13 @@ public class PcsScreen extends FrameLayout {
             LinearLayout tile = new LinearLayout(context);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setPadding(dp(12), dp(9), dp(10), dp(9));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF0E1013);
-            bg.setStroke(Math.max(1, dp(1)), 0xFF1F2329);
-            bg.setCornerRadius(dp(13));
-            tile.setBackground(bg);
-            factLabels[i] = text(9.5f, 0xFFA3ACB8, PocketFonts.bold());
+            tile.setBackground(skin.cardFace(context, 14));
+            factLabels[i] = text(9.5f, skin.soft, PocketFonts.bold());
             factLabels[i].setAllCaps(true);
             factLabels[i].setLetterSpacing(0.1f);
             factLabels[i].setText(context.getString(labels[i]));
             tile.addView(factLabels[i]);
-            factValues[i] = text(12, 0xFFF2F4F7, PocketFonts.semibold());
+            factValues[i] = text(12, skin.text, PocketFonts.semibold());
             factValues[i].setMaxLines(2);
             factValues[i].setEllipsize(TextUtils.TruncateAt.END);
             factValues[i].setPadding(0, dp(4), 0, 0);
@@ -189,11 +189,16 @@ public class PcsScreen extends FrameLayout {
         }
 
         column.addView(new Space(context), new LinearLayout.LayoutParams(1, 0, 1f));
-        hints = new LinearLayout(context);
-        hints.setOrientation(LinearLayout.HORIZONTAL);
-        hints.setGravity(Gravity.CENTER_VERTICAL);
-        hints.setPadding(dp(18), 0, dp(18), 0);
-        column.addView(hints, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(28)));
+        hints = ConsoleScreen.hintBar(context);
+        // (this screen lies over the home screen, which has hints of its own)
+        hints.setId(View.NO_ID);
+        hints.setTag(null);
+        LiveGlass.attach(hints, null, LiveGlass.STYLE_PILL);
+        LinearLayout.LayoutParams hintsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintsLp.gravity = Gravity.END;
+        hintsLp.setMarginEnd(dp(18));
+        column.addView(hints, hintsLp);
     }
 
     public boolean isShowing() {
@@ -361,10 +366,7 @@ public class PcsScreen extends FrameLayout {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             frame.setDefaultFocusHighlightEnabled(false);
         }
-        GradientDrawable ring = new GradientDrawable();
-        ring.setColor(0x00000000);
-        ring.setStroke(dp(2.5f), accent);
-        ring.setCornerRadius(dp(20));
+        final Skin.Ring ring = skin.ring(getContext(), 21);
         ring.setAlpha(0);
         frame.setBackground(ring);
         frame.setOnFocusChangeListener((v, has) -> {
@@ -418,11 +420,7 @@ public class PcsScreen extends FrameLayout {
         LinearLayout card = new LinearLayout(getContext());
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(14), dp(13), dp(13), dp(13));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF111316);
-        bg.setStroke(Math.max(1, dp(1)), 0xFF262B32);
-        bg.setCornerRadius(dp(16));
-        card.setBackground(bg);
+        card.setBackground(skin.cardFace(getContext(), 17));
         frame.addView(card, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout top = new LinearLayout(getContext());
@@ -431,36 +429,34 @@ public class PcsScreen extends FrameLayout {
         card.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         ImageView icon = new ImageView(getContext());
-        icon.setImageDrawable(PocketIcons.drawable("DESKTOP", dp(24), 0xFFC9D1DB));
+        icon.setTag("icon");
+        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        top.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        top.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
         top.addView(new Space(getContext()), new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView chip = text(10, 0xFFD5DBE2, PocketFonts.bold());
+        TextView chip = text(10, skin.text, PocketFonts.bold());
         chip.setSingleLine(true);
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setPadding(dp(8), dp(3), dp(9), dp(3));
         chip.setCompoundDrawablePadding(dp(6));
-        GradientDrawable chipBg = new GradientDrawable();
-        chipBg.setColor(0xFF1A1D22);
-        chipBg.setCornerRadius(dp(10));
-        chip.setBackground(chipBg);
+        chip.setBackground(skin.tileFace(getContext(), 10));
         chip.setTag("chip");
         top.addView(chip);
 
         card.addView(new Space(getContext()), new LinearLayout.LayoutParams(1, 0, 1f));
-        TextView name = text(16, 0xFFF2F4F7, PocketFonts.bold());
+        TextView name = text(16, 0xFFFFFFFF, PocketFonts.bold());
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setLetterSpacing(-0.01f);
         name.setTag("name");
         card.addView(name);
-        TextView line1 = text(11.5f, 0xFFB8C0CA, null);
+        TextView line1 = text(11.5f, 0xC7FFFFFF, null);
         line1.setMaxLines(2);
         line1.setEllipsize(TextUtils.TruncateAt.END);
         line1.setPadding(0, dp(5), 0, 0);
         line1.setTag("line1");
         card.addView(line1);
-        TextView line2 = text(11.5f, 0xFFA3ACB8, null);
+        TextView line2 = text(11.5f, skin.soft, null);
         line2.setSingleLine(true);
         line2.setEllipsize(TextUtils.TruncateAt.END);
         line2.setPadding(0, dp(3), 0, 0);
@@ -473,6 +469,11 @@ public class PcsScreen extends FrameLayout {
         if (frame == null) {
             return;
         }
+        // On and ready: the PC's icon is lit in both colours; asleep or away it's a quiet tile
+        ImageView icon = frame.findViewWithTag("icon");
+        boolean ready = pc.dot == DOT_ONLINE;
+        icon.setBackground(ready ? skin.accentFace(getContext(), 12) : skin.tileFace(getContext(), 12));
+        icon.setImageDrawable(PocketIcons.drawable("DESKTOP", dp(22), ready ? skin.onAccent : 0xC7FFFFFF));
         TextView chip = frame.findViewWithTag("chip");
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
@@ -509,21 +510,21 @@ public class PcsScreen extends FrameLayout {
         card.setPadding(dp(14), dp(14), dp(14), dp(14));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0x00000000);
-        bg.setStroke(Math.max(1, Math.round(1.5f * d)), 0xFF3A414A, dp(6), dp(5));
-        bg.setCornerRadius(dp(16));
+        bg.setStroke(Math.max(1, Math.round(1.5f * d)), Skin.withAlpha(skin.accent, 0x8C), dp(6), dp(5));
+        bg.setCornerRadius(skin.corner(17) * d);
         card.setBackground(bg);
         frame.addView(card, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        TextView plus = text(28, 0xFFD5DBE2, PocketFonts.regular());
+        TextView plus = text(28, skin.accent, PocketFonts.regular());
         plus.setText("+");
         plus.setGravity(Gravity.CENTER);
         plus.setIncludeFontPadding(false);
         card.addView(plus);
-        TextView label = text(14, 0xFFD5DBE2, PocketFonts.bold());
+        TextView label = text(14, skin.text, PocketFonts.bold());
         label.setText(getContext().getString(R.string.pocket_pcs_add));
         label.setGravity(Gravity.CENTER);
         label.setPadding(0, dp(8), 0, 0);
         card.addView(label);
-        TextView sub = text(11, 0xFFA3ACB8, null);
+        TextView sub = text(11, skin.soft, null);
         sub.setText(getContext().getString(R.string.pocket_pcs_add_sub));
         sub.setGravity(Gravity.CENTER);
         sub.setLineSpacing(0, 1.15f);

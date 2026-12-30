@@ -59,10 +59,10 @@ public class StreamHud extends View {
     public StreamHud(Context context) {
         super(context);
         d = context.getResources().getDisplayMetrics().density;
-        bg.setColor(0xB80C0C10);
+        bg.setColor(Skin.withAlpha(Skin.of(context).panel, 0xC7));
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(Math.max(1f, d * 0.75f));
-        edge.setColor(0x24FFFFFF);
+        edge.setColor(0x33FFFFFF);
         labelPaint.setTypeface(PocketFonts.semibold());
         labelPaint.setTextSize(7.5f * d * context.getResources().getConfiguration().fontScale);
         labelPaint.setColor(0x8CFFFFFF);

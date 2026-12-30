@@ -610,12 +610,12 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             }
             case KeyEvent.KEYCODE_BUTTON_X:
                 delete();
-                view.press();
+                view.press(KeyboardView.DELETE);
                 refreshPreview();
                 break;
             case KeyEvent.KEYCODE_BUTTON_Y:
                 space();
-                view.press();
+                view.press(KeyboardView.SPACE);
                 refreshPreview();
                 break;
             case KeyEvent.KEYCODE_BUTTON_L1:
@@ -628,12 +628,13 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             case KeyEvent.KEYCODE_BUTTON_THUMBL:
                 if (first) {
                     view.toggleShift();
+                    view.press(KeyboardView.SHIFT);
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_R2:
                 if (first) {
                     view.toggleSymbols();
-                    view.press();
+                    view.press(KeyboardView.SYMBOLS);
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_THUMBR:
@@ -647,11 +648,13 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             case KeyEvent.KEYCODE_BUTTON_SELECT:
                 if (first) {
                     switchLanguage();
+                    view.press(KeyboardView.LANGUAGE);
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_START:
                 if (first) {
                     enter();
+                    view.press(KeyboardView.ENTER);
                     refreshPreview();
                 }
                 break;

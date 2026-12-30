@@ -86,26 +86,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          python3 - <<'PY'
-          import pathlib, re
-          def esc(t):
-              return t.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
-          shown, places = 0, []
-          for name in ("horizon-build.log", "horizon-tests.log"):
-              p = pathlib.Path(name)
-              if not p.exists():
-                  continue
-              lines = p.read_text(errors="replace").splitlines()
-              for i, line in enumerate(lines):
-                  m = re.search(r"([\w/.-]+\.(?:java|kt|xml)):(\d+): error: ", line)
-                  if m:
-                      places.append(m.group(1).split("/java/")[-1] + ":" + m.group(2))
-                  if (m or re.search(r"^e: | FAILED$|^FAILURE: |AAPT: error", line)) and shown < 9:
-                      print(f"::error title={name}::" + esc("\n".join(lines[i:i + 5])))
-                      shown += 1
-          if places:
-              print("::error title=All compile errors (" + str(len(places)) + ")::" + esc("\n".join(places)))
-          PY
+          python3 .github/tests/show_errors.py
       - name: Upload diagnostics even if the build or tests fail
         if: always()
         uses: actions/upload-artifact@v4
@@ -125,6 +106,70 @@ jobs:
           path: app/build/outputs/apk/**/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  # A commit with [look] in its message: the app's screens drawn by its own code (LookShots), put
+  # on the commit as checks, to look a change of the design over before it is handed out. It
+  # builds on its own beside the real build and never holds it up.
+  look:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[look]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Install Android SDK and NDK
+        shell: bash
+        run: |
+          set -o pipefail
+          # Avoid a successful sdkmanager operation failing because yes receives SIGPIPE.
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          license_status=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$license_status" -eq 0
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-36" "ndk;27.0.12077973" "cmake;3.22.1"
+          echo "ndk.dir=$ANDROID_HOME/ndk/27.0.12077973" > local.properties
+          echo "sdk.dir=$ANDROID_HOME" >> local.properties
+      - name: Cache pinned Robolectric frameworks
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/nexus-robolectric
+          key: nexus-robolectric-v1-4.16-api33-api34
+      - name: Prepare Robolectric frameworks
+        shell: bash
+        run: bash .github/tests/prepare_robolectric.sh "$RUNNER_TEMP/nexus-robolectric"
+      - name: Draw the screens
+        shell: bash
+        run: |
+          export NEXUS_ROBOLECTRIC_DIR="$RUNNER_TEMP/nexus-robolectric"
+          export POCKET_LOOK_DIR="$RUNNER_TEMP/look"
+          mkdir -p "$POCKET_LOOK_DIR"
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace testNonRoot_gameDebugUnitTest --tests 'com.limelight.look.LookShots' 2>&1 | tee horizon-build.log
+      - name: Show errors on the run page
+        if: failure()
+        shell: bash
+        run: python3 .github/tests/show_errors.py
+      - name: Put the pictures on the commit
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pillow"
+          "$RUNNER_TEMP/pillow/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/pillow/bin/python" .github/tests/look.py "$RUNNER_TEMP/look"
 
   # Every tested build of streaming-focus becomes the "dev" pre-release: the Dev app finds it by
   # itself (Settings → Updates installs it). Only builds signed with the lasting key are published.

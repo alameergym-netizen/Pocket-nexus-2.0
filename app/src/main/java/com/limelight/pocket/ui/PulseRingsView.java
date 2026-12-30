@@ -18,7 +18,7 @@ public class PulseRingsView extends View {
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint corePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final int accent;
+    private final Skin skin;
     private final boolean animated;
     private final long start = SystemClock.uptimeMillis();
     private boolean core = true;
@@ -29,14 +29,13 @@ public class PulseRingsView extends View {
 
     public PulseRingsView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        accent = PocketTheme.accent(context);
+        skin = Skin.of(context);
         animated = com.limelight.pocket.PocketPrefs.animationsEnabled(context);
         float d = getResources().getDisplayMetrics().density;
         ring.setStyle(Paint.Style.STROKE);
         ring.setStrokeWidth(1.5f * d);
-        ring.setColor(accent);
-        corePaint.setColor(accent);
-        halo.setColor(accent);
+        corePaint.setColor(skin.accent);
+        halo.setColor(skin.accent);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -57,6 +56,8 @@ public class PulseRingsView extends View {
             float p = ((t / PERIOD) + i / (float) RINGS) % 1f;
             float eased = 1 - (1 - p) * (1 - p);
             float r = max * (0.16f + 0.84f * eased);
+            // The look's two colours, one ring after the other
+            ring.setColor(i == 1 ? skin.accent2 : skin.accent);
             ring.setAlpha(Math.round(200 * (1 - p) * (1 - p)));
             canvas.drawCircle(cx, cy, r, ring);
         }

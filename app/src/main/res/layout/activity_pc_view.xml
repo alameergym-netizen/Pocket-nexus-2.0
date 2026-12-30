@@ -119,12 +119,16 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
+            <!-- The connection, the battery and the time, in a pill of glass -->
             <LinearLayout
+                android:id="@+id/pocketStatusPill"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="26dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="6dp">
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:tag="glass">
 
                 <TextView
                     android:id="@+id/pocketLinkChip"
@@ -188,8 +192,11 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:background="#D21C2532"
-                android:padding="6dp"
+                android:paddingStart="11dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="11dp"
+                android:paddingBottom="6dp"
+                android:tag="glass_panel"
                 android:fontFamily="@font/inter_medium"
                 android:textColor="#FFFFFFFF"
                 android:textSize="11sp"
@@ -377,7 +384,7 @@
                         android:id="@+id/horizonConnectAdd"
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"
-                        android:background="@drawable/pocket_pill_button_bg"
+                        android:tag="glass_button"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -391,7 +398,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"
                         android:layout_marginStart="8dp"
-                        android:background="@drawable/pocket_pill_button_bg"
+                        android:tag="glass_button"
                         android:clickable="true"
                         android:focusable="true"
                         android:gravity="center"
@@ -419,7 +426,7 @@
                 android:id="@+id/settingsButton"
                 android:layout_width="30dp"
                 android:layout_height="30dp"
-                android:background="@drawable/pocket_icon_button_bg"
+                android:tag="glass_button"
                 android:contentDescription="@string/pocket_hint_settings"
                 android:padding="7.5dp"
                 android:scaleType="fitCenter"
@@ -431,7 +438,7 @@
                 android:layout_width="30dp"
                 android:layout_height="30dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/pocket_icon_button_bg"
+                android:tag="glass_button"
                 android:contentDescription="@string/pocket_hint_add_pc"
                 android:padding="7.5dp"
                 android:scaleType="fitCenter"
@@ -443,7 +450,7 @@
                 android:layout_width="30dp"
                 android:layout_height="30dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/pocket_icon_button_bg"
+                android:tag="glass_button"
                 android:contentDescription="@string/pocket_usb_help_title"
                 android:padding="7.5dp"
                 android:scaleType="fitCenter"
@@ -455,7 +462,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="30dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/pocket_pill_button_bg"
+                android:tag="glass_button"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="@font/inter_medium"
@@ -472,7 +479,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="30dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/pocket_pill_button_bg"
+                android:tag="glass_button"
                 android:clickable="true"
                 android:contentDescription="@string/profile_manager_choose_profile"
                 android:focusable="true"
@@ -495,7 +502,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal" />
+                android:orientation="horizontal"
+                android:paddingTop="6dp"
+                android:paddingEnd="13dp"
+                android:paddingBottom="6dp"
+                android:tag="glass" />
         </LinearLayout>
     </LinearLayout>
 

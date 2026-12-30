@@ -180,6 +180,7 @@ public class StreamMenuView extends FrameLayout {
         TextView value;
         TextView decrease, increase;
         ImageView icon;
+        GradientDrawable plate;
         boolean danger;
         /** A value changed with left / right: drawn in the accent off the pill. */
         boolean stepper;
@@ -188,17 +189,13 @@ public class StreamMenuView extends FrameLayout {
         android.animation.ValueAnimator fade;
     }
 
-    /** The words on the white pill (dark) and off it (white), console style. */
-    private static final int INK = 0xFF111114;
-    private static final int INK_SOFT = 0xA6111114;
-    private static final int TEXT = 0xEBFFFFFF;
-    private static final int TEXT_SOFT = 0x8CFFFFFF;
-
     private final float d;
-    private final int accent;
+    /** The look every panel shares: its glass, its colours, its selection. */
+    private final Skin skin;
     private final View scrim;
     /** The floating glass card: base, live frosted game, then the content with its tint. */
     private final FrameLayout card;
+    private final GradientDrawable base = new GradientDrawable();
     private final ImageView glass;
     private final android.graphics.Matrix glassMatrix = new android.graphics.Matrix();
     private final int[] cardLoc = new int[2];
@@ -242,7 +239,7 @@ public class StreamMenuView extends FrameLayout {
     public StreamMenuView(Context context) {
         super(context);
         d = getResources().getDisplayMetrics().density;
-        accent = PocketTheme.accent(context);
+        skin = Skin.of(context);
         setVisibility(GONE);
         setClickable(true);
         setFocusable(false);
@@ -253,12 +250,10 @@ public class StreamMenuView extends FrameLayout {
         scrim.setOnClickListener(v -> hide());
         addView(scrim, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        float r = RADIUS_DP * d;
         card = new FrameLayout(context);
         card.setClickable(true);
-        GradientDrawable base = new GradientDrawable();
-        base.setCornerRadius(r);
-        base.setColor(0xF0141418);
+        base.setCornerRadius(skin.corner(RADIUS_DP) * d);
+        base.setColor(Skin.withAlpha(skin.panel, skin.veil(false)));
         card.setBackground(base);
         card.setClipToOutline(true);
         card.setElevation(28 * d);
@@ -274,8 +269,8 @@ public class StreamMenuView extends FrameLayout {
 
         panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
-        // Acrylic: the smoky base (the card), a fine grain and a hairline edge
-        panel.setBackground(new AcrylicFinish(r, d));
+        // The look's glass over it: its surface, a fine frost, light on the rim, a thread of colour
+        panel.setBackground(skin.panelFace(context, RADIUS_DP, true, true));
         panel.setPadding(dp(16), dp(20), dp(14), dp(12));
         card.addView(panel, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -286,12 +281,12 @@ public class StreamMenuView extends FrameLayout {
         titleView.setSingleLine(true);
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         panel.addView(titleView);
-        subtitleView = text(11.5f, 0x94FFFFFF, false);
+        subtitleView = text(11.5f, skin.soft, false);
         subtitleView.setSingleLine(true);
         subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         subtitleView.setPadding(dp(6), dp(2), 0, 0);
         panel.addView(subtitleView);
-        statsView = text(10.5f, 0x73FFFFFF, false);
+        statsView = text(10.5f, skin.faint, false);
         statsView.setMaxLines(2);
         statsView.setLineSpacing(0, 1.15f);
         statsView.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -311,14 +306,10 @@ public class StreamMenuView extends FrameLayout {
         asideNote.setGravity(Gravity.CENTER_VERTICAL);
         asideNote.setSingleLine(true);
         asideNote.setPadding(dp(12), dp(7), dp(14), dp(7));
-        GradientDrawable noteBg = new GradientDrawable();
-        noteBg.setColor(0xE6121417);
-        noteBg.setStroke(Math.max(1, dp(1)), 0xFF262B32);
-        noteBg.setCornerRadius(dp(18));
-        asideNote.setBackground(noteBg);
+        asideNote.setBackground(skin.panelFace(context, 18, false, false));
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(0xFF5BE38F);
+        dot.setColor(Skin.GOOD);
         dot.setSize(dp(7), dp(7));
         asideNote.setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null);
         asideNote.setCompoundDrawablePadding(dp(8));
@@ -326,15 +317,17 @@ public class StreamMenuView extends FrameLayout {
         addView(asideNote, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.START));
 
-        // A hairline under the title
+        // A hairline under the title, in the look's two colours, fading out along the way
         View rule = new View(context);
-        rule.setBackgroundColor(0x1FFFFFFF);
+        rule.setBackground(new GradientDrawable(getResources().getConfiguration().getLayoutDirection() == LAYOUT_DIRECTION_RTL
+                ? GradientDrawable.Orientation.RIGHT_LEFT : GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Skin.withAlpha(skin.accent, 0x80), Skin.withAlpha(skin.accent2, 0x3D), 0x0FFFFFFF}));
         LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                Math.max(1, Math.round(0.6f * d)));
+                Math.max(1, Math.round(0.8f * d)));
         ruleLp.setMargins(dp(6), dp(14), dp(4), dp(8));
         panel.addView(rule, ruleLp);
 
-        pageTitleView = text(10.5f, 0x99FFFFFF, true);
+        pageTitleView = text(10.5f, skin.soft, true);
         pageTitleView.setAllCaps(true);
         pageTitleView.setLetterSpacing(0.12f);
         pageTitleView.setPadding(dp(8), dp(2), 0, dp(6));
@@ -349,11 +342,9 @@ public class StreamMenuView extends FrameLayout {
         listFrame = new FrameLayout(context);
         listFrame.setClipChildren(false);
 
-        // The lit pill behind the selected row: it glides from row to row. Console style: a
-        // white pill with dark words on it (and a short bar in the accent at its start)
+        // The lit pill behind the selected row: it glides from row to row, in the look's selection
         pill = new View(context);
-        pill.setBackground(new SelectionPill(d, accent == 0xFFFFFFFF ? 0xFFFFFFFF : accent,
-                context.getResources().getConfiguration().getLayoutDirection() == LAYOUT_DIRECTION_RTL));
+        pill.setBackground(skin.selection(context, 12));
         pill.setPivotX(0);
         pill.setVisibility(INVISIBLE);
         listFrame.addView(pill, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
@@ -429,17 +420,13 @@ public class StreamMenuView extends FrameLayout {
                 LinearLayout tile = new LinearLayout(getContext());
                 tile.setOrientation(LinearLayout.VERTICAL);
                 tile.setPadding(dp(10), dp(7), dp(6), dp(7));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setColor(0x17FFFFFF);
-                bg.setStroke(Math.max(1, dp(1)), 0x1FFFFFFF);
-                bg.setCornerRadius(dp(12));
-                tile.setBackground(bg);
+                tile.setBackground(skin.tileFace(getContext(), 12));
                 TextView value = text(15.5f, 0xFFFFFFFF, false);
                 value.setTypeface(PocketFonts.bold());
                 value.setSingleLine(true);
                 value.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 tile.addView(value);
-                TextView label = text(10f, TEXT_SOFT, true);
+                TextView label = text(10f, skin.soft, true);
                 label.setSingleLine(true);
                 label.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 label.setPadding(0, dp(1), 0, 0);
@@ -465,131 +452,18 @@ public class StreamMenuView extends FrameLayout {
         return endSide != rtl;
     }
 
-    /** The grain and hairline edge of the acrylic card. */
-    private static final class AcrylicFinish extends android.graphics.drawable.Drawable {
-        private final float radius;
-        private final android.graphics.Paint grain = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Paint edge = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.RectF rect = new android.graphics.RectF();
-
-        AcrylicFinish(float radius, float d) {
-            this.radius = radius;
-            grain.setShader(LiveGlass.grain());
-            grain.setAlpha(100);
-            edge.setStyle(android.graphics.Paint.Style.STROKE);
-            edge.setStrokeWidth(Math.max(1f, 0.75f * d));
-        }
-
-        @Override
-        protected void onBoundsChange(@androidx.annotation.NonNull android.graphics.Rect bounds) {
-            float inset = edge.getStrokeWidth() / 2f;
-            rect.set(bounds.left + inset, bounds.top + inset, bounds.right - inset, bounds.bottom - inset);
-            edge.setShader(new android.graphics.LinearGradient(0, bounds.top, 0, bounds.bottom,
-                    new int[]{0x33FFFFFF, 0x17FFFFFF, 0x12FFFFFF}, new float[]{0f, 0.35f, 1f},
-                    android.graphics.Shader.TileMode.CLAMP));
-        }
-
-        @Override
-        public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas) {
-            canvas.drawRoundRect(rect, radius, radius, grain);
-            canvas.drawRoundRect(rect, radius, radius, edge);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-        }
-
-        @Override
-        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
-        }
-
-        @Override
-        public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
-        }
-    }
-
-    /** The selected row: a soft light fill and a short bar at its start. */
-    private static final class SelectionPill extends android.graphics.drawable.Drawable {
-        private final float d;
-        private final boolean rtl;
-        private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Paint bar = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.RectF rect = new android.graphics.RectF();
-        private final android.graphics.RectF barRect = new android.graphics.RectF();
-
-        private final boolean showBar;
-        private final android.graphics.Paint sheen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-
-        SelectionPill(float d, int accent, boolean rtl) {
-            this.d = d;
-            this.rtl = rtl;
-            fill.setColor(0xF5FFFFFF);
-            // On a white pill a white bar would vanish: then none
-            showBar = (accent & 0x00FFFFFF) != 0x00FFFFFF;
-            bar.setColor(accent);
-        }
-
-        @Override
-        protected void onBoundsChange(@androidx.annotation.NonNull android.graphics.Rect b) {
-            // A faint light from the top, like a lit key
-            sheen.setShader(new android.graphics.LinearGradient(0, b.top, 0, b.bottom,
-                    0x00FFFFFF, 0x14000000, android.graphics.Shader.TileMode.CLAMP));
-        }
-
-        @Override
-        public void draw(@androidx.annotation.NonNull android.graphics.Canvas canvas) {
-            android.graphics.Rect b = getBounds();
-            rect.set(b);
-            float r = Math.min(12 * d, b.height() / 2f);
-            canvas.drawRoundRect(rect, r, r, fill);
-            canvas.drawRoundRect(rect, r, r, sheen);
-            if (!showBar) {
-                return;
-            }
-            float h = Math.min(18 * d, b.height() * 0.42f);
-            float top = b.centerY() - h / 2f;
-            float w = 3.5f * d;
-            float inset = 6 * d;
-            if (rtl) {
-                barRect.set(b.right - inset - w, top, b.right - inset, top + h);
-            }
-            else {
-                barRect.set(b.left + inset, top, b.left + inset + w, top + h);
-            }
-            canvas.drawRoundRect(barRect, w / 2f, w / 2f, bar);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            fill.setAlpha(Math.round(0xF5 * alpha / 255f));
-            sheen.setAlpha(alpha);
-            bar.setAlpha(alpha);
-        }
-
-        @Override
-        public void setColorFilter(android.graphics.ColorFilter colorFilter) {
-        }
-
-        @Override
-        public int getOpacity() {
-            return android.graphics.PixelFormat.TRANSLUCENT;
-        }
-    }
-
     public void setListener(Listener listener) {
         this.listener = listener;
     }
 
     /**
-     * The card's own colour under the glass. Screens that already blur what's behind the menu
-     * use a lighter one, so the card reads as glass over them.
+     * Screens that already blur what's behind the menu: the card itself is then only its glass, so
+     * the blurred screen shows through it. Off, the card has its own base until the game's picture
+     * arrives behind the glass.
      */
-    public void setBaseColor(int color) {
-        GradientDrawable base = new GradientDrawable();
-        base.setCornerRadius(RADIUS_DP * d);
-        base.setColor(color);
-        card.setBackground(base);
+    public void setOverBlur(boolean blurred) {
+        base.setColor(Skin.withAlpha(skin.panel, blurred && skin.glass != Skin.GLASS_SOLID ? 0x2E : skin.veil(false)));
+        card.invalidate();
     }
 
     private View headerExtra;
@@ -628,7 +502,7 @@ public class StreamMenuView extends FrameLayout {
      * each new frame for live glass). source is the view the picture was copied from.
      */
     public void setBackdrop(Bitmap bitmap, View source) {
-        if (!showing || bitmap == null || source == null) {
+        if (!showing || bitmap == null || source == null || skin.glass == Skin.GLASS_SOLID) {
             return;
         }
         // Line the picture up with where the game really is behind the card
@@ -643,11 +517,12 @@ public class StreamMenuView extends FrameLayout {
         if (first) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 android.graphics.ColorMatrix vibrancy = new android.graphics.ColorMatrix();
-                vibrancy.setSaturation(1.35f);
+                vibrancy.setSaturation(1.4f);
                 android.graphics.ColorMatrix dim = new android.graphics.ColorMatrix();
-                dim.setScale(0.62f, 0.62f, 0.62f, 1f);
+                float bright = skin.dim();
+                dim.setScale(bright, bright, bright, 1f);
                 vibrancy.postConcat(dim);
-                float radius = 22 * d;
+                float radius = skin.blurDp() * d;
                 glass.setRenderEffect(android.graphics.RenderEffect.createChainEffect(
                         android.graphics.RenderEffect.createColorFilterEffect(new android.graphics.ColorMatrixColorFilter(vibrancy)),
                         android.graphics.RenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)));
@@ -738,6 +613,7 @@ public class StreamMenuView extends FrameLayout {
             card.setScaleY(0.97f);
             card.animate().translationX(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(460)
                     .setInterpolator(Spring.SOFT).start();
+            PocketMotion.sheen(panel, 160);
             cascadeHeader();
         }
         else {
@@ -1031,7 +907,7 @@ public class StreamMenuView extends FrameLayout {
     }
 
     private View buildHeader(Item item) {
-        TextView h = text(10f, 0x80FFFFFF, true);
+        TextView h = text(10f, skin.faint, true);
         h.setTypeface(PocketFonts.semibold());
         h.setText(item.title);
         h.setAllCaps(true);
@@ -1045,7 +921,7 @@ public class StreamMenuView extends FrameLayout {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(44));
-        row.setPadding(dp(18), dp(7), dp(14), dp(7));
+        row.setPadding(dp(item.icon != null ? 13 : 18), dp(6), dp(14), dp(6));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(2);
@@ -1063,10 +939,15 @@ public class StreamMenuView extends FrameLayout {
         views.danger = item.danger;
         views.stepper = item.stepper != null && !item.stepButtons;
         if (item.icon != null) {
+            // Each icon on its own small tile, as in Settings
             views.icon = new ImageView(getContext());
-            views.icon.setImageDrawable(PocketIcons.drawable(item.icon, dp(20), 0xFFFFFFFF));
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(20), dp(20));
-            ilp.setMarginEnd(dp(14));
+            views.icon.setImageDrawable(PocketIcons.drawable(item.icon, dp(18), 0xFFFFFFFF));
+            views.icon.setPadding(dp(6), dp(6), dp(6), dp(6));
+            views.plate = new GradientDrawable();
+            views.plate.setCornerRadius(skin.corner(9) * d);
+            views.icon.setBackground(views.plate);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(30), dp(30));
+            ilp.setMarginEnd(dp(12));
             row.addView(views.icon, ilp);
         }
 
@@ -1085,7 +966,7 @@ public class StreamMenuView extends FrameLayout {
         views.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(views.title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        views.value = text(12.5f, TEXT_SOFT, true);
+        views.value = text(12.5f, skin.soft, true);
         views.value.setSingleLine(true);
         if (item.stepButtons) {
             views.decrease = stepButton(item, index, -1);
@@ -1128,22 +1009,20 @@ public class StreamMenuView extends FrameLayout {
             updateSelection(false, false);
             activate();
         });
-        GradientDrawable surface = new GradientDrawable();
-        surface.setCornerRadius(dp(10));
-        tile.setBackground(surface);
+        tile.setBackground(skin.tileFace(getContext(), 12));
         RowViews views = new RowViews();
         if (item.icon != null) {
             views.icon = new ImageView(getContext());
             views.icon.setImageDrawable(PocketIcons.drawable(item.icon, dp(22), 0xFFFFFFFF));
             tile.addView(views.icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
         }
-        views.title = text(13f, TEXT, true);
+        views.title = text(13f, skin.text, true);
         views.title.setText(item.title);
         views.title.setGravity(Gravity.CENTER);
         views.title.setMaxLines(2);
         views.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         tile.addView(views.title);
-        views.value = text(10f, TEXT_SOFT, false);
+        views.value = text(10f, skin.soft, false);
         views.value.setText(item.value);
         views.value.setVisibility(item.value == null ? GONE : VISIBLE);
         views.value.setGravity(Gravity.CENTER);
@@ -1189,7 +1068,9 @@ public class StreamMenuView extends FrameLayout {
             boolean selected = i == page.selected;
             RowViews views = (RowViews) row.getTag();
             if (page.columns > 1) {
-                ((GradientDrawable) row.getBackground()).setColor(selected ? 0xFFF5F6F8 : 0x24FFFFFF);
+                if (row.isSelected() != selected) {
+                    row.setBackground(selected ? skin.selection(getContext(), 12) : skin.tileFace(getContext(), 12));
+                }
                 row.setSelected(selected);
             }
             tint(views, selected, item.armed, page.columns == 1 && slide);
@@ -1260,10 +1141,11 @@ public class StreamMenuView extends FrameLayout {
     /** A row's words and icon: dark on the white pill, white off it (a short crossfade). */
     private void tint(final RowViews v, boolean selected, final boolean armed, boolean animate) {
         int want = selected ? 1 : 0;
-        final int title = v.danger ? (selected ? 0xFFC62828 : 0xFFFF9A8A) : (selected ? INK : TEXT);
-        final int value = armed ? (selected ? 0xFFC62828 : 0xFFFF8A80) : (selected ? INK_SOFT
-                : v.stepper ? stepInk() : TEXT_SOFT);
-        final int icon = v.danger ? (selected ? 0xFFC62828 : 0xFFFF9A8A) : (selected ? INK : 0xCCFFFFFF);
+        final int title = v.danger ? (selected ? skin.onSelectDanger : Skin.DANGER) : (selected ? skin.onSelect : skin.text);
+        final int value = armed ? (selected ? skin.onSelectDanger : Skin.DANGER) : (selected ? skin.onSelectSoft
+                : v.stepper ? stepInk() : skin.soft);
+        final int icon = iconInk(v, selected);
+        final int plate = plateInk(selected);
         if (v.fade != null) {
             v.fade.cancel();
             v.fade = null;
@@ -1275,12 +1157,16 @@ public class StreamMenuView extends FrameLayout {
             if (v.icon != null) {
                 v.icon.setColorFilter(icon, PorterDuff.Mode.SRC_IN);
             }
+            if (v.plate != null) {
+                v.plate.setColor(plate);
+            }
             return;
         }
         v.lit = want;
         final int t0 = v.title.getCurrentTextColor();
         final int v0 = v.value.getCurrentTextColor();
-        final int i0 = v.danger ? (selected ? 0xFFFF9A8A : 0xFFC62828) : (selected ? 0xCCFFFFFF : INK);
+        final int i0 = iconInk(v, !selected);
+        final int p0 = plateInk(!selected);
         final android.animation.ArgbEvaluator argb = new android.animation.ArgbEvaluator();
         v.fade = android.animation.ValueAnimator.ofFloat(0f, 1f);
         // The pill reaches the row a moment after it starts: the words turn as it arrives
@@ -1293,13 +1179,25 @@ public class StreamMenuView extends FrameLayout {
             if (v.icon != null) {
                 v.icon.setColorFilter((int) argb.evaluate(f, i0, icon), PorterDuff.Mode.SRC_IN);
             }
+            if (v.plate != null) {
+                v.plate.setColor((int) argb.evaluate(f, p0, plate));
+            }
         });
         v.fade.start();
     }
 
+    private int iconInk(RowViews v, boolean selected) {
+        return v.danger ? (selected ? skin.onSelectDanger : Skin.DANGER) : (selected ? skin.onSelect : 0xD9FFFFFF);
+    }
+
+    /** The small tile behind a row's icon. */
+    private int plateInk(boolean selected) {
+        return selected ? skin.selectTile : Skin.withAlpha(skin.tile, 0xD9);
+    }
+
     /** A value changed with left / right, off the pill: the accent (white stays a soft white). */
     private int stepInk() {
-        return (accent & 0x00FFFFFF) == 0x00FFFFFF ? TEXT_SOFT : (accent & 0x00FFFFFF) | 0xE6000000;
+        return (skin.accent & 0x00FFFFFF) == 0x00FFFFFF ? skin.soft : Skin.withAlpha(skin.accent, 0xE6);
     }
 
     private static void tintValues(RowViews views, int color) {

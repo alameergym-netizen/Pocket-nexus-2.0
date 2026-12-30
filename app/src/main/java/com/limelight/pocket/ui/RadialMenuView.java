@@ -40,6 +40,8 @@ public class RadialMenuView extends FrameLayout {
     /** The trail behind each icon while the wheel spins: three fainter copies. */
     private static final float[] GHOST = {0.42f, 0.22f, 0.1f};
 
+    /** The look the menus share: the slices are its glass, the chosen one wears its colours. */
+    private final Skin skin;
     private final ImageView backdrop;
     private final Ring ring;
     private PocketAction[] slots = new PocketAction[0];
@@ -93,6 +95,7 @@ public class RadialMenuView extends FrameLayout {
         setFocusable(false);
         setClickable(true);
         setBackgroundColor(0x00000000);
+        skin = Skin.of(context);
 
         backdrop = new ImageView(context);
         backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -109,8 +112,8 @@ public class RadialMenuView extends FrameLayout {
 
     /** The frosted game picture behind the ring (from FrostedGlass.snapshot). */
     public void setBackdrop(Bitmap bitmap) {
-        if (showing) {
-            FrostedGlass.update(backdrop, bitmap, 0.5f);
+        if (showing && skin.glass != Skin.GLASS_SOLID) {
+            FrostedGlass.update(backdrop, bitmap, skin);
         }
     }
 
@@ -455,6 +458,10 @@ public class RadialMenuView extends FrameLayout {
         private final Paint scrim = new Paint();
         private final Paint vignette = new Paint();
         private final Paint slice = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** The look's surface under each slice's light, so it reads as the same glass as the menus. */
+        private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG);
+        /** The thin ring round everything, in the look's two colours. */
+        private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint sliceSelected = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint hairline = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -505,10 +512,13 @@ public class RadialMenuView extends FrameLayout {
             super(context);
             d = getResources().getDisplayMetrics().density;
             float sp = getResources().getDisplayMetrics().scaledDensity;
-            accent = PocketPrefs.accentColor(context);
+            accent = skin.accent;
             scrim.setColor(0x52000000);
             slice.setPathEffect(new CornerPathEffect(7 * d));
             sliceSelected.setPathEffect(new CornerPathEffect(7 * d));
+            body.setPathEffect(new CornerPathEffect(7 * d));
+            halo.setStyle(Paint.Style.STROKE);
+            halo.setStrokeWidth(1.4f * d);
             rim.setStyle(Paint.Style.STROKE);
             rim.setStrokeWidth(1.1f * d);
             rim.setStrokeCap(Paint.Cap.ROUND);
@@ -518,7 +528,6 @@ public class RadialMenuView extends FrameLayout {
             pointer.setStrokeCap(Paint.Cap.ROUND);
             pointer.setStrokeWidth(3f * d);
             pointer.setColor(accent);
-            center.setColor(0x9E08080A);
             flashPaint.setPathEffect(new CornerPathEffect(7 * d));
             wavePaint.setStyle(Paint.Style.STROKE);
             wavePaint.setStrokeWidth(2.5f * d);
@@ -719,6 +728,11 @@ public class RadialMenuView extends FrameLayout {
             super.onSizeChanged(w, h, oldw, oldh);
             lastLayoutW = w;
             lastLayoutH = h;
+            halo.setShader(new android.graphics.SweepGradient(w / 2f, h / 2f,
+                    new int[]{skin.accent, skin.accent2, skin.accent, skin.accent2, skin.accent}, null));
+            float reach = Math.max(1f, Math.min(w, h) * 0.24f);
+            center.setShader(new LinearGradient(0, h / 2f - reach, 0, h / 2f + reach, skin.panelHi, skin.panel,
+                    Shader.TileMode.CLAMP));
             vignette.setShader(new RadialGradient(w / 2f, h / 2f, Math.max(w, h) * 0.62f,
                     new int[]{0x00000000, 0x00000000, 0x8C000000}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
         }
@@ -813,7 +827,11 @@ public class RadialMenuView extends FrameLayout {
             float armP = armed ? 1f : armStart > 0 ? clamp01((now - armStart) / (float) ARM_MS) : 0f;
             float pulse = armed ? 0.8f + 0.2f * (float) Math.sin(now / 95.0) : 1f;
             int sel = getSelected();
+            // The chosen slice: a solid face, the same one the menus' main buttons wear
             int selColor = blend(accent, DANGER, armP);
+            int faceA = blend(skin.primaryA, DANGER, armP);
+            int faceB = blend(skin.primaryB, darker(DANGER), armP);
+            int faceInk = blend(skin.onPrimary, 0xFF0A0A0A, armP);
 
             // Light behind the chosen slice
             if (sel >= 0 && settle > 0.01f) {
@@ -827,8 +845,9 @@ public class RadialMenuView extends FrameLayout {
                 canvas.drawCircle(gx, gy, gr, glow);
             }
 
-            hairline.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x1A * o)));
-            canvas.drawCircle(cx, cy, outerR + 11 * d, hairline);
+            halo.setAlpha((int) (0x6B * clamp01(o)));
+            canvas.drawCircle(cx, cy, outerR + 11 * d, halo);
+            int veil = Math.round(skin.veil(backdrop.getDrawable() != null) * 0.78f);
 
             // The slices: glass, turning with the wheel; the chosen one lights up once it is home
             for (int i = 0; i < n; i++) {
@@ -852,6 +871,11 @@ public class RadialMenuView extends FrameLayout {
                 int sliceAlpha = (int) (alpha * Math.min(1f, r));
                 boolean isSel = i == sel;
 
+                // The look's surface, see-through over the frosted game
+                body.setShader(new LinearGradient(cx, cy - ro, cx, cy + ro,
+                        PocketTheme.withAlpha(skin.panelHi, (int) (veil * sliceAlpha / 255f)),
+                        PocketTheme.withAlpha(skin.panel, (int) (veil * sliceAlpha / 255f)), Shader.TileMode.CLAMP));
+                canvas.drawPath(path, body);
                 // Glass slice: brighter at the top, a little lighter when chosen
                 slice.setShader(new LinearGradient(cx, cy - ro, cx, cy + ro,
                         PocketTheme.withAlpha(0xFFFFFFFF, (int) ((0x24 + 0x10 * pop) * sliceAlpha / 255f)),
@@ -860,10 +884,14 @@ public class RadialMenuView extends FrameLayout {
                 canvas.drawPath(path, slice);
                 if (pop > 0.01f) {
                     float strength = Math.min(1f, pop) * (isSel ? pulse : 1f);
-                    int fill = isSel ? selColor : accent;
-                    sliceSelected.setShader(new LinearGradient(cx, cy - ro, cx, cy + ro,
-                            PocketTheme.withAlpha(fill, (int) (0xF8 * strength * sliceAlpha / 255f)),
-                            PocketTheme.withAlpha(darker(fill), (int) (0xEB * strength * sliceAlpha / 255f)),
+                    // Both colours run across the slice itself, whichever way it faces
+                    double facing = Math.toRadians(start + sweep / 2f);
+                    float mx = cx + (float) Math.cos(facing) * (ro + ri) / 2f;
+                    float my = cy + (float) Math.sin(facing) * (ro + ri) / 2f;
+                    float span = Math.max(1f, (ro - ri) * 0.62f);
+                    sliceSelected.setShader(new LinearGradient(mx - span, my - span * 0.6f, mx + span, my + span * 0.6f,
+                            PocketTheme.withAlpha(isSel ? faceA : skin.primaryA, (int) (0xFA * strength * sliceAlpha / 255f)),
+                            PocketTheme.withAlpha(isSel ? faceB : skin.primaryB, (int) (0xF2 * strength * sliceAlpha / 255f)),
                             Shader.TileMode.CLAMP));
                     canvas.drawPath(path, sliceSelected);
                 }
@@ -947,12 +975,12 @@ public class RadialMenuView extends FrameLayout {
                     double mid = Math.toRadians(midDeg);
                     float ix = cx + (float) Math.cos(mid) * mr;
                     float iy = cy + (float) Math.sin(mid) * mr;
-                    int fg = blend(0xEBFFFFFF, 0xFF0A0A0A, t);
+                    int fg = blend(0xF0FFFFFF, faceInk, t);
                     fg = PocketTheme.withAlpha(fg, (int) ((fg >>> 24) * sliceAlpha / 255f));
                     PocketIcons.draw(canvas, ic[i], ix, iy - 9 * d, (24 + 3 * t) * d, fg, icon);
                     // A word going past fast is only noise: names fade while it spins
-                    label.setColor(PocketTheme.withAlpha(blend(0xC7FFFFFF, 0xD9000000, t),
-                            (int) (0xFF * sliceAlpha / 255f * (1f - 0.85f * blur))));
+                    label.setColor(PocketTheme.withAlpha(blend(0xFFFFFFFF, faceInk, t),
+                            (int) ((0xD1 + 0x1E * t) * sliceAlpha / 255f * (1f - 0.85f * blur))));
                     drawFitted(canvas, lb[i], ix, iy + 15 * d - (label.ascent() + label.descent()) / 2,
                             (ro - ri) * 0.9f, label);
                     // Switched on now: a small dot by the outer edge
@@ -960,7 +988,7 @@ public class RadialMenuView extends FrameLayout {
                         float dr = ro - 8 * d;
                         float lx = cx + (float) Math.cos(mid) * dr;
                         float ly = cy + (float) Math.sin(mid) * dr;
-                        dot.setColor(PocketTheme.withAlpha(t > 0.5f ? 0xFF0A0A0A : accent, (int) sliceAlpha));
+                        dot.setColor(PocketTheme.withAlpha(t > 0.5f ? faceInk : accent, (int) sliceAlpha));
                         canvas.drawCircle(lx, ly, 3 * d, dot);
                     }
                 }
@@ -986,9 +1014,9 @@ public class RadialMenuView extends FrameLayout {
 
             // Centre glass
             float cr = innerR - 18 * d;
-            center.setAlpha((int) (0x9E * o));
+            center.setAlpha((int) (Math.max(0xB8, skin.veil(backdrop.getDrawable() != null)) * clamp01(o)));
             canvas.drawCircle(cx, cy, cr, center);
-            hairline.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x24 * o)));
+            hairline.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x2E * clamp01(o))));
             canvas.drawCircle(cx, cy, cr, hairline);
 
             float swap = clamp01(centerSwap.value);

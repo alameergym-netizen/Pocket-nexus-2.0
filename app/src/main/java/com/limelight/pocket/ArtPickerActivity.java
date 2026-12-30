@@ -24,7 +24,6 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -33,15 +32,15 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.limelight.R;
-import com.limelight.pocket.ui.AuroraView;
+import com.limelight.pocket.ui.ConsoleScreen;
+import com.limelight.pocket.ui.PocketFonts;
 import com.limelight.pocket.ui.PocketMotion;
-import com.limelight.pocket.ui.PocketTheme;
 import com.limelight.pocket.ui.PocketUi;
+import com.limelight.pocket.ui.Skin;
 import com.limelight.pocket.ui.StreamMenuView;
 
 import java.io.IOException;
@@ -127,7 +126,7 @@ public class ArtPickerActivity extends ConsoleActivity {
         FrameLayout box = new FrameLayout(activity);
         box.setPadding(pad, pad / 2, pad, 0);
         box.addView(input);
-        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(activity, R.style.PocketDialog)
                 .setTitle(R.string.pocket_art_key_title)
                 .setMessage(R.string.pocket_art_key_message)
                 .setView(box)
@@ -164,8 +163,8 @@ public class ArtPickerActivity extends ConsoleActivity {
     private boolean busy;
     private final List<SteamGridDb.Image> images = new ArrayList<>();
 
+    private Skin skin;
     private ImageView backdrop;
-    private TextView title;
     private TextView matchLine;
     private final TextView[] tabs = new TextView[TAB_LABELS.length];
     private RecyclerView grid;
@@ -194,28 +193,20 @@ public class ArtPickerActivity extends ConsoleActivity {
             name = "";
         }
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF000000);
-        root.addView(new AuroraView(this), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ConsoleScreen screen = ConsoleScreen.column(this, 26, 14, 10);
+        skin = screen.skin;
+        // The game's own art, far out of focus, between the lights and the glass
         backdrop = new ImageView(this);
         backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
         backdrop.setAlpha(0f);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             backdrop.setRenderEffect(RenderEffect.createBlurEffect(30f, 30f, Shader.TileMode.CLAMP));
         }
-        root.addView(backdrop, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screen.behind.addView(backdrop, ConsoleScreen.fill());
         View shade = new View(this);
         shade.setBackgroundResource(R.drawable.pocket_hero_scrim);
-        root.addView(shade, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(28), dp(14), dp(28), dp(12));
-        root.addView(column, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screen.behind.addView(shade, ConsoleScreen.fill());
+        ViewGroup column = screen.main;
 
         // Header: what you are changing, and the kinds of art
         LinearLayout header = new LinearLayout(this);
@@ -227,48 +218,40 @@ public class ArtPickerActivity extends ConsoleActivity {
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         header.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView kicker = new TextView(this);
+        TextView kicker = screen.text(10.5f, skin.accent, PocketFonts.semibold());
         kicker.setText(R.string.pocket_art_kicker);
-        kicker.setAllCaps(true);
-        kicker.setLetterSpacing(0.2f);
-        kicker.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        kicker.setTextColor(PocketTheme.accent(this));
-        kicker.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
         words.addView(kicker);
-        title = new TextView(this);
+        TextView title = screen.text(21, 0xFFFFFFFF, PocketFonts.bold());
+        title.setLetterSpacing(-0.015f);
         title.setText(name);
         title.setSingleLine(true);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        title.setTypeface(com.limelight.pocket.ui.PocketFonts.regular());
-        title.setTextColor(ContextCompat.getColor(this, R.color.pocket_text));
         words.addView(title);
-        matchLine = new TextView(this);
+        matchLine = screen.text(11.5f, skin.soft, null);
         matchLine.setSingleLine(true);
         matchLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        matchLine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        matchLine.setTextColor(ContextCompat.getColor(this, R.color.pocket_text_dim));
         words.addView(matchLine);
 
         LinearLayout tabRow = new LinearLayout(this);
         tabRow.setOrientation(LinearLayout.HORIZONTAL);
         tabRow.setGravity(Gravity.CENTER_VERTICAL);
-        tabRow.setBackgroundResource(R.drawable.pocket_glass_pill);
-        tabRow.setPadding(dp(4), dp(4), dp(4), dp(4));
-        TextView l1 = glyph("L1");
-        tabRow.addView(l1);
+        tabRow.setTag("glass");
+        tabRow.setPadding(dp(7), dp(4), dp(7), dp(4));
+        tabRow.addView(keyCap(this, skin, "L1"));
         for (int i = 0; i < tabs.length; i++) {
             final int k = i;
-            TextView tab = new TextView(this);
+            TextView tab = screen.text(12, 0xFFFFFFFF, PocketFonts.semibold());
             tab.setText(TAB_LABELS[i]);
-            tab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            tab.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
             tab.setPadding(dp(11), dp(5), dp(11), dp(5));
             tab.setOnClickListener(v -> switchKind(k));
             tabs[i] = tab;
-            tabRow.addView(tab);
+            LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            tabLp.setMarginStart(i == 0 ? dp(4) : 0);
+            tabLp.setMarginEnd(i == tabs.length - 1 ? dp(4) : 0);
+            tabRow.addView(tab, tabLp);
         }
-        tabRow.addView(glyph("R1"));
+        tabRow.addView(keyCap(this, skin, "R1"));
         header.addView(tabRow);
 
         // The art
@@ -286,27 +269,16 @@ public class ArtPickerActivity extends ConsoleActivity {
         grid.setAdapter(adapter);
         body.addView(grid, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        status = new TextView(this);
+        status = screen.text(13, skin.soft, null);
         status.setGravity(Gravity.CENTER);
-        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         status.setLineSpacing(dp(3), 1f);
-        status.setTextColor(ContextCompat.getColor(this, R.color.pocket_text_dim));
         status.setPadding(dp(40), 0, dp(40), 0);
         body.addView(status, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        hintBar = new LinearLayout(this);
-        hintBar.setOrientation(LinearLayout.HORIZONTAL);
-        hintBar.setBackgroundResource(R.drawable.pocket_glass_pill);
-        hintBar.setPadding(dp(2), dp(6), dp(14), dp(6));
-        hintBar.setId(R.id.pocketHintBar);
-        LinearLayout.LayoutParams hintsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintsLp.gravity = Gravity.END;
-        hintsLp.topMargin = dp(6);
-        column.addView(hintBar, hintsLp);
+        hintBar = screen.addHints();
 
-        setContentView(root);
+        setContentView(screen.root);
         updateTabs();
         updateHints();
         showBackdrop();
@@ -321,25 +293,12 @@ public class ArtPickerActivity extends ConsoleActivity {
         super.onDestroy();
     }
 
-    private TextView glyph(String label) {
-        TextView g = new TextView(this);
-        g.setText(label);
-        g.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        g.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        g.setTextColor(ContextCompat.getColor(this, R.color.pocket_text_dim));
-        g.setPadding(dp(8), 0, dp(8), 0);
-        return g;
-    }
-
+    /** The kind of art that is open: on the look's own face. */
     private void updateTabs() {
-        int accent = PocketTheme.accent(this);
         for (int i = 0; i < tabs.length; i++) {
             boolean on = i == kind;
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(100));
-            bg.setColor(on ? accent : 0x00000000);
-            tabs[i].setBackground(bg);
-            tabs[i].setTextColor(on ? 0xFF000000 : ContextCompat.getColor(this, R.color.pocket_text));
+            tabs[i].setBackground(on ? skin.primaryFace(this, 100) : null);
+            tabs[i].setTextColor(on ? skin.onPrimary : 0xD9FFFFFF);
         }
     }
 
@@ -653,25 +612,11 @@ public class ArtPickerActivity extends ConsoleActivity {
     }
 
     private void askSearch() {
-        final EditText input = new EditText(this);
-        input.setSingleLine(true);
-        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        input.setText(name);
-        input.setSelectAllOnFocus(true);
-        FrameLayout box = new FrameLayout(this);
-        box.setPadding(dp(20), dp(10), dp(20), 0);
-        box.addView(input);
-        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(R.string.pocket_art_search_title)
-                .setView(box)
-                .setPositiveButton(R.string.pocket_art_search, (d, w) -> {
-                    String term = input.getText().toString().trim();
-                    if (!term.isEmpty()) {
-                        search(term, false);
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .create());
+        com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_art_search_title), null, name, null, term -> {
+            if (!term.isEmpty()) {
+                search(term, false);
+            }
+        });
     }
 
     // ---- Buttons ------------------------------------------------------------------------------
@@ -893,17 +838,14 @@ public class ArtPickerActivity extends ConsoleActivity {
             final AspectCard card = new AspectCard(ArtPickerActivity.this);
             card.setFocusable(true);
             card.setClickable(true);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(12));
-            bg.setColor(0x1AFFFFFF);
-            card.setBackground(bg);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                card.setDefaultFocusHighlightEnabled(false);
+            }
+            card.setBackground(skin.tileFace(ArtPickerActivity.this, 12));
             card.setClipToOutline(true);
 
             StateListDrawable ring = new StateListDrawable();
-            GradientDrawable on = new GradientDrawable();
-            on.setCornerRadius(dp(12));
-            on.setStroke(dp(3), 0xFFFFFFFF);
-            ring.addState(new int[]{android.R.attr.state_focused}, on);
+            ring.addState(new int[]{android.R.attr.state_focused}, skin.ring(ArtPickerActivity.this, 12));
             ring.addState(new int[]{}, new ColorDrawable(0x00000000));
             card.setForeground(ring);
 
@@ -914,11 +856,12 @@ public class ArtPickerActivity extends ConsoleActivity {
             TextView check = new TextView(ArtPickerActivity.this);
             check.setText("✓");
             check.setGravity(Gravity.CENTER);
-            check.setTextColor(0xFF000000);
+            check.setTextColor(skin.onPrimary);
+            check.setTypeface(PocketFonts.bold());
             check.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            GradientDrawable dot = new GradientDrawable();
+            GradientDrawable dot = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{skin.primaryA, skin.primaryB});
             dot.setShape(GradientDrawable.OVAL);
-            dot.setColor(PocketTheme.accent(ArtPickerActivity.this));
             check.setBackground(dot);
             FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END);
             clp.setMargins(0, dp(6), dp(6), 0);

@@ -32,7 +32,6 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
         void onItemFocused(int position, View itemView);
     }
 
-    private static final int CARD_PADDING_DP = 14;
     /** The UI spring's curve: the cards move exactly like the row's glide and the lens. */
     private static final android.view.animation.Interpolator GLIDE = Spring.UI_CURVE;
     private static final long GLIDE_MS = Spring.UI_DURATION_MS;
@@ -115,7 +114,10 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
         if (PocketPrefs.FOCUS_RING.equals(style)) {
             return 1f;
         }
-        return PocketPrefs.FOCUS_ZOOM.equals(style) ? 1.13f : 1.10f;
+        float grown = PocketPrefs.FOCUS_ZOOM.equals(style) ? 1.13f : 1.10f;
+        // (in a grid the cards stand closer: it grows into the gap, not over its neighbours)
+        return LibraryLayout.MODE_GRID.equals(LibraryLayout.viewMode(list.getContext()))
+                ? 1f + (grown - 1f) * 0.6f : grown;
     }
 
     @Override
@@ -202,7 +204,8 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             frame.setDefaultFocusHighlightEnabled(false);
         }
-        int pad = Math.round(parent.getResources().getDisplayMetrics().density * CARD_PADDING_DP);
+        int pad = Math.round(parent.getResources().getDisplayMetrics().density
+                * LibraryLayout.framePaddingDp(parent.getContext()));
         frame.setPadding(pad, pad, pad, pad);
         return new Holder(frame);
     }

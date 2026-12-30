@@ -201,12 +201,12 @@ public final class HorizonSecureStatus {
             actions.add(() -> showPairing(activity, host, pairings, pcUuid));
             labels.add(activity.getString(R.string.horizon_secure_forget));
             actions.add(() -> pairings.edit().remove(pcUuid).apply());
-            new AlertDialog.Builder(activity).setTitle(R.string.horizon_secure_status)
+            com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity).setTitle(R.string.horizon_secure_status)
                     .setItems(labels.toArray(new CharSequence[0]), (dialog, which) -> actions.get(which).run())
-                    .setNegativeButton(android.R.string.cancel, null).show();
+                    .setNegativeButton(android.R.string.cancel, null).show());
             return;
         }
-        new AlertDialog.Builder(activity)
+        com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity)
                 .setTitle(R.string.horizon_secure_status)
                 .setMessage(R.string.horizon_secure_saved)
                 .setPositiveButton(R.string.horizon_secure_check,
@@ -215,7 +215,7 @@ public final class HorizonSecureStatus {
                         (dialog, which) -> showPairing(activity, host, pairings, pcUuid))
                 .setNegativeButton(R.string.horizon_secure_forget,
                         (dialog, which) -> pairings.edit().remove(pcUuid).apply())
-                .show();
+                .show());
     }
 
     private static SharedPreferences savedPairings(Context context) {
@@ -236,13 +236,13 @@ public final class HorizonSecureStatus {
         int padding = Math.round(24 * activity.getResources().getDisplayMetrics().density);
         field.setPadding(padding, 0, padding, 0);
         field.addView(input, new FrameLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(activity)
+        AlertDialog dialog = com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity)
                 .setTitle(R.string.horizon_secure_status)
                 .setMessage(R.string.horizon_secure_pair_body)
                 .setView(field)
                 .setPositiveButton(R.string.horizon_secure_pair, null)
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .show());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             String code = input.getText().toString().trim();
             if (Pairing.parse(code) == null) {
@@ -261,11 +261,11 @@ public final class HorizonSecureStatus {
             return;
         }
         Pairing pairing = Pairing.parse(code);
-        AlertDialog progress = new AlertDialog.Builder(activity)
+        AlertDialog progress = com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity)
                 .setTitle(R.string.horizon_secure_status)
                 .setMessage(R.string.horizon_pc_checking)
                 .setCancelable(false)
-                .show();
+                .show());
         new Thread(() -> {
             String reply;
             try { reply = requestStatus(host, pairing); }
@@ -347,14 +347,14 @@ public final class HorizonSecureStatus {
         ScreenCommand[] commands = ScreenCommand.values();
         String[] labels = new String[commands.length];
         for (int i = 0; i < commands.length; i++) labels[i] = activity.getString(commands[i].label);
-        new AlertDialog.Builder(activity).setTitle(R.string.horizon_secure_screen)
-                .setItems(labels, (menu, which) -> new AlertDialog.Builder(activity)
+        com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity).setTitle(R.string.horizon_secure_screen)
+                .setItems(labels, (menu, which) -> com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity)
                         .setTitle(commands[which].label)
                         .setMessage(R.string.horizon_secure_screen_confirm)
                         .setPositiveButton(R.string.horizon_secure_screen_send,
                                 (dialog, button) -> sendScreenCommand(activity, host, pairing, commands[which]))
-                        .setNegativeButton(android.R.string.cancel, null).show())
-                .setNegativeButton(android.R.string.cancel, null).show();
+                        .setNegativeButton(android.R.string.cancel, null).show()))
+                .setNegativeButton(android.R.string.cancel, null).show());
     }
 
     private static void sendScreenCommand(Activity activity, String host, Pairing pairing, ScreenCommand command) {
@@ -381,11 +381,11 @@ public final class HorizonSecureStatus {
             showResult(activity, activity.getString(R.string.horizon_secure_no_address));
             return;
         }
-        AlertDialog progress = new AlertDialog.Builder(activity)
+        AlertDialog progress = com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity)
                 .setTitle(R.string.horizon_secure_games)
                 .setMessage(R.string.horizon_pc_checking)
                 .setCancelable(false)
-                .show();
+                .show());
         new Thread(() -> {
             HorizonSecureLibrary.Result reply;
             try {
@@ -420,7 +420,7 @@ public final class HorizonSecureStatus {
                     }
                     builder.setItems(display, null);
                 }
-                builder.show();
+                com.limelight.pocket.ui.GlassDialog.dress(builder.show());
             });
         }, "NexusSecureGameList").start();
     }
@@ -431,7 +431,7 @@ public final class HorizonSecureStatus {
     }
 
     private static void showResult(Activity activity, String result) {
-        new AlertDialog.Builder(activity).setTitle(R.string.horizon_secure_status).setMessage(result)
-                .setPositiveButton(android.R.string.ok, null).show();
+        com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(activity).setTitle(R.string.horizon_secure_status).setMessage(result)
+                .setPositiveButton(android.R.string.ok, null).show());
     }
 }

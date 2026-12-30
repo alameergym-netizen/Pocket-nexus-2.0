@@ -126,6 +126,21 @@ public final class FrostedGlass {
         }
     }
 
+    /**
+     * The picture behind a menu's glass: as blurred, as bright and as colourful as the look's
+     * glass asks for (clear glass shows more of the game, deep frost only its colours).
+     */
+    public static void update(ImageView image, Bitmap bitmap, Skin skin) {
+        if (bitmap == null) {
+            return;
+        }
+        if (image.getDrawable() != null) {
+            image.setImageBitmap(bitmap);
+            return;
+        }
+        apply(image, bitmap, skin.dim(), skin.blurDp(), 1.3f);
+    }
+
     /** Like apply(), but for a live feed: the first frame fades in, later ones just replace it. */
     public static void update(ImageView image, Bitmap bitmap, float brightness) {
         if (bitmap == null) {
@@ -141,18 +156,22 @@ public final class FrostedGlass {
 
     /** Shows a snapshot as frosted glass in the ImageView (blur + dim + desaturate), fading in. */
     public static void apply(ImageView image, Bitmap bitmap, float brightness) {
+        apply(image, bitmap, brightness, 26f, 0.82f);
+    }
+
+    private static void apply(ImageView image, Bitmap bitmap, float brightness, float blurDp, float saturation) {
         if (bitmap == null) {
             image.setImageDrawable(null);
             return;
         }
         image.setImageBitmap(bitmap);
         ColorMatrix sat = new ColorMatrix();
-        sat.setSaturation(0.82f);
+        sat.setSaturation(saturation);
         ColorMatrix dim = new ColorMatrix();
         dim.setScale(brightness, brightness, brightness, 1f);
         sat.postConcat(dim);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            float radius = 26f * image.getResources().getDisplayMetrics().density;
+            float radius = blurDp * image.getResources().getDisplayMetrics().density;
             image.setRenderEffect(RenderEffect.createChainEffect(
                     RenderEffect.createColorFilterEffect(new ColorMatrixColorFilter(sat)),
                     RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)));

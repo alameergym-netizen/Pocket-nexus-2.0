@@ -199,12 +199,15 @@ public class LaunchOverlay extends FrameLayout {
             }
         }
         // The lights and the line take the game's own colour (else the accent)
-        int tint = PocketPrefs.accentColor(context) | 0xFF000000;
+        Skin skin = Skin.of(context);
+        int tint = skin.accent;
+        int tint2 = skin.accent2;
         if (bitmap != null && !bitmap.isRecycled() && PocketPrefs.colorBackgroundArt(context)
                 && !HeroArt.isPlaceholder(bitmap)) {
             int vibrant = HeroArt.vibrantColor(bitmap);
             if (vibrant != 0) {
                 tint = vibrant | 0xFF000000;
+                tint2 = Skin.second(tint);
             }
         }
         if (wide == null && bitmap != null
@@ -255,7 +258,7 @@ public class LaunchOverlay extends FrameLayout {
                 new int[]{0x00000000, 0x00000000, 0xA6000000}));
         addView(foot, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        lights = new Lights(context, tint, animate);
+        lights = new Lights(context, tint, tint2, animate);
         addView(lights, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         column = new LinearLayout(context);
@@ -312,7 +315,7 @@ public class LaunchOverlay extends FrameLayout {
         detailView.setVisibility(detail == null || detail.isEmpty() ? GONE : VISIBLE);
         column.addView(detailView);
 
-        progress = new Progress(context, tint, animate);
+        progress = new Progress(context, tint, tint2, animate);
         LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(dp(260), dp(14));
         progressLp.topMargin = dp(20);
         column.addView(progress, progressLp);
@@ -604,18 +607,18 @@ public class LaunchOverlay extends FrameLayout {
         private long last;
         private long born;
 
-        Progress(Context c, int tint, boolean moving) {
+        Progress(Context c, int tint, int tint2, boolean moving) {
             super(c);
             this.moving = moving;
             d = c.getResources().getDisplayMetrics().density;
             track.setColor(0x24FFFFFF);
-            fillShader = new LinearGradient(0, 0, 1, 0, PocketTheme.withAlpha(tint, 0x73), tint, Shader.TileMode.CLAMP);
+            fillShader = new LinearGradient(0, 0, 1, 0, tint, tint2, Shader.TileMode.CLAMP);
             fill.setShader(fillShader);
             shineShader = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF, 0xB3FFFFFF, 0x00FFFFFF},
                     null, Shader.TileMode.CLAMP);
             shine.setShader(shineShader);
-            headShader = new RadialGradient(0, 0, 1, new int[]{PocketTheme.withAlpha(tint, 0xB3),
-                    PocketTheme.withAlpha(tint, 0x33), 0x00000000}, new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
+            headShader = new RadialGradient(0, 0, 1, new int[]{PocketTheme.withAlpha(tint2, 0xB3),
+                    PocketTheme.withAlpha(tint2, 0x33), 0x00000000}, new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
             head.setShader(headShader);
             dot.setColor(0xFFFFFFFF);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -703,6 +706,7 @@ public class LaunchOverlay extends FrameLayout {
         private static final int COUNT = 18;
         private final boolean moving;
         private final int tint;
+        private final int tint2;
         private final float d;
         private final float[] x = new float[COUNT];
         private final float[] y = new float[COUNT];
@@ -711,6 +715,9 @@ public class LaunchOverlay extends FrameLayout {
         private final float[] phase = new float[COUNT];
         private final float[] depth = new float[COUNT];
         private final Paint glow = new Paint();
+        private final Paint glow2 = new Paint();
+        private PorterDuffColorFilter first;
+        private PorterDuffColorFilter second;
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF r = new RectF();
         private Bitmap dot;
@@ -720,9 +727,10 @@ public class LaunchOverlay extends FrameLayout {
         private float fade = 1f;
         private boolean released;
 
-        Lights(Context c, int tint, boolean moving) {
+        Lights(Context c, int tint, int tint2, boolean moving) {
             super(c);
             this.tint = tint;
+            this.tint2 = tint2;
             this.moving = moving;
             d = c.getResources().getDisplayMetrics().density;
             Random rnd = new Random(11);
@@ -735,7 +743,8 @@ public class LaunchOverlay extends FrameLayout {
                 phase[i] = rnd.nextFloat() * 6.283f;
                 depth[i] = 0.3f + rnd.nextFloat() * 0.7f;
             }
-            dotPaint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
+            first = new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN);
+            second = new PorterDuffColorFilter(tint2, PorterDuff.Mode.SRC_IN);
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
@@ -751,6 +760,10 @@ public class LaunchOverlay extends FrameLayout {
             if (w > 0 && h > 0) {
                 glow.setShader(new RadialGradient(w * 0.2f, h * 0.56f, Math.max(w, h) * 0.6f,
                         new int[]{PocketTheme.withAlpha(tint, 0x40), PocketTheme.withAlpha(tint, 0x14), 0x00000000},
+                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+                // ... and the second colour, across from it
+                glow2.setShader(new RadialGradient(w * 0.92f, h * 0.06f, Math.max(w, h) * 0.5f,
+                        new int[]{PocketTheme.withAlpha(tint2, 0x33), PocketTheme.withAlpha(tint2, 0x0F), 0x00000000},
                         new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
             }
         }
@@ -789,6 +802,8 @@ public class LaunchOverlay extends FrameLayout {
             float breathe = moving ? 0.78f + 0.22f * (float) Math.sin(t * 1.75f) : 1f;
             glow.setAlpha(Math.round(255 * breathe * fade));
             c.drawRect(0, 0, w, h, glow);
+            glow2.setAlpha(Math.round(255 * (moving ? 0.78f - 0.22f * (float) Math.sin(t * 1.75f) : 1f) * fade));
+            c.drawRect(0, 0, w, h, glow2);
             Bitmap light = dot();
             for (int i = 0; i < COUNT; i++) {
                 if (moving) {
@@ -806,6 +821,7 @@ public class LaunchOverlay extends FrameLayout {
                 if (a < 0.01f) {
                     continue;
                 }
+                dotPaint.setColorFilter(i % 3 == 0 ? second : first);
                 dotPaint.setAlpha(Math.round(255 * a));
                 float cx = xx * w;
                 float cy = yy * h;

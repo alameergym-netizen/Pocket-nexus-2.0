@@ -133,12 +133,16 @@
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
+            <!-- The connection, the battery and the time, in a pill of glass -->
             <LinearLayout
+                android:id="@+id/pocketStatusPill"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_height="26dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="6dp">
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:tag="glass">
 
                 <TextView
                     android:id="@+id/pocketLinkChip"
@@ -339,7 +343,7 @@
                 android:id="@+id/profilesButton"
                 android:layout_width="wrap_content"
                 android:layout_height="30dp"
-                android:background="@drawable/pocket_pill_button_bg"
+                android:tag="glass_button"
                 android:clickable="true"
                 android:contentDescription="@string/profile_manager_choose_profile"
                 android:focusable="true"
@@ -358,7 +362,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="30dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/pocket_pill_button_bg"
+                android:tag="glass_button"
                 android:clickable="true"
                 android:focusable="true"
                 android:fontFamily="@font/inter_semibold"
@@ -380,7 +384,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal" />
+                android:orientation="horizontal"
+                android:paddingTop="6dp"
+                android:paddingEnd="13dp"
+                android:paddingBottom="6dp"
+                android:tag="glass" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

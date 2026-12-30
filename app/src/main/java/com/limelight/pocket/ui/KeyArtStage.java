@@ -13,6 +13,9 @@ import com.limelight.pocket.PocketPrefs;
  * A game's key art, sharp across the top of the screen (console style), cross-faded between two
  * layers with a slow settle in size. Used by the home screen and the library alike.
  *
+ * Beside a grid or a list the picture itself belongs to the game's pane ({@link GamePane}): what
+ * stays behind the covers is only its colours, blurred and dim.
+ *
  * Layout: pocketKeyArtUnderlay (dims the blurred art while key art shows, so its colours still
  * glow through where the key art fades out), pocketKeyArtFrame holding pocketKeyArtA / B
  * (full screen; each fades itself out, see {@link KeyArtView}).
@@ -21,6 +24,9 @@ public final class KeyArtStage {
 
     /** How much the underlay dims the blurred art while key art shows. */
     private static final float UNDER = 0.78f;
+    /** How much of the art stays behind a grid of covers, and how far it is blurred there (dp). */
+    private static final float SOFT = 0.5f;
+    private static final float SOFT_BLUR_DP = 26f;
 
     private final Activity activity;
     private final View frame;
@@ -54,7 +60,8 @@ public final class KeyArtStage {
     /** Once settled, the art drifts very slowly (a living backdrop, like a console's). */
     private void startDrift(KeyArtView view) {
         stopDrift();
-        if (shown == null || !PocketMotion.on(view) || !HorizonAppearance.artMotion(activity)
+        if (shown == null || GamePane.of(activity) != null
+                || !PocketMotion.on(view) || !HorizonAppearance.artMotion(activity)
                 || !activity.hasWindowFocus() || view.getAlpha() < 0.99f) {
             return;
         }
@@ -124,7 +131,8 @@ public final class KeyArtStage {
             return;
         }
         stopMotion();
-        if (f == null || shown == null || !PocketMotion.on(frame) || !HorizonAppearance.artMotion(activity)
+        if (f == null || shown == null || GamePane.of(activity) != null
+                || !PocketMotion.on(frame) || !HorizonAppearance.artMotion(activity)
                 || !(frame instanceof android.view.ViewGroup)) {
             return;
         }
@@ -251,6 +259,10 @@ public final class KeyArtStage {
 
     /** Shows this key art (null: none, the blurred art and lights show again). */
     public void show(Bitmap bitmap) {
+        GamePane pane = GamePane.of(activity);
+        if (pane != null) {
+            pane.picture(bitmap);
+        }
         // Key art is made to be seen: every style shows it, except pure black
         if (bitmap != null && PocketPrefs.BACKDROP_BLACK.equals(PocketPrefs.backdrop(activity))) {
             bitmap = null;
@@ -281,6 +293,12 @@ public final class KeyArtStage {
         KeyArtView outgoing = onA ? a : b;
         onA = !onA;
         incoming.setImageBitmap(bitmap);
+        final float seen = pane != null ? SOFT : 1f;
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            float blur = SOFT_BLUR_DP * activity.getResources().getDisplayMetrics().density;
+            incoming.setRenderEffect(pane == null ? null : android.graphics.RenderEffect.createBlurEffect(
+                    blur, blur, android.graphics.Shader.TileMode.CLAMP));
+        }
         // An adaptive scrim: art that's bright where the name and the buttons sit (snow, a white
         // sky) is taken down until white words read on it; dark art is left as it is
         float k = textAreaDim(bitmap);
@@ -313,7 +331,7 @@ public final class KeyArtStage {
                     .setInterpolator(PocketMotion.DECELERATE)
                     .withEndAction(() -> startDrift(settled)).start();
             outgoing.animate().alpha(0f).setDuration(420).start();
-            frame.animate().alpha(1f).setDuration(420).start();
+            frame.animate().alpha(seen).setDuration(420).start();
             under.animate().alpha(UNDER).setDuration(420).start();
         }
         else {
@@ -321,7 +339,7 @@ public final class KeyArtStage {
             incoming.setScaleX(1f);
             incoming.setScaleY(1f);
             outgoing.setAlpha(0f);
-            frame.setAlpha(1f);
+            frame.setAlpha(seen);
             under.setAlpha(UNDER);
         }
     }

@@ -57,7 +57,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
     private float alpha;
 
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-    /** The glow around the line (blurred, in the theme's colour). */
+    /** The glow around the line (blurred). Both run between the look's two colours. */
     private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint dimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint sheenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -65,7 +65,8 @@ public class FocusLens extends RecyclerView.ItemDecoration {
     private final RectF rect = new RectF();
     private final WeakHashMap<View, float[]> dims = new WeakHashMap<>();
 
-    private int accent;
+    private LinearGradient colours;
+    private final Matrix coloursAt = new Matrix();
     private View lastFocused;
     private int lastFocusedPos = RecyclerView.NO_POSITION;
     private long lastFrameNanos;
@@ -86,7 +87,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
         halo.setStyle(Paint.Style.STROKE);
         halo.setStrokeWidth(5f * d);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            // A soft white line with a glow of light around it (as in the app drawer)
+            // A soft line with a glow of light around it
             ring.setMaskFilter(new android.graphics.BlurMaskFilter(0.9f * d, android.graphics.BlurMaskFilter.Blur.NORMAL));
             halo.setMaskFilter(new android.graphics.BlurMaskFilter(9f * d, android.graphics.BlurMaskFilter.Blur.NORMAL));
         }
@@ -100,7 +101,11 @@ public class FocusLens extends RecyclerView.ItemDecoration {
     }
 
     public void refreshAccent() {
-        accent = PocketTheme.accent(list.getContext());
+        int[] c = Skin.of(list.getContext()).ringColors();
+        // (from corner to corner of a box one unit wide: stretched over the card as it is drawn)
+        colours = new LinearGradient(0f, 0f, 1f, 1f, c[0], c[1], Shader.TileMode.CLAMP);
+        ring.setShader(colours);
+        halo.setShader(colours);
     }
 
     private boolean animated() {
@@ -148,6 +153,12 @@ public class FocusLens extends RecyclerView.ItemDecoration {
     private int pendingScroll() {
         RecyclerView.LayoutManager lm = list.getLayoutManager();
         return lm instanceof AnchoredLayoutManager ? ((AnchoredLayoutManager) lm).pendingScroll() : 0;
+    }
+
+    /** The same for a grid, which glides up and down. */
+    private int pendingDown() {
+        RecyclerView.LayoutManager lm = list.getLayoutManager();
+        return lm instanceof GlideGrid ? ((GlideGrid) lm).pendingScroll() : 0;
     }
 
     @Override
@@ -202,7 +213,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
             float cw = c.getWidth();
             float ch = c.getHeight();
             float tx = left + cw / 2f - pendingScroll();
-            float ty = top + ch / 2f;
+            float ty = top + ch / 2f - pendingDown();
             float tw = cw * s + 2 * GAP_DP * d;
             float th = ch * s + 2 * GAP_DP * d;
 
@@ -298,9 +309,12 @@ public class FocusLens extends RecyclerView.ItemDecoration {
             float r = cardRadius * host.focusScale() + GAP_DP * d;
 
             int a = Math.round(255 * alpha);
-            halo.setColor(PocketTheme.withAlpha(accent, Math.round(a * 0.32f))); // softer: about a third less glow
+            coloursAt.setScale(Math.max(1f, rect.width()), Math.max(1f, rect.height()));
+            coloursAt.postTranslate(rect.left, rect.top);
+            colours.setLocalMatrix(coloursAt);
+            halo.setAlpha(Math.round(a * 0.36f));
             canvas.drawRoundRect(rect, r, r, halo);
-            ring.setColor(PocketTheme.withAlpha(0xFFFFFFFF, Math.round(a * 0.95f)));
+            ring.setAlpha(Math.round(a * 0.97f));
             canvas.drawRoundRect(rect, r, r, ring);
         }
         schedule(moving, breathing);

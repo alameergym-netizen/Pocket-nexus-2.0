@@ -702,6 +702,60 @@ public final class PocketIcons {
         c.drawArc(RECT, start, sweep, false, p);
     }
 
+    /** The icon as a Drawable whose colour follows the state of the view it is in. */
+    public static Drawable drawable(final String name, final int sizePx, final android.content.res.ColorStateList colors) {
+        return new Drawable() {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private int tint = colors.getDefaultColor();
+
+            @Override
+            public void draw(@NonNull Canvas canvas) {
+                PocketIcons.draw(canvas, name, getBounds().exactCenterX(), getBounds().exactCenterY(),
+                        Math.min(getBounds().width(), getBounds().height()), tint, paint);
+            }
+
+            @Override
+            public boolean isStateful() {
+                return true;
+            }
+
+            @Override
+            protected boolean onStateChange(@NonNull int[] state) {
+                int now = colors.getColorForState(state, colors.getDefaultColor());
+                if (now == tint) {
+                    return false;
+                }
+                tint = now;
+                invalidateSelf();
+                return true;
+            }
+
+            @Override
+            public void setAlpha(int alpha) {
+            }
+
+            @Override
+            public void setColorFilter(ColorFilter colorFilter) {
+                paint.setColorFilter(colorFilter);
+            }
+
+            @Override
+            public int getOpacity() {
+                return PixelFormat.TRANSLUCENT;
+            }
+
+            @Override
+            public int getIntrinsicWidth() {
+                return sizePx;
+            }
+
+            @Override
+            public int getIntrinsicHeight() {
+                return sizePx;
+            }
+        };
+    }
+
     /** The icon as a Drawable (for rows, buttons). */
     public static Drawable drawable(final String name, final int sizePx, final int color) {
         return new Drawable() {

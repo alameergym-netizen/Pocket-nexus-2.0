@@ -848,6 +848,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         dialogBuilder.setNegativeButton(getString(R.string.cancel), (dialog, which) -> dialog.dismiss());
         AlertDialog dialog = dialogBuilder.create();
         dialog.show();
+        com.limelight.pocket.ui.GlassDialog.dress(dialog);
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String pin = otpInput.getText().toString();
@@ -1132,12 +1133,12 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                         Toast.makeText(PcView.this, msg, Toast.LENGTH_LONG).show();
                     });
             if (action.endsStream) {
-                new android.app.AlertDialog.Builder(this)
+                com.limelight.pocket.ui.GlassDialog.dress(new android.app.AlertDialog.Builder(this)
                         .setTitle(action.label(this))
                         .setMessage(getString(R.string.pocket_power_confirm, details.name))
                         .setPositiveButton(action.label(this), (d, w) -> run.run())
                         .setNegativeButton(android.R.string.cancel, null)
-                        .show();
+                        .show());
             }
             else {
                 run.run();
@@ -1160,7 +1161,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             pin.setHint("000000");
             pin.setTextSize(22);
             pin.setGravity(android.view.Gravity.CENTER);
-            new android.app.AlertDialog.Builder(this)
+            com.limelight.pocket.ui.GlassDialog.dress(new android.app.AlertDialog.Builder(this)
                     .setTitle(R.string.pocket_companion_pin_title)
                     .setMessage(R.string.pocket_companion_pin_body)
                     .setView(pin)
@@ -1182,7 +1183,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                                 Toast.makeText(PcView.this, msg, Toast.LENGTH_LONG).show();
                             }))
                     .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+                    .show());
             return true;
         }
         return false;
@@ -2868,12 +2869,36 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         }
     }
 
+    /** The cable's card in the shared glass, its rings and icon in the look's colours. */
+    private void dressUsbPanel(View panel) {
+        if (panel == null) {
+            return;
+        }
+        com.limelight.pocket.ui.Skin skin = com.limelight.pocket.ui.Skin.of(this);
+        panel.setBackground(skin.panelFace(this, 26, com.limelight.pocket.ui.GlassDialog.canBlur(this), true));
+        com.limelight.pocket.ui.PocketMotion.sheen(panel, 160);
+        int[] colors = skin.ringColors();
+        View pulse = findViewById(R.id.pocketUsbPulse);
+        View ring = findViewById(R.id.pocketUsbRing);
+        android.widget.ImageView icon = findViewById(R.id.pocketUsbIcon);
+        if (pulse != null) {
+            pulse.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colors[1]));
+        }
+        if (ring != null) {
+            ring.setBackgroundTintList(android.content.res.ColorStateList.valueOf(colors[0]));
+        }
+        if (icon != null) {
+            icon.setImageTintList(android.content.res.ColorStateList.valueOf(colors[0]));
+        }
+    }
+
     private void renderUsbOverlay() {
         View overlay = findViewById(R.id.pocketUsbOverlay);
         if (overlay == null) {
             return;
         }
         PocketUi.setBackdropBlur(findViewById(R.id.pocketMain), usbState != USB_IDLE);
+        PocketUi.setBackdropBlur(findViewById(R.id.pocketBackdrop), usbState != USB_IDLE);
         if (usbState == USB_IDLE) {
             if (overlay.getVisibility() == View.VISIBLE) {
                 overlay.animate().alpha(0f).setDuration(220)
@@ -2891,6 +2916,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             overlay.setVisibility(View.VISIBLE);
             overlay.animate().alpha(1f).setDuration(180).start();
             View panel = findViewById(R.id.pocketUsbPanel);
+            dressUsbPanel(panel);
             if (panel != null && PocketPrefs.animationsEnabled(this)) {
                 panel.setScaleX(0.97f);
                 panel.setScaleY(0.97f);

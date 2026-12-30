@@ -396,6 +396,16 @@ public final class PocketPrefs {
     public static final String KEY_ACCENT = "pocket_accent";
     public static final String KEY_BACKDROP = "pocket_backdrop";
     public static final String KEY_INTRO = "pocket_intro";
+    /** Which boot animation plays: the constellation, the mark drawn in light, or a short one. */
+    public static final String KEY_BOOT_STYLE = "pocket_boot_style";
+    public static final String BOOT_NEXUS = "nexus";
+    public static final String BOOT_CLASSIC = "classic";
+    public static final String BOOT_QUICK = "quick";
+
+    public static String bootStyle(Context context) {
+        String style = prefs(context).getString(KEY_BOOT_STYLE, BOOT_NEXUS);
+        return BOOT_CLASSIC.equals(style) || BOOT_QUICK.equals(style) ? style : BOOT_NEXUS;
+    }
     public static final String KEY_STREAM_BRIGHTNESS = "pocket_stream_brightness";
     private static final String KEY_PLAYTIME_PREFIX = "pocket_playtime_";
     private static final String KEY_COMPANION_TOKEN_PREFIX = "pocket_companion_token_";
@@ -414,6 +424,12 @@ public final class PocketPrefs {
     public static final String BACKDROP_WAVES = "waves";
     /** A field of stars that twinkle and drift, and now and then one that falls. */
     public static final String BACKDROP_STARS = "stars";
+    /** A mesh of the theme's two colours, slowly folding into each other. */
+    public static final String BACKDROP_MESH = "mesh";
+    /** A grid of light running to a glowing horizon. */
+    public static final String BACKDROP_GRID = "grid";
+    /** Motes of light drifting upwards (snow, embers, gold dust: the theme's colours). */
+    public static final String BACKDROP_DUST = "dust";
 
     /** Pick the game up again by itself after the screen was off or the app was left. */
     public static boolean seamlessResume(Context context) {

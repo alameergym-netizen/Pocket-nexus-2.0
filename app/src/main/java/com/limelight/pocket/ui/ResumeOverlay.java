@@ -26,19 +26,28 @@ public class ResumeOverlay extends FrameLayout {
     private final TextView subtitle;
     private final View fill;
     private final LinearLayout hints;
+    private final LinearLayout card;
 
     public ResumeOverlay(Context context) {
         super(context);
         d = getResources().getDisplayMetrics().density;
         setClickable(true);
-        setBackgroundColor(0xF2000000);
+        Skin skin = Skin.of(context);
+        // The look's own dark, with a little of both colours in it
+        GradientDrawable room = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{
+                Skin.withAlpha(Skin.mix(skin.bg, skin.accent, 0.16f), 0xF5), Skin.withAlpha(skin.bg, 0xF5),
+                Skin.withAlpha(Skin.mix(skin.bg, skin.accent2, 0.12f), 0xF5)});
+        setBackground(room);
 
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
+        column.setPadding(dp(40), dp(28), dp(40), dp(30));
+        column.setBackground(skin.panelFace(context, 26, false, true));
+        card = column;
         addView(column, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
-        caption = text(10.5f, 0x99FFFFFF, true);
+        caption = text(10.5f, skin.soft, true);
         caption.setAllCaps(true);
         caption.setLetterSpacing(0.24f);
         column.addView(caption);
@@ -49,7 +58,7 @@ public class ResumeOverlay extends FrameLayout {
         title.setPadding(0, dp(8), 0, dp(4));
         column.addView(title);
 
-        subtitle = text(12.5f, 0xA3FFFFFF, false);
+        subtitle = text(12.5f, skin.soft, false);
         subtitle.setGravity(Gravity.CENTER);
         column.addView(subtitle);
 
@@ -63,10 +72,7 @@ public class ResumeOverlay extends FrameLayout {
         column.addView(track, trackLp);
 
         fill = new View(context);
-        GradientDrawable fillBg = new GradientDrawable();
-        fillBg.setColor(PocketPrefs.accentColor(context));
-        fillBg.setCornerRadius(dp(2));
-        fill.setBackground(fillBg);
+        fill.setBackground(skin.accentFace(context, 2));
         fill.setPivotX(0);
         fill.setScaleX(0f);
         track.addView(fill, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -120,6 +126,10 @@ public class ResumeOverlay extends FrameLayout {
             animate().alpha(1f).setDuration(160).start();
             title.setTranslationY(dp(10));
             title.animate().translationY(0).setDuration(260).setInterpolator(PocketUi.EASE).start();
+            card.setScaleX(0.96f);
+            card.setScaleY(0.96f);
+            card.animate().scaleX(1f).scaleY(1f).setDuration(420).setInterpolator(Spring.SOFT).start();
+            PocketMotion.sheen(card, 180);
         }
     }
 

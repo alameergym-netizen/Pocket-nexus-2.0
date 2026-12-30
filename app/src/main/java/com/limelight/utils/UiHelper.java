@@ -253,6 +253,7 @@ public class UiHelper {
         }
         AlertDialog dialog = builder.create();
         dialog.show();
+        com.limelight.pocket.ui.GlassDialog.dress(dialog);
         ((TextView)dialog.findViewById(android.R.id.message)).setMovementMethod(LinkMovementMethod.getInstance());
     }
 

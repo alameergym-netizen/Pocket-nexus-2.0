@@ -23,7 +23,7 @@ public class PerfGraphView extends View {
     public static final int DECODE = 2;
 
     private final float d;
-    private final int accent;
+    private final Skin skin;
     private final float[][] data = new float[3][SAMPLES];
     private int count;
     private final String[] labels;
@@ -50,9 +50,9 @@ public class PerfGraphView extends View {
         super(context);
         d = getResources().getDisplayMetrics().density;
         float sd = getResources().getDisplayMetrics().scaledDensity;
-        accent = PocketTheme.accent(context);
+        skin = Skin.of(context);
         labels = new String[]{fpsLabel, pingLabel, decodeLabel};
-        glass.setColor(0x14FFFFFF);
+        glass.setColor(Skin.withAlpha(skin.tile, skin.glass == Skin.GLASS_SOLID ? 0xFF : 0xA8));
         rim.setStyle(Paint.Style.STROKE);
         rim.setStrokeWidth(Math.max(1f, d));
         rim.setColor(0x1FFFFFFF);
@@ -177,7 +177,8 @@ public class PerfGraphView extends View {
         float current = count > 0 ? v[SAMPLES - 1] : 0;
         boolean warn = (k == FPS && count > 0 && fpsLow(current, targetFps))
                 || (k == PING && current > 40) || (k == DECODE && current > 12);
-        int color = warn ? 0xFFFFB55C : accent;
+        int color = warn ? Skin.WARN : skin.accent;
+        int tip = warn ? Skin.WARN : skin.accent2;
         canvas.drawText(labels[k], left, 14 * d, label);
         // Across from the name: the low of the minute (FPS) or its worst (ping, decode)
         float ext = extremeOf(v, count, k == FPS);
@@ -242,12 +243,14 @@ public class PerfGraphView extends View {
             float ty = bottom - (bottom - top) * Math.min(1f, targetFps / max);
             canvas.drawLine(left, ty, right, ty, target);
         }
+        // Both of the look's colours along it, the newest end in the second (all amber when it warns)
+        line.setShader(warn ? null : skin.across(left, right, 0xFF));
         line.setColor(color);
         canvas.drawPath(path, line);
         // The newest sample: a dot with a soft glow round it
-        halo.setColor(PocketTheme.withAlpha(color, 0x40));
+        halo.setColor(PocketTheme.withAlpha(tip, 0x4D));
         canvas.drawCircle(lastX, lastY, 5.5f * d, halo);
-        dot.setColor(color);
+        dot.setColor(tip);
         canvas.drawCircle(lastX, lastY, 2.4f * d, dot);
     }
 }

@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.GradientDrawable;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -52,11 +51,8 @@ public final class TextPrompt {
         card.setOrientation(LinearLayout.VERTICAL);
         int p = Math.round(20 * d);
         card.setPadding(p, Math.round(18 * d), p, p);
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xF7222229, 0xF716161C});
-        bg.setCornerRadius(24 * d);
-        bg.setStroke(Math.max(1, Math.round(d)), 0x26FFFFFF);
-        card.setBackground(bg);
+        final Skin skin = Skin.of(a);
+        card.setBackground(skin.panelFace(a, 24, GlassDialog.canBlur(a), true));
 
         TextView t = new TextView(a);
         t.setText(title);
@@ -69,7 +65,7 @@ public final class TextPrompt {
             h.setText(help);
             h.setTypeface(PocketFonts.medium());
             h.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-            h.setTextColor(0x99FFFFFF);
+            h.setTextColor(skin.soft);
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             hl.topMargin = Math.round(4 * d);
@@ -80,7 +76,7 @@ public final class TextPrompt {
         field.setText(initial != null ? initial : "");
         field.setSelection(field.getText().length());
         field.setHint(hint);
-        field.setHintTextColor(0x66FFFFFF);
+        field.setHintTextColor(skin.faint);
         field.setTextColor(0xFFFFFFFF);
         field.setTypeface(PocketFonts.medium());
         field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -93,10 +89,8 @@ public final class TextPrompt {
         }
         int fp = Math.round(16 * d);
         field.setPadding(fp, 0, fp, 0);
-        GradientDrawable fb = new GradientDrawable();
-        fb.setCornerRadius(14 * d);
-        fb.setColor(0x1AFFFFFF);
-        fb.setStroke(Math.max(1, Math.round(d)), 0x40FFFFFF);
+        android.graphics.drawable.GradientDrawable fb = skin.wellFace(a, 14);
+        fb.setStroke(Math.max(1, Math.round(1.5f * d)), Skin.withAlpha(skin.accent, 0xB3));
         field.setBackground(fb);
         LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(48 * d));
         fl.topMargin = Math.round(14 * d);
@@ -145,5 +139,7 @@ public final class TextPrompt {
         });
         PocketSounds.play(a, PocketSounds.OPEN);
         dialog.show();
+        GlassDialog.blurBehind(dialog);
+        PocketMotion.sheen(card, 120);
     }
 }

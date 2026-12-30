@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -63,11 +62,13 @@ public final class QuickResumePanel extends FrameLayout {
     }
 
     public interface Glass {
-        /** Makes the view real glass over the screen's backdrop (or does nothing). */
-        void makeGlass(View view);
+        /** Takes the screen under the panel out of focus, or back into it. True when it is blurred. */
+        boolean blurBehind(boolean on);
     }
 
     private final Source source;
+    private final Glass glass;
+    private final Skin skin;
     private final View scrim;
     private final LinearLayout panel;
     private final LinearLayout list;
@@ -79,30 +80,24 @@ public final class QuickResumePanel extends FrameLayout {
     public QuickResumePanel(Context context, Source source, Glass glass, Runnable onClosed) {
         super(context);
         this.source = source;
+        this.glass = glass;
+        this.skin = Skin.of(context);
         this.onClosed = onClosed;
         this.d = getResources().getDisplayMetrics().density;
         setClickable(true);
         setFocusable(false);
 
         scrim = new View(context);
-        scrim.setBackgroundColor(0x99000000);
+        scrim.setBackgroundColor(0x73000000);
         addView(scrim, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         panel = new LinearLayout(context);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(20), dp(20), dp(16));
-        GradientDrawable fallback = new GradientDrawable();
-        fallback.setCornerRadius(dp(22));
-        fallback.setColor(0xE6121419);
-        fallback.setStroke(Math.max(1, dp(1)), 0x2EFFFFFF);
-        panel.setBackground(fallback);
+        panel.setBackground(skin.panelFace(context, 22, glass != null && glass.blurBehind(true), true));
         LayoutParams plp = new LayoutParams(dp(340), LayoutParams.MATCH_PARENT, Gravity.END);
         plp.setMargins(0, dp(12), dp(12), dp(12));
         addView(panel, plp);
-        if (glass != null) {
-            glass.makeGlass(panel);
-        }
-
         TextView eyebrow = text(context, 9.5f, R.color.pocket_text_dim, "sans-serif-medium");
         eyebrow.setText(R.string.pocket_quick_title);
         eyebrow.setLetterSpacing(0.2f);
@@ -195,17 +190,7 @@ public final class QuickResumePanel extends FrameLayout {
         row.setPadding(dp(8), dp(7), dp(12), dp(7));
         row.setFocusable(true);
         row.setClickable(true);
-        StateListDrawable bg = new StateListDrawable();
-        GradientDrawable on = new GradientDrawable();
-        on.setCornerRadius(dp(14));
-        on.setColor(0x2EFFFFFF);
-        on.setStroke(Math.max(1, dp(1.5f)), 0xE6FFFFFF);
-        bg.addState(new int[]{android.R.attr.state_focused}, on);
-        GradientDrawable off = new GradientDrawable();
-        off.setCornerRadius(dp(14));
-        off.setColor(big ? 0x14FFFFFF : 0x00000000);
-        bg.addState(new int[]{}, off);
-        row.setBackground(bg);
+        row.setBackground(skin.rowFace(context, 14, big));
 
         final ImageView cover = new ImageView(context);
         cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -258,12 +243,20 @@ public final class QuickResumePanel extends FrameLayout {
             line.append(context.getString(R.string.pocket_ready_to_play));
         }
         sub.setText(line);
+        // The words follow the row's selection
+        title.setTextColor(skin.words(skin.text));
+        title.setDuplicateParentStateEnabled(true);
+        sub.setTextColor(skin.words(skin.soft));
+        sub.setDuplicateParentStateEnabled(true);
+        texts.setDuplicateParentStateEnabled(true);
         texts.addView(title);
         texts.addView(sub);
         row.addView(texts, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
         TextView go = text(context, 11f, R.color.pocket_text, "sans-serif-medium");
         go.setText(entry.running ? "▶  " + context.getString(R.string.pocket_hero_resume) : "▶");
+        go.setTextColor(skin.words(skin.text));
+        go.setDuplicateParentStateEnabled(true);
         row.addView(go);
 
         row.setOnFocusChangeListener((v, has) -> {
@@ -300,6 +293,7 @@ public final class QuickResumePanel extends FrameLayout {
             panel.animate().translationX(0).setDuration(Spring.UI_DURATION_MS + 60)
                     .setInterpolator(Spring.UI_CURVE).start();
             PocketMotion.cascade(list, 90, 35, 22, 0, 10);
+            PocketMotion.sheen(panel, 220);
         }
         post(() -> {
             if (!rows.isEmpty()) {
@@ -317,6 +311,9 @@ public final class QuickResumePanel extends FrameLayout {
             return;
         }
         closing = true;
+        if (glass != null) {
+            glass.blurBehind(false);
+        }
         Runnable end = () -> {
             ViewGroup parent = (ViewGroup) getParent();
             if (parent != null) {

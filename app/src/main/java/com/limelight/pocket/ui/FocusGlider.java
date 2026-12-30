@@ -2,13 +2,11 @@ package com.limelight.pocket.ui;
 
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
-import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.view.View;
@@ -21,17 +19,19 @@ import androidx.annotation.NonNull;
 import com.limelight.pocket.PocketPrefs;
 
 /**
- * A lit highlight that glides between the items of a list as focus moves (settings rows,
- * tabs), stretching to each item's size with spring physics, instead of each item lighting up
- * on its own. It is drawn as the list's background, over whatever background it had, so it
+ * The look's selection, gliding between the items of a list as focus moves (settings rows,
+ * categories), stretching to each item's size with spring physics, instead of each item lighting
+ * up on its own. It is drawn as the list's background, over whatever background it had, so it
  * sits under the items and scrolls with them.
  */
 public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGlobalFocusChangeListener {
     private final ViewGroup host;
     private final Drawable inner;
-    private final float radius;
-    private final int color;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float radiusDp;
+    private final float d;
+    private Skin skin;
+    private Skin.Selection face;
+    private float radius;
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Spring x = new Spring(560f, 0.84f, 0f);
     private final Spring y = new Spring(560f, 0.84f, 0f);
@@ -44,25 +44,31 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
     private boolean placed;
     private long lastFrame;
 
-    private FocusGlider(ViewGroup host, int color, float radius) {
+    private FocusGlider(ViewGroup host, float radiusDp) {
         this.host = host;
         this.inner = host.getBackground();
-        this.color = color;
-        this.radius = radius;
+        this.radiusDp = radiusDp;
+        this.d = host.getResources().getDisplayMetrics().density;
         this.animated = PocketPrefs.animationsEnabled(host.getContext());
-        paint.setColor(color);
-        float d = host.getResources().getDisplayMetrics().density;
-        glow.setColor(PocketTheme.withAlpha(color, 0x2E));
         glow.setStyle(Paint.Style.STROKE);
-        glow.setStrokeWidth(4 * d);
+        glow.setStrokeWidth(5 * d);
+        wear(Skin.of(host.getContext()));
     }
 
-    /** Puts a gliding highlight under the focusable children of host. */
-    public static FocusGlider install(ViewGroup host, int color, float radius) {
-        FocusGlider glider = new FocusGlider(host, color, radius);
+    /** Puts a gliding selection under the focusable children of host. */
+    public static FocusGlider install(ViewGroup host, float radiusDp) {
+        FocusGlider glider = new FocusGlider(host, radiusDp);
         host.setBackground(glider);
         host.getViewTreeObserver().addOnGlobalFocusChangeListener(glider);
         return glider;
+    }
+
+    /** Another look: the selection changes where it is. */
+    public void wear(Skin skin) {
+        this.skin = skin;
+        face = skin.selection(host.getContext(), radiusDp);
+        radius = skin.corner(radiusDp) * d;
+        invalidateSelf();
     }
 
     private View childHolding(View focused) {
@@ -137,15 +143,17 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
             float stretch = Math.min(1f, speed / 4000f);
             float insetX = -2f * stretch;
             rect.set(x.value + insetX, y.value, x.value + w.value - insetX, y.value + h.value);
-            int base = PocketTheme.withAlpha(color, Math.round(((color >>> 24) & 0xFF) * a));
-            paint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                    base, PocketTheme.withAlpha(base, Math.round(((base >>> 24) & 0xFF) * 0.9f)), Shader.TileMode.CLAMP));
             float r = Math.min(radius, rect.height() / 2f);
-            if (a > 0.5f) {
-                glow.setAlpha(Math.round(0x2E * a));
-                canvas.drawRoundRect(rect.left - 2, rect.top - 2, rect.right + 2, rect.bottom + 2, r + 2, r + 2, glow);
+            if (a > 0.5f && !Skin.SELECT_BAR.equals(skin.select)) {
+                // Its light on the glass around it
+                glow.setShader(skin.across(rect.left, rect.right, Math.round(0x33 * a)));
+                float out = 2 * d;
+                canvas.drawRoundRect(rect.left - out, rect.top - out, rect.right + out, rect.bottom + out,
+                        r + out, r + out, glow);
             }
-            canvas.drawRoundRect(rect, r, r, paint);
+            face.setBounds(Math.round(rect.left), Math.round(rect.top), Math.round(rect.right), Math.round(rect.bottom));
+            face.setAlpha(Math.round(255 * a));
+            face.draw(canvas);
         }
         if (moving) {
             invalidateSelf();

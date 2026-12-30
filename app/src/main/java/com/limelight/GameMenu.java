@@ -129,7 +129,7 @@ public class GameMenu implements Game.GameMenuCallbacks {
         if (currentDialog != null) {
             currentDialog.dismiss();
         }
-        currentDialog = builder.show();
+        currentDialog = com.limelight.pocket.ui.GlassDialog.dress(builder.show());
 
         Window window = currentDialog.getWindow();
 
@@ -308,10 +308,10 @@ public class GameMenu implements Game.GameMenuCallbacks {
                     if (serverCmds.isEmpty()) {
                         int themeResId = game.getApplicationInfo().theme;
                         Context themedContext = new ContextThemeWrapper(dialogScreenContext, themeResId);
-                        new AlertDialog.Builder(themedContext)
+                        com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(themedContext)
                                 .setTitle(R.string.game_dialog_title_server_cmd_empty)
                                 .setMessage(R.string.game_dialog_message_server_cmd_empty)
-                                .show();
+                                .show());
                     } else {
                         hideMenu();
                         this.showServerCmd(serverCmds);

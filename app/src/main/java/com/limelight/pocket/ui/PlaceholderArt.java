@@ -38,9 +38,15 @@ public final class PlaceholderArt {
         return "letter";
     }
 
+    /** A cover, 2:3. */
     public static Bitmap render(String name, int width) {
+        return render(name, width, Math.round(width * 1.5f), true);
+    }
+
+    /** Any card's shape. named: with the name on it (a small square has none: it stands beside it). */
+    public static Bitmap render(String name, int width, int height, boolean named) {
         String label = name == null || name.trim().isEmpty() ? "?" : name.trim();
-        String key = label + "@" + width;
+        String key = label + "@" + width + "x" + height + (named ? "" : "-");
         synchronized (CACHE) {
             Bitmap hit = CACHE.get(key);
             if (hit != null && !hit.isRecycled()) {
@@ -48,7 +54,9 @@ public final class PlaceholderArt {
             }
         }
         int w = width;
-        int h = Math.round(width * 1.5f);
+        int h = Math.max(1, height);
+        // What the glyph is measured by: the width of a cover, less of it the lower the card is
+        float u = Math.min(w, h * 0.82f);
         Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bitmap);
         String n = label.toLowerCase(Locale.ROOT);
@@ -69,12 +77,12 @@ public final class PlaceholderArt {
 
         // The glyph
         float cx = w / 2f;
-        float cy = h * 0.40f;
-        float s = w * 0.36f;
+        float cy = h * (named ? 0.40f : 0.5f);
+        float s = u * (named ? 0.36f : 0.5f);
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(0xF2FFFFFF);
         line.setStyle(Paint.Style.STROKE);
-        line.setStrokeWidth(w * 0.028f);
+        line.setStrokeWidth(u * 0.028f);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
         if ("desktop".equals(kind)) {
@@ -97,24 +105,26 @@ public final class PlaceholderArt {
             TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             big.setColor(0xF2FFFFFF);
             big.setTypeface(com.limelight.pocket.ui.PocketFonts.regular());
-            big.setTextSize(w * 0.42f);
+            big.setTextSize(u * (named ? 0.42f : 0.6f));
             big.setTextAlign(Paint.Align.CENTER);
             String letter = label.substring(0, 1).toUpperCase(Locale.ROOT);
             c.drawText(letter, cx, cy - (big.descent() + big.ascent()) / 2f, big);
         }
 
         // The name
-        TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        text.setColor(0xFFFFFFFF);
-        text.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        text.setTextSize(w * 0.088f);
-        text.setTextAlign(Paint.Align.CENTER);
-        CharSequence fitted = TextUtils.ellipsize(label, text, w * 0.84f, TextUtils.TruncateAt.END);
-        c.drawText(fitted, 0, fitted.length(), cx, h * 0.80f, text);
-        Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
-        rule.setColor(0x66FFFFFF);
-        c.drawRoundRect(new RectF(cx - w * 0.06f, h * 0.84f, cx + w * 0.06f, h * 0.84f + w * 0.012f),
-                w * 0.01f, w * 0.01f, rule);
+        if (named) {
+            TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            text.setColor(0xFFFFFFFF);
+            text.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
+            text.setTextSize((w + u) / 2f * 0.088f);
+            text.setTextAlign(Paint.Align.CENTER);
+            CharSequence fitted = TextUtils.ellipsize(label, text, w * 0.84f, TextUtils.TruncateAt.END);
+            c.drawText(fitted, 0, fitted.length(), cx, h * 0.80f, text);
+            Paint rule = new Paint(Paint.ANTI_ALIAS_FLAG);
+            rule.setColor(0x66FFFFFF);
+            c.drawRoundRect(new RectF(cx - u * 0.06f, h * 0.84f, cx + u * 0.06f, h * 0.84f + u * 0.012f),
+                    u * 0.01f, u * 0.01f, rule);
+        }
 
         synchronized (CACHE) {
             CACHE.put(key, bitmap);

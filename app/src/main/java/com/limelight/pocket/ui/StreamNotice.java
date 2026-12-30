@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -36,7 +35,7 @@ public class StreamNotice extends LinearLayout {
     private final Sign sign;
     private final TextView title;
     private final TextView message;
-    private final GradientDrawable bg;
+    private final Skin.Face bg;
 
     public StreamNotice(Context context) {
         super(context);
@@ -47,8 +46,7 @@ public class StreamNotice extends LinearLayout {
         setPadding(dp(10), dp(9), dp(18), dp(9));
         setClickable(false);
         setFocusable(false);
-        bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
+        bg = Skin.of(context).panelFace(context, 18, false, false);
         setBackground(bg);
         setElevation(dp(10));
 
@@ -131,10 +129,10 @@ public class StreamNotice extends LinearLayout {
 
     private void style(int color, int kind) {
         sign.color = color;
-        // Near-black glass so the words read over any game; a warning gets an edge in its colour
-        bg.setColor(0xF2101114);
-        bg.setStroke(Math.max(1, dp(1)), kind == WARN || kind == DANGER
-                ? PocketTheme.withAlpha(color, 0x8C) : 0x2EFFFFFF);
+        // The menus' glass, nearly solid so the words read over any game; its colour falls in from
+        // the sign, and a warning gets an edge in it too
+        bg.setGlow(color, getResources().getConfiguration().getLayoutDirection() == LAYOUT_DIRECTION_RTL);
+        bg.setEdge(kind == WARN || kind == DANGER ? color : 0);
         sign.invalidate();
     }
 

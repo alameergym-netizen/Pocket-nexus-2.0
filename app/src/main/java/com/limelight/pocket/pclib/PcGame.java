@@ -36,7 +36,7 @@ public final class PcGame {
     public static final String UPDATING = "updating";
     public static final String NOT_INSTALLED = "notinstalled";
 
-    /** What the library shows (L1 / R1 go through these). */
+    /** What the library shows (L2 / R2 go through these). */
     public static final int FILTER_ALL = 0;
     public static final int FILTER_INSTALLED = 1;
     public static final int FILTER_NOT_INSTALLED = 2;
@@ -364,6 +364,60 @@ public final class PcGame {
             }
         }
         return out;
+    }
+
+    /** How many games each filter shows (a hidden game only counts under Hidden). */
+    public static int[] counts(List<PcGame> games, java.util.Set<String> hidden) {
+        int[] out = new int[FILTER_COUNT];
+        for (PcGame g : games) {
+            if (hidden.contains(g.key())) {
+                out[FILTER_HIDDEN]++;
+                continue;
+            }
+            for (int f = 0; f < FILTER_HIDDEN; f++) {
+                if (g.matches(f)) {
+                    out[f]++;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The filters worth a place on the screen: every game, the one that is on, and those that show
+     * some of the games but not all of them (when every game is Steam's, "Steam" says nothing new).
+     */
+    public static int[] shownFilters(int[] counts, int chosen) {
+        int[] out = new int[FILTER_COUNT];
+        int n = 0;
+        for (int f = 0; f < FILTER_COUNT; f++) {
+            boolean some = counts[f] > 0 && (f == FILTER_HIDDEN || counts[f] < counts[FILTER_ALL]);
+            if (f == FILTER_ALL || f == chosen || some) {
+                out[n++] = f;
+            }
+        }
+        return java.util.Arrays.copyOf(out, n);
+    }
+
+    /** The filter after this one (direction 1) or before it (-1) among those shown, round and round. */
+    public static int nextFilter(int[] shown, int now, int direction) {
+        int n = shown.length;
+        for (int i = 0; i < n; i++) {
+            if (shown[i] == now) {
+                return shown[((i + Integer.signum(direction)) % n + n) % n];
+            }
+        }
+        return FILTER_ALL;
+    }
+
+    /** True when the games come from more than one place (only then a cover has to say from where). */
+    public static boolean mixedStores(List<PcGame> games) {
+        for (PcGame g : games) {
+            if (!g.source.equals(games.get(0).source)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The row for a filter: hidden games (by key) only under Hidden, and never anywhere else. */

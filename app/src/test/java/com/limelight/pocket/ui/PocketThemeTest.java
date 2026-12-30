@@ -7,7 +7,7 @@ import static org.junit.Assert.*;
 
 public class PocketThemeTest {
     @Test public void newPresetsRoundTrip() {
-        assertEquals(25, PocketTheme.THEMES.length);
+        assertEquals(33, PocketTheme.THEMES.length);
         for (int i = 15; i < PocketTheme.THEMES.length; i++) {
             PocketTheme.Preset p = PocketTheme.THEMES[i];
             assertEquals(i, PocketTheme.matchingPreset(p.accent, p.backdrop, p.frost,

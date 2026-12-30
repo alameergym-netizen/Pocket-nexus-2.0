@@ -1,17 +1,14 @@
 package com.limelight.pocket.ui;
 
 import android.content.Context;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.StateListDrawable;
 
 import com.limelight.R;
 import com.limelight.pocket.PocketPrefs;
 
 /**
- * The accent color (Settings > System > Accent) applied to the console's focus and highlight
- * drawables. White keeps the original mono glass look.
+ * The themes: each a whole look in one choice (its colours, what its panels are made of, the
+ * lights behind and its sounds), and the accents that can be picked by themselves. What a look is
+ * drawn with is {@link Skin}.
  */
 public final class PocketTheme {
     private PocketTheme() {}
@@ -31,6 +28,17 @@ public final class PocketTheme {
         public final String layout;
         /** How the focused card shows (null: leave it as it is). */
         public final String focus;
+        /** What its panels are made of, how its selection shows and its second colour (see Skin). */
+        public String surface = Skin.SURFACE_GRAPHITE;
+        public String select = Skin.SELECT_WHITE;
+        public int accent2;
+
+        Preset dress(String surface, String select, int accent2) {
+            this.surface = surface;
+            this.select = select;
+            this.accent2 = accent2;
+            return this;
+        }
 
         Preset(int name, int accent, String backdrop, boolean frost, String sounds) {
             this(name, accent, backdrop, frost, sounds, null, null);
@@ -53,56 +61,106 @@ public final class PocketTheme {
 
     public static final Preset[] THEMES = {
             // Horizon presets are appended below to keep the legacy ordering stable.
-            new Preset(R.string.pocket_theme_nexus, 0xFFFFFFFF, PocketPrefs.BACKDROP_AMBIENT, true, "aurora"),
-            new Preset(R.string.pocket_theme_midnight, 0xFF9FD8FF, PocketPrefs.BACKDROP_BLACK, true, "crystal"),
-            new Preset(R.string.pocket_theme_aurora, 0xFF86F0C8, PocketPrefs.BACKDROP_GLOW, true, "aurora"),
-            new Preset(R.string.pocket_theme_sakura, 0xFFFF9EBE, PocketPrefs.BACKDROP_AMBIENT, true, "soft"),
-            new Preset(R.string.pocket_theme_ember, 0xFFFFC978, PocketPrefs.BACKDROP_GLOW, true, "glass"),
-            new Preset(R.string.pocket_theme_neon, 0xFF4CFF8F, PocketPrefs.BACKDROP_BLACK, false, "tactile"),
-            new Preset(R.string.pocket_theme_arcade, 0xFF9E8CFF, PocketPrefs.BACKDROP_ART, false, "retro"),
-            new Preset(R.string.pocket_theme_ocean, 0xFF6FE6F0, PocketPrefs.BACKDROP_ART, true, "crystal"),
-            new Preset(R.string.pocket_theme_mono, 0xFFFFFFFF, PocketPrefs.BACKDROP_BLACK, false, "crisp"),
+            new Preset(R.string.pocket_theme_nexus, 0xFFFFFFFF, PocketPrefs.BACKDROP_AMBIENT, true, "aurora")
+                    .dress(Skin.SURFACE_GRAPHITE, Skin.SELECT_WHITE, 0xFF9DB4DC),
+            new Preset(R.string.pocket_theme_midnight, 0xFF9FD8FF, PocketPrefs.BACKDROP_BLACK, true, "crystal")
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_GLASS, 0xFF6F9BFF),
+            new Preset(R.string.pocket_theme_aurora, 0xFF86F0C8, PocketPrefs.BACKDROP_GLOW, true, "aurora")
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_ACCENT, 0xFF5AB8FF),
+            new Preset(R.string.pocket_theme_sakura, 0xFFFF9EBE, PocketPrefs.BACKDROP_AMBIENT, true, "soft")
+                    .dress(Skin.SURFACE_PLUM, Skin.SELECT_ACCENT, 0xFFC79BFF),
+            new Preset(R.string.pocket_theme_ember, 0xFFFFC978, PocketPrefs.BACKDROP_GLOW, true, "glass")
+                    .dress(Skin.SURFACE_WARM, Skin.SELECT_ACCENT, 0xFFFF8A5C),
+            new Preset(R.string.pocket_theme_neon, 0xFF4CFF8F, PocketPrefs.BACKDROP_BLACK, false, "tactile")
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_GLASS, 0xFF2BE0E6),
+            new Preset(R.string.pocket_theme_arcade, 0xFF9E8CFF, PocketPrefs.BACKDROP_ART, false, "retro")
+                    .dress(Skin.SURFACE_PLUM, Skin.SELECT_ACCENT, 0xFFFF7FBE),
+            new Preset(R.string.pocket_theme_ocean, 0xFF6FE6F0, PocketPrefs.BACKDROP_ART, true, "crystal")
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_ACCENT, 0xFF5F9DFF),
+            new Preset(R.string.pocket_theme_mono, 0xFFFFFFFF, PocketPrefs.BACKDROP_BLACK, false, "crisp")
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_WHITE, 0xFFBFBFC6),
             // PlayStation Portal: its blue, the game's art behind everything, and Home laid out
             // its way (the tiles at the top, the game at the bottom)
-            new Preset(R.string.pocket_theme_portal, 0xFF3D8BFF, PocketPrefs.BACKDROP_ART, true, "crystal", "portal"),
+            new Preset(R.string.pocket_theme_portal, 0xFF3D8BFF, PocketPrefs.BACKDROP_ART, true, "crystal", "portal")
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_ACCENT, 0xFF62C2FF),
             // Glass, as Apple TV: wide cards under the game's own art, frosted glass, and a focus
             // that lifts the card (no ring around it)
             new Preset(R.string.pocket_theme_glass_tv, 0xFFF5F5F7, PocketPrefs.BACKDROP_ART, true, "glass", "wide",
-                    PocketPrefs.FOCUS_ZOOM),
+                    PocketPrefs.FOCUS_ZOOM)
+                    .dress(Skin.SURFACE_GRAPHITE, Skin.SELECT_WHITE, 0xFFC9D2E6),
             // Console, as a PS5: a row of small tiles, the game's art filling the screen
             new Preset(R.string.pocket_theme_console, 0xFFE6EEFA, PocketPrefs.BACKDROP_ART, false, "crystal", "tiles",
-                    PocketPrefs.FOCUS_RING_ZOOM),
+                    PocketPrefs.FOCUS_RING_ZOOM)
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_WHITE, 0xFF8FB4FF),
             // Grid, as an Xbox: covers in a grid, its green
             new Preset(R.string.pocket_theme_grid, 0xFF2ECC40, PocketPrefs.BACKDROP_AMBIENT, true, "tactile", "grid_covers",
-                    PocketPrefs.FOCUS_RING_ZOOM),
+                    PocketPrefs.FOCUS_RING_ZOOM)
+                    .dress(Skin.SURFACE_GRAPHITE, Skin.SELECT_ACCENT, 0xFF9BE04E),
             // Minimal, as a Switch: plain black, round tiles, a thin ring
             new Preset(R.string.pocket_theme_minimal, 0xFFFF4D5A, PocketPrefs.BACKDROP_BLACK, false, "crisp", "tiles",
-                    PocketPrefs.FOCUS_RING),
+                    PocketPrefs.FOCUS_RING)
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_GLASS, 0xFFFF8A8F),
             // Deck, as a Steam Deck: covers on a shelf, its blue
             new Preset(R.string.pocket_theme_deck, 0xFF1A9FFF, PocketPrefs.BACKDROP_AMBIENT, true, "soft", "covers",
-                    PocketPrefs.FOCUS_RING_ZOOM),
+                    PocketPrefs.FOCUS_RING_ZOOM)
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_BAR, 0xFF66D4FF),
             // Horizon: complete, independently named looks using the existing rendering engine.
             new Preset(R.string.horizon_theme_signature, 0xFFF2F2F2, PocketPrefs.BACKDROP_ART,
-                    false, "crisp", "tiles", PocketPrefs.FOCUS_RING_ZOOM),
+                    false, "crisp", "tiles", PocketPrefs.FOCUS_RING_ZOOM)
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_WHITE, 0xFFB9C0CC),
             new Preset(R.string.horizon_theme_horizon, 0xFFA8C8E8, PocketPrefs.BACKDROP_ART,
-                    true, "crystal", "portal", PocketPrefs.FOCUS_RING_ZOOM),
+                    true, "crystal", "portal", PocketPrefs.FOCUS_RING_ZOOM)
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_WHITE, 0xFF8FA8FF),
             new Preset(R.string.horizon_theme_atmosphere, 0xFFE8EBF0, PocketPrefs.BACKDROP_ART,
-                    true, "glass", "wide", PocketPrefs.FOCUS_ZOOM),
+                    true, "glass", "wide", PocketPrefs.FOCUS_ZOOM)
+                    .dress(Skin.SURFACE_GRAPHITE, Skin.SELECT_GLASS, 0xFFAFC4E8),
             new Preset(R.string.horizon_theme_cinema, 0xFFDCDDE1, PocketPrefs.BACKDROP_ART,
-                    false, "soft", "wide", PocketPrefs.FOCUS_RING),
+                    false, "soft", "wide", PocketPrefs.FOCUS_RING)
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_BAR, 0xFFC9A86A),
             new Preset(R.string.horizon_theme_pure, 0xFFFFFFFF, PocketPrefs.BACKDROP_BLACK,
-                    false, "crisp", "grid_tiles", PocketPrefs.FOCUS_RING),
+                    false, "crisp", "grid_tiles", PocketPrefs.FOCUS_RING)
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_GLASS, 0xFFA8A8B0),
             new Preset(R.string.horizon_theme_legacy, 0xFFE0C98A, PocketPrefs.BACKDROP_BLACK,
-                    false, "retro", "grid_covers", PocketPrefs.FOCUS_RING),
+                    false, "retro", "grid_covers", PocketPrefs.FOCUS_RING)
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_ACCENT, 0xFFE0C98A),
             new Preset(R.string.horizon_theme_titanium, 0xFFB8C4CE, PocketPrefs.BACKDROP_BLACK,
-                    true, "tactile", "list", PocketPrefs.FOCUS_RING),
+                    true, "tactile", "list", PocketPrefs.FOCUS_RING)
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_BAR, 0xFF8FA3B8),
             // Living looks: light that moves behind the library
             // Tide: cool blue ribbons of light, in the focused game's colours
-            new Preset(R.string.pocket_theme_tide, 0xFF7FC8FF, PocketPrefs.BACKDROP_WAVES, true, "crystal"),
+            new Preset(R.string.pocket_theme_tide, 0xFF7FC8FF, PocketPrefs.BACKDROP_WAVES, true, "crystal")
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_ACCENT, 0xFF6FF0DC),
             // Nebula: violet, under a field of stars
-            new Preset(R.string.pocket_theme_nebula, 0xFFB89CFF, PocketPrefs.BACKDROP_STARS, true, "aurora"),
+            new Preset(R.string.pocket_theme_nebula, 0xFFB89CFF, PocketPrefs.BACKDROP_STARS, true, "aurora")
+                    .dress(Skin.SURFACE_PLUM, Skin.SELECT_ACCENT, 0xFF7AA0FF),
             // Sunset: warm coral ribbons, soft sounds
-            new Preset(R.string.pocket_theme_sunset, 0xFFFFA27A, PocketPrefs.BACKDROP_WAVES, true, "soft"),
+            new Preset(R.string.pocket_theme_sunset, 0xFFFFA27A, PocketPrefs.BACKDROP_WAVES, true, "soft")
+                    .dress(Skin.SURFACE_WARM, Skin.SELECT_ACCENT, 0xFFFF7FAE),
+            // Two-colour looks: the panels, the keyboard, the menus and the boot all wear both
+            // Nova: electric blue into violet, over a moving mesh of light
+            new Preset(R.string.pocket_theme_nova, 0xFF6EA8FF, PocketPrefs.BACKDROP_MESH, true, "aurora")
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_ACCENT, 0xFFB57BFF),
+            // Velvet: rose and violet in tinted glass
+            new Preset(R.string.pocket_theme_velvet, 0xFFFF7EB6, PocketPrefs.BACKDROP_MESH, true, "soft")
+                    .dress(Skin.SURFACE_PLUM, Skin.SELECT_GLASS, 0xFFA98BFF),
+            // Glacier: ice, clear glass, snow drifting up
+            new Preset(R.string.pocket_theme_glacier, 0xFF9BE7FF, PocketPrefs.BACKDROP_DUST, false, "crystal")
+                    .dress(Skin.SURFACE_SLATE, Skin.SELECT_WHITE, 0xFF78A5FF),
+            // Carbon: black, orange and amber, quiet rows with a bar of colour
+            new Preset(R.string.pocket_theme_carbon, 0xFFFF8A4D, PocketPrefs.BACKDROP_BLACK, true, "tactile")
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_BAR, 0xFFFFC53D),
+            // Phosphor: an old green terminal
+            new Preset(R.string.pocket_theme_phosphor, 0xFF7CFF6B, PocketPrefs.BACKDROP_GRID, true, "retro")
+                    .dress(Skin.SURFACE_BLACK, Skin.SELECT_GLASS, 0xFF3BE0A0),
+            // Synthwave: pink and cyan over a grid that runs to the horizon
+            new Preset(R.string.pocket_theme_synthwave, 0xFFFF6FD6, PocketPrefs.BACKDROP_GRID, true, "pop")
+                    .dress(Skin.SURFACE_PLUM, Skin.SELECT_ACCENT, 0xFF46E0FF),
+            // Emerald: its panels are a deep shade of its own green
+            new Preset(R.string.pocket_theme_emerald, 0xFF4FE3A1, PocketPrefs.BACKDROP_MESH, true, "glass")
+                    .dress(Skin.SURFACE_TINTED, Skin.SELECT_ACCENT, 0xFF38C6D9),
+            // Royal: gold dust over a warm dark
+            new Preset(R.string.pocket_theme_royal, 0xFFE8C46A, PocketPrefs.BACKDROP_DUST, true, "glass")
+                    .dress(Skin.SURFACE_WARM, Skin.SELECT_BAR, 0xFFE08A5A),
     };
 
     /** Which theme the current settings match, or -1 when they've been mixed by hand. */
@@ -170,6 +228,40 @@ public final class PocketTheme {
         return match;
     }
 
+    /** How a theme would look here: its own colours, in the glass this handheld is set to. */
+    public static Skin lookOf(Context context, Preset t) {
+        int now = Skin.glass(context);
+        int glass = now == Skin.GLASS_SOLID ? Skin.GLASS_SOLID
+                : !t.frost ? Skin.GLASS_CLEAR : now == Skin.GLASS_DEEP ? Skin.GLASS_DEEP : Skin.GLASS_FROST;
+        return Skin.of(t, glass, HorizonAppearance.corners(context));
+    }
+
+    /** What a backdrop is called. */
+    public static int backdropName(String backdrop) {
+        if (backdrop == null) {
+            return R.string.pocket_backdrop_ambient;
+        }
+        switch (backdrop) {
+            case PocketPrefs.BACKDROP_ART: return R.string.pocket_backdrop_art;
+            case PocketPrefs.BACKDROP_GLOW: return R.string.pocket_backdrop_glow;
+            case PocketPrefs.BACKDROP_BLACK: return R.string.pocket_backdrop_black;
+            case PocketPrefs.BACKDROP_WAVES: return R.string.pocket_backdrop_waves;
+            case PocketPrefs.BACKDROP_STARS: return R.string.pocket_backdrop_stars;
+            case PocketPrefs.BACKDROP_MESH: return R.string.pocket_backdrop_mesh;
+            case PocketPrefs.BACKDROP_GRID: return R.string.pocket_backdrop_grid;
+            case PocketPrefs.BACKDROP_DUST: return R.string.pocket_backdrop_dust;
+            default: return R.string.pocket_backdrop_ambient;
+        }
+    }
+
+    /** What the panels' material is called, in {@link Skin#SURFACES}' order. */
+    public static final int[] SURFACE_NAMES = {R.string.pocket_surface_graphite, R.string.pocket_surface_black,
+            R.string.pocket_surface_slate, R.string.pocket_surface_warm, R.string.pocket_surface_plum,
+            R.string.pocket_surface_tinted};
+    /** What the selection is called, in {@link Skin#SELECTS}' order. */
+    public static final int[] SELECT_NAMES = {R.string.pocket_select_white, R.string.pocket_select_accent,
+            R.string.pocket_select_glass, R.string.pocket_select_bar};
+
     public static void applyTheme(Context context, int index) {
         if (index < 0 || index >= THEMES.length) { return; }
         Preset t = THEMES[index];
@@ -177,6 +269,9 @@ public final class PocketTheme {
                 .putInt(PocketPrefs.KEY_ACCENT, t.accent)
                 .putString(PocketPrefs.KEY_BACKDROP, t.backdrop)
                 .putString(PocketPrefs.KEY_SOUND_STYLE, t.sounds)
+                .putString(Skin.KEY_SURFACE, t.surface)
+                .putString(Skin.KEY_SELECT, t.select)
+                .putInt(Skin.KEY_ACCENT2, t.accent2)
                 .apply();
         PocketPrefs.setFrost(context, t.frost);
         if (t.layout != null) {
@@ -193,79 +288,5 @@ public final class PocketTheme {
 
     public static int withAlpha(int color, int alpha) {
         return (color & 0x00FFFFFF) | (alpha << 24);
-    }
-
-    private static GradientDrawable shape(float radiusPx, int fill, int strokePx, int strokeColor) {
-        GradientDrawable d = new GradientDrawable();
-        d.setShape(GradientDrawable.RECTANGLE);
-        d.setCornerRadius(radiusPx);
-        d.setColor(fill);
-        if (strokePx > 0) {
-            d.setStroke(strokePx, strokeColor);
-        }
-        return d;
-    }
-
-    /** Settings row: glass when idle, filled with the accent when focused. */
-    public static Drawable row(Context context) {
-        float d = context.getResources().getDisplayMetrics().density;
-        float r = 14 * d;
-        int accent = accent(context);
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, shape(r, withAlpha(accent, 0xF2), 0, 0));
-        s.addState(new int[]{android.R.attr.state_pressed}, shape(r, 0x33FFFFFF, 0, 0));
-        s.addState(new int[]{}, new LayerDrawable(new Drawable[]{
-                shape(r, 0x12FFFFFF, 0, 0),
-                shape(r, 0x00000000, Math.max(1, Math.round(d)), 0x1AFFFFFF)}));
-        return s;
-    }
-
-    /** A settings row under a FocusGlider: the glider draws the focus, the row only its glass. */
-    public static Drawable rowGlide(Context context) {
-        float d = context.getResources().getDisplayMetrics().density;
-        float r = 14 * d;
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, shape(r, 0x00000000, 0, 0));
-        s.addState(new int[]{android.R.attr.state_pressed}, shape(r, 0x33FFFFFF, 0, 0));
-        s.addState(new int[]{}, new LayerDrawable(new Drawable[]{
-                shape(r, 0x12FFFFFF, 0, 0),
-                shape(r, 0x00000000, Math.max(1, Math.round(d)), 0x1AFFFFFF)}));
-        s.setEnterFadeDuration(160);
-        s.setExitFadeDuration(220);
-        return s;
-    }
-
-    /** A settings tab under a FocusGlider. */
-    public static Drawable tabGlide(Context context) {
-        float d = context.getResources().getDisplayMetrics().density;
-        float r = 100 * d;
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, shape(r, 0x00000000, 0, 0));
-        s.addState(new int[]{android.R.attr.state_selected}, shape(r, 0x2EFFFFFF, Math.max(1, Math.round(d)), 0x33FFFFFF));
-        s.addState(new int[]{}, shape(r, 0x00000000, 0, 0));
-        s.setEnterFadeDuration(180);
-        s.setExitFadeDuration(180);
-        return s;
-    }
-
-    /** Settings tab pill. */
-    public static Drawable tab(Context context) {
-        float d = context.getResources().getDisplayMetrics().density;
-        float r = 100 * d;
-        int accent = accent(context);
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, shape(r, accent, 0, 0));
-        s.addState(new int[]{android.R.attr.state_selected}, shape(r, 0x2EFFFFFF, Math.max(1, Math.round(d)), 0x33FFFFFF));
-        s.addState(new int[]{}, shape(r, 0x00000000, 0, 0));
-        return s;
-    }
-
-    /** "On" toggle pill (black when its row is focused, so it stands out on the accent). */
-    public static Drawable toggleOn(Context context) {
-        float r = 100 * context.getResources().getDisplayMetrics().density;
-        StateListDrawable s = new StateListDrawable();
-        s.addState(new int[]{android.R.attr.state_focused}, shape(r, 0xFF000000, 0, 0));
-        s.addState(new int[]{}, shape(r, accent(context), 0, 0));
-        return s;
     }
 }

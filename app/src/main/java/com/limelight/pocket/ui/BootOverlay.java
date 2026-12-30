@@ -23,12 +23,14 @@ import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.PocketSounds;
 
 /**
- * The boot sequence (under four seconds, any button skips it), timed to the boot sound.
- * Out of the dark a soft light gathers; the mark is drawn by light, stroke by stroke (the left
- * pillar rises, the beam crosses, the right pillar rises), coming into focus as it is drawn. On
- * the chord it lands: a flash, a lens flare and a ring of light. The wordmark resolves letter by
- * letter out of a blur, a reflection glides across, and then the whole scene melts away (it blurs
- * and grows as it fades) while the home screen comes into focus underneath.
+ * The boot sequence (under four seconds, any button skips it), timed to the boot sound. Three of
+ * them (Settings, Look):
+ * - Nexus: points of light gather into the mark, which then opens like a window onto the home
+ *   screen ({@link BootScene} draws it);
+ * - Classic: the mark is drawn by light, stroke by stroke, and the scene melts away;
+ * - Quick: the mark lands and opens, a second and a half in all.
+ * The wordmark resolves letter by letter out of a blur, and the home screen comes into focus as
+ * it is revealed.
  */
 public final class BootOverlay extends FrameLayout {
 
@@ -51,6 +53,11 @@ public final class BootOverlay extends FrameLayout {
     private static final float GLINT = 2.2f;
     private static final float EXIT_AT = 3.0f;
     private static final float EXIT_LEN = 0.75f;
+    /** The mark opening onto the home screen. */
+    private static final float OPEN_LEN = 0.8f;
+    /** The quick one starts just before the mark lands, and opens soon after. */
+    private static final float QUICK_FROM = BootScene.CHORD - 0.22f;
+    private static final float QUICK_EXIT_AT = 0.85f;
     private static final long MAX_SOUND_WAIT_MS = 600;
 
     /** Live blur (Android 12+). Not on the emulator: its software GPU dies of full-screen blur. */
@@ -72,7 +79,12 @@ public final class BootOverlay extends FrameLayout {
 
     private final float d;
     private final int accent;
+    private final int accent2;
     private final String tagline;
+    private final boolean quick;
+    /** The Nexus and Quick boots' picture; null for Classic (backdrop and mark below). */
+    private final BootScene scene;
+    private boolean landed;
     private final Backdrop backdrop;
     private final Mark mark;
     private final Word word;
@@ -111,9 +123,18 @@ public final class BootOverlay extends FrameLayout {
     };
 
     public BootOverlay(Context context) {
+        this(context, PocketPrefs.bootStyle(context));
+    }
+
+    /** style: PocketPrefs.BOOT_... */
+    public BootOverlay(Context context, String style) {
         super(context);
         d = getResources().getDisplayMetrics().density;
-        accent = PocketTheme.accent(context);
+        Skin skin = Skin.of(context);
+        accent = skin.accent;
+        accent2 = skin.accent2;
+        quick = PocketPrefs.BOOT_QUICK.equals(style);
+        scene = PocketPrefs.BOOT_CLASSIC.equals(style) ? null : new BootScene(context, skin);
         tagline = context.getString(R.string.pocket_boot_tagline);
         setClickable(true);
         setOnClickListener(v -> skip());
@@ -124,12 +145,20 @@ public final class BootOverlay extends FrameLayout {
         mark = new Mark(context);
         word = new Word(context);
         LayoutParams full = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-        addView(backdrop, full);
-        addView(mark, new LayoutParams(full));
+        if (scene != null) {
+            addView(scene, full);
+        }
+        else {
+            addView(backdrop, full);
+            addView(mark, new LayoutParams(full));
+        }
         addView(word, new LayoutParams(full));
+        word.setVisibility(quick ? GONE : VISIBLE);
 
         PocketSounds.preload(context);
-        PocketSounds.prepareBoot(context);
+        if (!quick) {
+            PocketSounds.prepareBoot(context);
+        }
         createdAt = SystemClock.uptimeMillis();
     }
 
@@ -150,16 +179,22 @@ public final class BootOverlay extends FrameLayout {
     @Override
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
-        markSize = Math.max(64 * d, Math.min(160 * d, h * 0.24f));
+        markSize = Math.max(64 * d, Math.min(160 * d, h * (scene != null ? 0.27f : 0.24f)));
         unit = markSize / (M_Y1 - M_Y0);
         float textSize = word.text.getTextSize();
-        float block = markSize + 34 * d + textSize * 0.75f + 40 * d;
+        // (The quick one has no words: its mark stands in the middle)
+        float block = markSize + (quick ? 0f : 34 * d + textSize * 0.75f + 40 * d);
         float top = (h - block) / 2f;
         mcx = w / 2f;
         mcy = top + markSize / 2f;
         wordBase = top + markSize + 34 * d + textSize * 0.72f;
-        mark.layout();
-        backdrop.layout(w, h);
+        if (scene != null) {
+            scene.place(mcx, mcy, markSize);
+        }
+        else {
+            mark.layout();
+            backdrop.layout(w, h);
+        }
     }
 
     @Override
@@ -190,10 +225,16 @@ public final class BootOverlay extends FrameLayout {
             return;
         }
         PocketSounds.fadeOutBoot(getContext(), 320);
-        if (startNanos >= 0 && t >= CHORD) {
+        boolean there = startNanos >= 0 && shownTime() >= CHORD;
+        if (there) {
             PocketSounds.play(getContext(), PocketSounds.BOOT_EXIT);
         }
-        beginExit(startNanos < 0 || t < CHORD ? 0.5f : 0.62f);
+        beginExit(there ? 0.62f : 0.5f);
+    }
+
+    /** Where the picture is on its own timeline (the quick boot starts near the chord). */
+    private float shownTime() {
+        return t + (quick ? QUICK_FROM : 0f);
     }
 
     private void onFrame(long now) {
@@ -204,16 +245,22 @@ public final class BootOverlay extends FrameLayout {
             }
             else {
                 // Wait (briefly) for the boot sound so picture and sound start together
-                boolean ready = !PocketPrefs.uiSounds(getContext()) || PocketSounds.isLoaded(PocketSounds.BOOT)
+                boolean ready = quick || !PocketPrefs.uiSounds(getContext()) || PocketSounds.isLoaded(PocketSounds.BOOT)
                         || SystemClock.uptimeMillis() - createdAt > MAX_SOUND_WAIT_MS;
                 if (!ready) {
                     return;
                 }
                 startNanos = now;
-                PocketSounds.play(getContext(), PocketSounds.BOOT);
+                if (!quick) {
+                    PocketSounds.play(getContext(), PocketSounds.BOOT);
+                }
             }
         }
         t = (now - startNanos) / 1e9f;
+        if (scene != null) {
+            sceneFrame();
+            return;
+        }
 
         // The mark comes into focus as it is drawn, and lands on the chord with a small punch
         float focus = ease(seg(t, FOCUS_START, CHORD + 0.1f));
@@ -271,12 +318,54 @@ public final class BootOverlay extends FrameLayout {
         word.invalidate();
     }
 
+    /** A frame of the Nexus or Quick boot. */
+    private void sceneFrame() {
+        if (exitAt < 0 && t >= (quick ? QUICK_EXIT_AT : EXIT_AT)) {
+            if (quick) {
+                PocketSounds.play(getContext(), PocketSounds.BOOT_EXIT);
+            }
+            beginExit(1f);
+        }
+        if (!landed && exitAt < 0 && shownTime() >= CHORD) {
+            // The mark lands: felt in the hands too
+            landed = true;
+            PocketUi.haptic(getContext(), PocketUi.HAPTIC_HEAVY);
+        }
+        float e = 0f;
+        if (exitAt >= 0) {
+            e = seg(t, exitAt, exitAt + exitLen);
+            if (reveal != null) {
+                // Seen through the window: the home screen comes into focus as it opens
+                float r = 1.06f - 0.06f * ease(e);
+                reveal.setScaleX(r);
+                reveal.setScaleY(r);
+                if (LIVE_BLUR) {
+                    float in = 20 * d * (1 - ease(e));
+                    reveal.setRenderEffect(in > 0.5f ? RenderEffect.createBlurEffect(in, in, Shader.TileMode.CLAMP) : null);
+                }
+            }
+            if (!revealFired && e >= 0.03f) {
+                revealFired = true;
+                if (onReveal != null) {
+                    onReveal.run();
+                }
+            }
+            if (e >= 1f) {
+                finish();
+                return;
+            }
+        }
+        scene.show(shownTime(), e);
+        word.setAlpha(1f - ease(seg(e, 0f, 0.22f)));
+        word.invalidate();
+    }
+
     private void beginExit(float speed) {
         if (startNanos < 0) {
             t = 0;
         }
         exitAt = t;
-        exitLen = EXIT_LEN * speed;
+        exitLen = (scene != null ? OPEN_LEN : EXIT_LEN) * speed;
         if (reveal != null) {
             reveal.animate().cancel();
             reveal.setAlpha(1f);
@@ -467,9 +556,9 @@ public final class BootOverlay extends FrameLayout {
             // Pillars: a touch of depth, lit from above
             body.setShader(new LinearGradient(0, my(M_Y0), 0, my(M_Y1),
                     0xFFFFFFFF, 0xFFD6D6DC, Shader.TileMode.CLAMP));
-            // The beam fades as it crosses, like the logo
+            // The beam crosses from one of the look's colours into the other
             beam.setShader(new LinearGradient(mx(bx0), my(M_Y0), mx(bx1), my(M_Y1),
-                    0xFFFFFFFF, 0x59FFFFFF, Shader.TileMode.CLAMP));
+                    Skin.mix(accent, 0xFFFFFFFF, 0.35f), accent2, Shader.TileMode.CLAMP));
         }
 
         @Override
@@ -628,11 +717,12 @@ public final class BootOverlay extends FrameLayout {
             // A thin line of light and the tagline
             float grow = ease(seg(time, LINE_START, LINE_START + 0.55f));
             if (grow > 0) {
-                float half = 46 * d * grow;
+                float half = 52 * d * grow;
                 float y = wordBase + 17 * d;
-                line.setStrokeWidth(1.2f * d);
+                line.setStrokeWidth(1.4f * d);
                 line.setShader(new LinearGradient(mcx - half, y, mcx + half, y,
-                        new int[]{0x00FFFFFF, tint(200), 0x00FFFFFF}, null, Shader.TileMode.CLAMP));
+                        new int[]{tint(0), tint(240), PocketTheme.withAlpha(accent2, 240), PocketTheme.withAlpha(accent2, 0)},
+                        new float[]{0f, 0.35f, 0.65f, 1f}, Shader.TileMode.CLAMP));
                 canvas.drawLine(mcx - half, y, mcx + half, y, line);
             }
             float tag = ease(seg(time, LINE_START + 0.1f, LINE_START + 0.7f));

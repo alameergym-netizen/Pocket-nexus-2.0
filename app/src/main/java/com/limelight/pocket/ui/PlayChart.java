@@ -34,13 +34,13 @@ public class PlayChart extends View {
     private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint value = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final int accent;
+    private final Skin skin;
     private final float d;
 
     public PlayChart(Context context) {
         super(context);
         d = getResources().getDisplayMetrics().density;
-        accent = PocketPrefs.accentColor(context);
+        skin = Skin.of(context);
         grid.setColor(0x17FFFFFF);
         grid.setStrokeWidth(Math.max(1f, 0.75f * d));
         grid.setPathEffect(new DashPathEffect(new float[]{3 * d, 4 * d}, 0));
@@ -57,7 +57,7 @@ public class PlayChart extends View {
         value.setTextAlign(Paint.Align.CENTER);
         value.setTypeface(PocketFonts.semibold());
         empty.setColor(0x2EFFFFFF);
-        halo.setColor(PocketTheme.withAlpha(accent, 0x26));
+        halo.setColor(Skin.withAlpha(skin.accent, 0x26));
         setWillNotDraw(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
@@ -163,9 +163,10 @@ public class PlayChart extends View {
                         c.drawRoundRect(rect.left - 3 * d, rect.top - 3 * d, rect.right + 3 * d, rect.bottom,
                                 r + 3 * d, r + 3 * d, halo);
                     }
+                    // The accent on top, running down into the look's second colour
                     bar.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                            today ? accent : PocketTheme.withAlpha(accent, 0xB0),
-                            PocketTheme.withAlpha(accent, today ? 0x66 : 0x2E), Shader.TileMode.CLAMP));
+                            today ? skin.accent : Skin.withAlpha(skin.accent, 0xB0),
+                            Skin.withAlpha(skin.accent2, today ? 0x80 : 0x33), Shader.TileMode.CLAMP));
                     c.drawRoundRect(rect, r, r, bar);
                     if ((today || i == maxAt) && f > 0.6f) {
                         value.setAlpha((int) (255 * Math.min(1f, (f - 0.6f) / 0.4f)));
@@ -176,7 +177,7 @@ public class PlayChart extends View {
                 }
             }
             if (i < labels.length && labels[i] != null && !labels[i].isEmpty()) {
-                label.setColor(today ? accent : 0x8CFFFFFF);
+                label.setColor(today ? skin.accent : 0x8CFFFFFF);
                 float tw = label.measureText(labels[i]);
                 c.drawText(labels[i], Math.max(left + tw / 2, Math.min(w - tw / 2, cx)), h - 5 * d, label);
             }

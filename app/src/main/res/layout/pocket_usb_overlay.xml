@@ -13,7 +13,6 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="@drawable/pocket_panel_bg"
         android:gravity="center_horizontal"
         android:minWidth="300dp"
         android:orientation="vertical"
@@ -34,6 +33,7 @@
                 android:background="@drawable/pocket_usb_ring" />
 
             <View
+                android:id="@+id/pocketUsbRing"
                 android:layout_width="60dp"
                 android:layout_height="60dp"
                 android:layout_gravity="center"

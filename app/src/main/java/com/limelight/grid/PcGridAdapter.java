@@ -53,6 +53,11 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
 
     @Override
     public void populateView(View parentView, ImageView imgView, RelativeLayout gridMask, ProgressBar prgView, TextView txtView, ImageView overlayView, PcView.ComputerObject obj) {
+        if (parentView.getTag(R.id.grid_image) == null) {
+            // Pocket Nexus: the card in the look's own surface
+            parentView.setTag(R.id.grid_image, Boolean.TRUE);
+            parentView.setBackground(com.limelight.pocket.ui.Skin.of(context).standFace(context, 14));
+        }
         imgView.setImageResource(R.drawable.ic_computer);
         if (obj.details.state == ComputerDetails.State.ONLINE) {
             imgView.setAlpha(1.0f);

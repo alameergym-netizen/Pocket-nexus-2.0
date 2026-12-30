@@ -2,21 +2,20 @@ package com.limelight.pocket;
 
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.core.content.ContextCompat;
-
 import com.limelight.KeyboardAccessibilityService;
 import com.limelight.R;
-import com.limelight.pocket.ui.AuroraView;
+import com.limelight.pocket.ui.ConsoleScreen;
+import com.limelight.pocket.ui.PocketFonts;
+import com.limelight.pocket.ui.PocketMotion;
 import com.limelight.pocket.ui.PocketUi;
+import com.limelight.pocket.ui.Skin;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -32,7 +31,7 @@ public class ButtonTestActivity extends ConsoleActivity implements KeyboardAcces
         return false;
     }
 
-
+    private Skin skin;
     private TextView bigName;
     private TextView details;
     private TextView serviceStatus;
@@ -44,73 +43,51 @@ public class ButtonTestActivity extends ConsoleActivity implements KeyboardAcces
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF000000);
-        root.addView(new AuroraView(this), new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ConsoleScreen screen = ConsoleScreen.column(this, 26, 14, 10);
+        skin = screen.skin;
+        ViewGroup column = screen.main;
+        column.addView(screen.header(getString(R.string.pocket_set_button_test), getString(R.string.pocket_button_test_help)));
 
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(28), dp(16), dp(28), dp(14));
-        root.addView(column, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout both = new LinearLayout(this);
+        both.setOrientation(LinearLayout.HORIZONTAL);
+        column.addView(both, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        TextView title = text(R.string.pocket_set_button_test, 19, R.color.pocket_text, true);
-        column.addView(title);
-        TextView help = text(R.string.pocket_button_test_help, 11.5f, R.color.pocket_text_dim, false);
-        help.setPadding(0, dp(2), 0, dp(12));
-        column.addView(help);
-
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setGravity(Gravity.CENTER);
-        panel.setBackgroundResource(R.drawable.pocket_panel_bg);
-        panel.setPadding(dp(20), dp(16), dp(20), dp(16));
-        LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        column.addView(panel, panelLp);
-
-        bigName = text(R.string.pocket_button_test_waiting, 26, R.color.pocket_text, true);
+        // The last button, as a big key
+        LinearLayout now = screen.panel(18, 14);
+        now.setGravity(Gravity.CENTER);
+        both.addView(now, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.45f));
+        bigName = screen.text(25, 0xFFFFFFFF, PocketFonts.bold());
+        bigName.setText(R.string.pocket_button_test_waiting);
+        bigName.setLetterSpacing(-0.015f);
         bigName.setGravity(Gravity.CENTER);
-        panel.addView(bigName);
-        details = text(0, 12, R.color.pocket_text_dim, false);
+        bigName.setMinWidth(dp(120));
+        bigName.setPadding(dp(24), dp(13), dp(24), dp(14));
+        bigName.setBackground(skin.tileFace(this, 18));
+        now.addView(bigName, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        details = screen.text(12, skin.soft, null);
         details.setGravity(Gravity.CENTER);
-        details.setPadding(0, dp(4), 0, dp(10));
-        panel.addView(details);
-        log = text(0, 10.5f, R.color.pocket_text_faint, false);
-        log.setGravity(Gravity.CENTER);
-        log.setTypeface(android.graphics.Typeface.MONOSPACE);
-        panel.addView(log);
+        details.setPadding(0, dp(12), 0, 0);
+        now.addView(details);
 
-        serviceStatus = text(0, 11, R.color.pocket_text_dim, false);
-        serviceStatus.setPadding(0, dp(10), 0, dp(8));
+        // The ones before it
+        LinearLayout before = screen.panel(16, 14);
+        LinearLayout.LayoutParams beforeLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        beforeLp.setMarginStart(dp(10));
+        both.addView(before, beforeLp);
+        before.addView(screen.caption(getString(R.string.pocket_button_test_recent)));
+        log = screen.text(11, skin.soft, android.graphics.Typeface.MONOSPACE);
+        log.setLineSpacing(dp(4), 1f);
+        log.setPadding(0, dp(9), 0, 0);
+        before.addView(log);
+
+        serviceStatus = screen.text(11.5f, skin.soft, PocketFonts.medium());
+        serviceStatus.setPadding(dp(2), dp(10), 0, 0);
         column.addView(serviceStatus);
 
-        LinearLayout hints = new LinearLayout(this);
-        hints.setOrientation(LinearLayout.HORIZONTAL);
-        hints.setBackgroundResource(R.drawable.pocket_glass_pill);
-        hints.setPadding(dp(2), dp(6), dp(14), dp(6));
-        LinearLayout.LayoutParams hintsLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hintsLp.gravity = Gravity.END;
-        column.addView(hints, hintsLp);
+        LinearLayout hints = screen.addHints();
         fillHintBar(this, hints, hintB(this, R.string.pocket_button_test_exit));
-
-        setContentView(root);
-        ConsoleActivity.reveal(panel, 60);
-    }
-
-    private TextView text(int res, float sp, int color, boolean medium) {
-        TextView t = new TextView(this);
-        if (res != 0) {
-            t.setText(res);
-        }
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(ContextCompat.getColor(this, color));
-        if (medium) {
-            t.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        }
-        return t;
+        setContentView(screen.root);
     }
 
     @Override
@@ -119,6 +96,7 @@ public class ButtonTestActivity extends ConsoleActivity implements KeyboardAcces
         KeyboardAccessibilityService.startKeyTest(this);
         boolean enabled = QuickSettingsActivity.isAccessibilityServiceEnabled(this);
         serviceStatus.setText(enabled ? R.string.pocket_button_test_service_on : R.string.pocket_button_test_service_off);
+        serviceStatus.setTextColor(enabled ? Skin.GOOD : skin.soft);
     }
 
     @Override
@@ -175,18 +153,15 @@ public class ButtonTestActivity extends ConsoleActivity implements KeyboardAcces
         if (viaService) {
             sb.append("\n").append(getString(R.string.pocket_button_test_via_service));
         }
-        PocketUi.swapText(bigName, name);
+        bigName.setText(name);
         details.setText(sb.toString());
         PocketUi.tick(this);
-        if (PocketPrefs.animationsEnabled(this)) {
-            bigName.setScaleX(1.15f);
-            bigName.setScaleY(1.15f);
-            bigName.animate().scaleX(1f).scaleY(1f).setDuration(300).setInterpolator(PocketUi.EASE).start();
-        }
+        // The key goes down and comes back up
+        PocketMotion.pop(bigName, 0.88f);
 
         history.addFirst(name + "  (" + event.getKeyCode() + "/" + event.getScanCode()
                 + ") f=0x" + Integer.toHexString(event.getFlags()) + (viaService ? "  ⓐ" : ""));
-        while (history.size() > 6) {
+        while (history.size() > 8) {
             history.removeLast();
         }
         StringBuilder lines = new StringBuilder();

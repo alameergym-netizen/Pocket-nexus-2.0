@@ -2,7 +2,7 @@ package com.limelight.pocket.ui;
 
 import android.app.Activity;
 import android.content.Context;
-import android.graphics.Rect;
+import android.content.ContextWrapper;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -11,9 +11,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.GridLayoutManager;
-import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.limelight.R;
@@ -26,8 +23,9 @@ import java.util.List;
 /**
  * How the libraries are laid out: a carousel under the hero (the default), a grid of covers
  * (like a console's library page) or a list (XMB, the cross media bar of the handhelds of old:
- * an icon and a name per line, the one you're on in the middle); and the cards' shape: covers,
- * wide capsules (SteamGridDB's 920x430) or square icons (SteamGridDB's icons).
+ * an icon and a name per line, the one you're on in the middle), both beside a pane that tells
+ * about the game (see {@link GamePane}); and the cards' shape: covers, wide capsules
+ * (SteamGridDB's 920x430) or square icons (SteamGridDB's icons).
  */
 public final class LibraryLayout {
     private LibraryLayout() {}
@@ -59,28 +57,46 @@ public final class LibraryLayout {
         return MODE_GRID.equals(m) || MODE_XMB.equals(m);
     }
 
-    public static float cardWidthDp(Context c) {
-        float scale = MODE_GRID.equals(viewMode(c)) ? 0.8f : 1f;
-        switch (cardStyle(c)) {
-            case STYLE_WIDE:
-                return 214f * scale;
-            case STYLE_ICON:
-                return (MODE_XMB.equals(viewMode(c)) ? 64f : 112f) * scale;
-            default:
-                return 108f * scale;
+    /** Empty room round each card in a grid (dp): where the chosen one grows and its ring sits. */
+    private static final float GRID_ROOM_DP = 6f;
+
+    /** The same for every layout: a shelf's neighbours step aside, a list has names beside it. */
+    static float framePaddingDp(Context c) {
+        String mode = viewMode(c);
+        return MODE_GRID.equals(mode) ? GRID_ROOM_DP : MODE_XMB.equals(mode) ? 9f : 14f;
+    }
+
+    /** A card's width over its height. */
+    private static float shape(String style) {
+        return STYLE_WIDE.equals(style) ? 2.14f : STYLE_ICON.equals(style) ? 1f : 108f / 162f;
+    }
+
+    /** A card's width in this screen's grid (dp): its columns share the space evenly. 0: no grid yet. */
+    private static float gridCard(Context c) {
+        for (Context x = c; x instanceof ContextWrapper; x = ((ContextWrapper) x).getBaseContext()) {
+            if (x instanceof Activity) {
+                Object w = ((Activity) x).getWindow().getDecorView().getTag(R.id.pocket_grid_card);
+                return w instanceof Float ? (Float) w : 0f;
+            }
         }
+        return 0f;
+    }
+
+    public static float cardWidthDp(Context c) {
+        String mode = viewMode(c);
+        String style = cardStyle(c);
+        if (MODE_GRID.equals(mode)) {
+            float w = gridCard(c);
+            return w > 0f ? w : STYLE_WIDE.equals(style) ? 214f : STYLE_ICON.equals(style) ? 90f : 108f;
+        }
+        if (STYLE_WIDE.equals(style)) {
+            return 214f;
+        }
+        return STYLE_ICON.equals(style) ? (MODE_XMB.equals(mode) ? 64f : 112f) : 108f;
     }
 
     public static float cardHeightDp(Context c) {
-        float scale = MODE_GRID.equals(viewMode(c)) ? 0.8f : 1f;
-        switch (cardStyle(c)) {
-            case STYLE_WIDE:
-                return 100f * scale;
-            case STYLE_ICON:
-                return (MODE_XMB.equals(viewMode(c)) ? 64f : 112f) * scale;
-            default:
-                return 162f * scale;
-        }
+        return cardWidthDp(c) / shape(cardStyle(c));
     }
 
     /** Gives a game card (app_grid_item) the size of the chosen style. PC cards are left alone. */
@@ -160,7 +176,10 @@ public final class LibraryLayout {
             label.setMaxLines(1);
             label.setEllipsize(android.text.TextUtils.TruncateAt.END);
             // Next to the card, past the room its focus ring and zoom take
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(380 * d),
+            // (as wide as the list leaves it)
+            float room = ((View) f.getParent()) != null && ((View) f.getParent()).getWidth() > 0
+                    ? ((View) f.getParent()).getWidth() / d - 150f : 300f;
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(Math.max(160f, Math.min(380f, room)) * d),
                     ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.START);
             lp.setMarginStart(Math.round(f.getPaddingLeft() + (cardWidthDp(c) * 1.13f + 16) * d));
             f.addView(label, lp);
@@ -177,103 +196,94 @@ public final class LibraryLayout {
         label.setScaleY(1f);
     }
 
-    /** A list or grid that keeps the card you're on in the middle of the screen. */
-    private static final class CenteredList extends LinearLayoutManager {
-        CenteredList(Context c) {
-            super(c, VERTICAL, false);
-        }
-
-        @Override
-        public boolean requestChildRectangleOnScreen(@NonNull RecyclerView parent, @NonNull View child, @NonNull Rect rect,
-                                                     boolean immediate, boolean focusedChildVisible) {
-            return centre(parent, child, immediate);
-        }
-    }
-
-    private static final class CenteredGrid extends GridLayoutManager {
-        CenteredGrid(Context c, int spans) {
-            super(c, spans, VERTICAL, false);
-        }
-
-        @Override
-        public boolean requestChildRectangleOnScreen(@NonNull RecyclerView parent, @NonNull View child, @NonNull Rect rect,
-                                                     boolean immediate, boolean focusedChildVisible) {
-            return centre(parent, child, immediate);
-        }
-    }
-
-    private static boolean centre(RecyclerView parent, View child, boolean immediate) {
-        int dy = (child.getTop() + child.getHeight() / 2) - parent.getHeight() / 2;
-        if (dy == 0) {
-            return false;
-        }
-        if (immediate || !PocketPrefs.animationsEnabled(parent.getContext())) {
-            parent.scrollBy(0, dy);
-        }
-        else {
-            parent.smoothScrollBy(0, dy, Spring.UI_CURVE);
-        }
-        return true;
-    }
-
-    /**
-     * Lays the screen out for the chosen mode (after the screen set its carousel up). The
-     * carousel needs nothing; the grid and the list take the hero's place.
-     */
     /** True when this screen's library is laid out by apply() (SELECT switches its layout). */
     public static boolean isApplied(Activity a) {
         return Boolean.TRUE.equals(a.getWindow().getDecorView().getTag(R.id.pocket_layouts_on));
     }
 
+    /**
+     * Lays the screen out for the chosen mode (after the screen set its carousel up). The
+     * carousel needs nothing; a grid or a list takes the hero's place, and what the hero tells
+     * moves into a pane at its side.
+     */
     public static void apply(Activity a, RecyclerView list) {
-        a.getWindow().getDecorView().setTag(R.id.pocket_layouts_on, Boolean.TRUE);
+        View decor = a.getWindow().getDecorView();
+        decor.setTag(R.id.pocket_layouts_on, Boolean.TRUE);
+        decor.setTag(R.id.pocket_grid_card, null);
         String mode = viewMode(a);
         if (MODE_CAROUSEL.equals(mode) || list == null) {
             return;
         }
         float d = a.getResources().getDisplayMetrics().density;
-        final View hero = a.findViewById(R.id.pocketHero);
+        GamePane pane = GamePane.install(a);
+        View hero = a.findViewById(R.id.pocketHero);
         if (hero != null) {
-            // Gone for good: the screens show and hide their hero as the focus moves, and a hero
-            // that came back pushed the whole grid / list down the screen
+            moveSection(a);
             ViewGroup.LayoutParams hlp = hero.getLayoutParams();
             hlp.height = 0;
             hero.setLayoutParams(hlp);
             hero.setVisibility(View.GONE);
-            hero.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-                if (hero.getVisibility() != View.GONE) {
-                    hero.setVisibility(View.GONE);
-                }
-            });
         }
         View indicator = a.findViewById(R.id.pocketRowIndicator);
         if (indicator != null) {
             indicator.setVisibility(View.GONE);
         }
-        // The library fills the space the hero had
+        // The games fill the space the hero had, up to the pane
+        float beside = pane != null ? pane.widthDp() + GamePane.END_DP + GamePane.GAP_DP : 0f;
         if (list.getParent() instanceof LinearLayout) {
             LinearLayout column = (LinearLayout) list.getParent();
             ViewGroup.LayoutParams clp = column.getLayoutParams();
             clp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            if (clp instanceof ViewGroup.MarginLayoutParams) {
+                ((ViewGroup.MarginLayoutParams) clp).setMarginEnd(Math.round(beside * d));
+            }
             column.setLayoutParams(clp);
         }
         ViewGroup.LayoutParams lp = list.getLayoutParams();
         lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
         list.setLayoutParams(lp);
         list.setClipToPadding(false);
-        int screenW = a.getResources().getDisplayMetrics().widthPixels;
-        int screenH = a.getResources().getDisplayMetrics().heightPixels;
+        if (list instanceof CarouselRow) {
+            ((CarouselRow) list).setVertical(true);
+        }
+        float wide = a.getResources().getDisplayMetrics().widthPixels / d - beside;
         if (MODE_XMB.equals(mode)) {
-            list.setPadding(Math.round(24 * d), screenH / 3, Math.round(screenW * 0.35f), screenH / 3);
-            list.setLayoutManager(new CenteredList(a));
+            // Room above and below, so the first and the last can stand in the middle too
+            int room = Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.27f);
+            list.setPadding(Math.round(18 * d), room, Math.round(12 * d), room);
+            list.setLayoutManager(new GlideGrid(a, 1));
+            return;
         }
-        else {
-            int cell = Math.round((cardWidthDp(a) + 28) * d);
-            int usable = screenW - Math.round(40 * d);
-            int spans = Math.max(2, usable / Math.max(1, cell));
-            list.setPadding(Math.round(20 * d), Math.round(6 * d), Math.round(20 * d), screenH / 4);
-            list.setLayoutManager(new CenteredGrid(a, spans));
+        float start = 15f;
+        float end = pane != null ? 6f : 15f;
+        String style = cardStyle(a);
+        float pitch = STYLE_WIDE.equals(style) ? 236f : STYLE_ICON.equals(style) ? 102f : 119f;
+        float usable = wide - start - end;
+        int columns = Math.max(2, Math.round(usable / pitch));
+        decor.setTag(R.id.pocket_grid_card, usable / columns - 2 * GRID_ROOM_DP);
+        list.setPadding(Math.round(start * d), Math.round(14 * d), Math.round(end * d), Math.round(16 * d));
+        list.setLayoutManager(new GlideGrid(a, columns));
+    }
+
+    /** With no hero over the games, what the hero called them stands beside the screen's name. */
+    public static void moveSection(Activity a) {
+        View section = a.findViewById(R.id.pocketSectionTitle);
+        View title = a.findViewById(R.id.appListText);
+        if (section == null || title == null || !(title.getParent() instanceof View)
+                || !(title.getParent().getParent() instanceof LinearLayout)
+                || !(section.getParent() instanceof ViewGroup)) {
+            return;
         }
+        LinearLayout row = (LinearLayout) title.getParent().getParent();
+        int at = row.indexOfChild((View) title.getParent()) + 1;
+        if (at < row.getChildCount() && SectionBar.TAG.equals(row.getChildAt(at).getTag())) {
+            at++;
+        }
+        ((ViewGroup) section.getParent()).removeView(section);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginStart(Math.round(12 * a.getResources().getDisplayMetrics().density));
+        row.addView(section, at, lp);
     }
 
     // ---- Settings ---------------------------------------------------------------------------

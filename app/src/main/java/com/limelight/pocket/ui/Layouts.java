@@ -166,11 +166,8 @@ public final class Layouts {
         chip.setOrientation(LinearLayout.HORIZONTAL);
         chip.setGravity(Gravity.CENTER_VERTICAL);
         chip.setPadding(Math.round(10 * d), Math.round(7 * d), Math.round(14 * d), Math.round(7 * d));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(100 * d);
-        bg.setColor(0xF01C1C1F);
-        bg.setStroke(Math.max(1, Math.round(0.75f * d)), 0x2EFFFFFF);
-        chip.setBackground(bg);
+        Skin skin = Skin.of(a);
+        chip.setBackground(skin.panelFace(a, 100, false, true));
         chip.setElevation(14 * d);
 
         View glyph = new View(a);
@@ -195,7 +192,7 @@ public final class Layouts {
             View dot = new View(a);
             GradientDrawable g = new GradientDrawable();
             g.setShape(GradientDrawable.OVAL);
-            g.setColor(i == index ? 0xFFFFFFFF : 0x4DFFFFFF);
+            g.setColor(i == index ? skin.accent : 0x4DFFFFFF);
             dot.setBackground(g);
             int s = Math.round((i == index ? 5f : 4f) * d);
             LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(s, s);

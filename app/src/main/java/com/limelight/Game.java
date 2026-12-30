@@ -2970,8 +2970,6 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         streamMenu.setHeaderExtra(pocketGraph != null && pocketGraph.hasData() ? pocketGraph : null);
         streamMenu.setStatTiles(pocketMenuTiles());
         streamMenu.setAsideNote(active ? getString(R.string.pocket_sm_keeps_running) : null);
-        // Glass: the card is lighter, the game shows through it frosted
-        streamMenu.setBaseColor(0xB8141418);
         streamMenu.show(game, sub.toString(), null, buildPocketMenu(),
                 ConsoleActivity.hintA(this, R.string.pocket_hint_select),
                 ConsoleActivity.hintB(this, R.string.pocket_hint_back_to_game),
@@ -7318,7 +7316,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         final MouseModeOption[] optionArray = options.toArray(new MouseModeOption[0]);
 
-        new AlertDialog.Builder(context)
+        com.limelight.pocket.ui.GlassDialog.dress(new AlertDialog.Builder(context)
                 .setTitle(getString(R.string.game_menu_select_mouse_mode))
                 .setItems(labels, (dialog, which) -> {
                     dialog.dismiss();
@@ -7335,8 +7333,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                         }
                     }
                 })
-                .create()
-                .show();
+                .show());
     }
 
     //本地鼠标光标切换
@@ -7449,6 +7446,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         AlertDialog dialog = builder.create();
         dialog.show();
+        com.limelight.pocket.ui.GlassDialog.dress(dialog);
     }
 
     @Override

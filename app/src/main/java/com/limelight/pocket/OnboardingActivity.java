@@ -30,10 +30,14 @@ import androidx.core.content.ContextCompat;
 import com.limelight.R;
 import com.limelight.pocket.ui.AuroraView;
 import com.limelight.pocket.ui.FocusGlider;
+import com.limelight.pocket.ui.IconTile;
 import com.limelight.pocket.ui.PocketMotion;
 import com.limelight.pocket.ui.PocketTheme;
 import com.limelight.pocket.ui.PocketUi;
 import com.limelight.pocket.ui.PulseRingsView;
+import com.limelight.pocket.ui.RowCards;
+import com.limelight.pocket.ui.Skin;
+import com.limelight.pocket.ui.SkinSwitch;
 import com.limelight.pocket.ui.Spring;
 
 import java.util.ArrayList;
@@ -74,6 +78,7 @@ public class OnboardingActivity extends ConsoleActivity {
         final IndexSetter setter;
         final boolean toggle;
         TextView value;
+        SkinSwitch sw;
         LinearLayout swatches;
 
         Option(String[] labels, IndexGetter getter, IndexSetter setter, boolean toggle) {
@@ -98,26 +103,17 @@ public class OnboardingActivity extends ConsoleActivity {
         }
 
         void refresh(boolean animate) {
-            int i = Math.max(0, getter.get());
+            // (-1: something mixed by hand, that isn't on the list)
+            int i = getter.get();
+            boolean moves = animate && PocketPrefs.animationsEnabled(OnboardingActivity.this);
+            if (sw != null) {
+                sw.setOn(i == 1, moves);
+            }
             if (value != null) {
-                if (toggle) {
-                    boolean on = i == 1;
-                    value.setText(on ? R.string.pocket_on : R.string.pocket_off);
-                    if (on) {
-                        value.setBackground(PocketTheme.toggleOn(OnboardingActivity.this));
-                    }
-                    else {
-                        value.setBackgroundResource(R.drawable.pocket_toggle_off);
-                    }
-                    value.setTextColor(ContextCompat.getColorStateList(OnboardingActivity.this,
-                            on ? R.color.pocket_toggle_on_text : R.color.pocket_toggle_off_text));
-                }
-                else {
-                    value.setText("‹  " + labels[i] + "  ›");
-                }
-                if (animate && PocketPrefs.animationsEnabled(OnboardingActivity.this)) {
-                    value.setScaleX(1.12f);
-                    value.setScaleY(1.12f);
+                value.setText("‹  " + (i >= 0 && i < labels.length ? labels[i] : getString(R.string.pocket_value_custom)) + "  ›");
+                if (moves) {
+                    value.setScaleX(1.08f);
+                    value.setScaleY(1.08f);
                     value.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(Spring.POP).start();
                 }
             }
@@ -127,7 +123,7 @@ public class OnboardingActivity extends ConsoleActivity {
                     boolean selected = s == i;
                     dot.animate().cancel();
                     float scale = selected ? 1.25f : 1f;
-                    if (animate && PocketPrefs.animationsEnabled(OnboardingActivity.this)) {
+                    if (moves) {
                         dot.animate().scaleX(scale).scaleY(scale).setDuration(360).setInterpolator(Spring.POP).start();
                     }
                     else {
@@ -154,7 +150,14 @@ public class OnboardingActivity extends ConsoleActivity {
     private LinearLayout stage;
     private LinearLayout rows;
     private FocusGlider glider;
+    private RowCards cards;
     private LinearLayout hintBar;
+    private Skin skin;
+    private AuroraView aurora;
+    /** Each row on the page, and what it changes. */
+    private final java.util.Map<View, Option> options = new java.util.LinkedHashMap<>();
+    private final List<IconTile> icons = new ArrayList<>();
+    private static final String ROW_TAG = "pocket_row";
 
     // Back button tutorial
     private final TextView[] gestureTiles = new TextView[3];
@@ -190,13 +193,17 @@ public class OnboardingActivity extends ConsoleActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         open = true;
+        skin = Skin.of(this);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
-        root.addView(new AuroraView(this), new FrameLayout.LayoutParams(
+        aurora = new AuroraView(this);
+        aurora.setId(R.id.pocketAurora);
+        root.addView(aurora, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout column = new LinearLayout(this);
+        column.setId(R.id.pocketMain);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(dp(30), dp(14), dp(30), dp(12));
         root.addView(column, new FrameLayout.LayoutParams(
@@ -230,6 +237,7 @@ public class OnboardingActivity extends ConsoleActivity {
             View dot = new View(this);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(dp(4));
+            bg.setOrientation(GradientDrawable.Orientation.LEFT_RIGHT);
             bg.setColor(0x4DFFFFFF);
             dot.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(6), dp(6));
@@ -254,13 +262,13 @@ public class OnboardingActivity extends ConsoleActivity {
         kicker.setAllCaps(true);
         kicker.setLetterSpacing(0.2f);
         kicker.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
-        kicker.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
+        kicker.setTypeface(com.limelight.pocket.ui.PocketFonts.semibold());
         words.addView(kicker);
 
         title = new TextView(this);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
-        title.setTypeface(com.limelight.pocket.ui.PocketFonts.regular());
-        title.setLetterSpacing(-0.01f);
+        title.setTypeface(com.limelight.pocket.ui.PocketFonts.display());
+        title.setLetterSpacing(-0.02f);
         title.setTextColor(ContextCompat.getColor(this, R.color.pocket_text));
         title.setPadding(0, dp(6), 0, dp(8));
         words.addView(title);
@@ -273,8 +281,7 @@ public class OnboardingActivity extends ConsoleActivity {
 
         next = new TextView(this);
         next.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        next.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        next.setTextColor(0xFF000000);
+        next.setTypeface(com.limelight.pocket.ui.PocketFonts.semibold());
         next.setGravity(Gravity.CENTER);
         next.setMinHeight(dp(40));
         next.setPadding(dp(22), 0, dp(22), 0);
@@ -290,18 +297,14 @@ public class OnboardingActivity extends ConsoleActivity {
         pageView.addView(stage, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.05f));
 
         // Bottom: the controls for this page
-        hintBar = new LinearLayout(this);
-        hintBar.setOrientation(LinearLayout.HORIZONTAL);
-        hintBar.setBackgroundResource(R.drawable.pocket_glass_pill);
-        hintBar.setPadding(dp(2), dp(6), dp(14), dp(6));
-        hintBar.setId(R.id.pocketHintBar);
+        hintBar = com.limelight.pocket.ui.ConsoleScreen.hintBar(this);
         LinearLayout.LayoutParams hintsLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hintsLp.gravity = Gravity.END;
         column.addView(hintBar, hintsLp);
 
         setContentView(root);
-        applyAccent();
+        dress();
         showPage(PAGE_WELCOME, 1);
     }
 
@@ -328,35 +331,70 @@ public class OnboardingActivity extends ConsoleActivity {
         return PocketPrefs.animationsEnabled(this);
     }
 
-    // ---- Accent (live while you pick it) ---------------------------------------------------
+    // ---- The look (live while you pick it) ---------------------------------------------------
 
-    private void applyAccent() {
-        int accent = PocketTheme.accent(this);
-        logo.setColorFilter(accent);
-        kicker.setTextColor(accent);
-        GradientDrawable pill = new GradientDrawable();
-        pill.setCornerRadius(dp(100));
-        pill.setColor(accent);
-        next.setBackground(pill);
+    /** What is always there, in the look that is on now. */
+    private void dress() {
+        logo.setColorFilter(skin.accent);
+        kicker.setTextColor(skin.accent);
+        next.setBackground(skin.primaryFace(this, 100));
+        next.setTextColor(skin.onPrimary);
         tintDots();
         if (rows != null) {
-            if (glider != null) {
-                rows.getViewTreeObserver().removeOnGlobalFocusChangeListener(glider);
+            cards.wear(skin, lens(rows));
+            glider.wear(skin);
+            for (IconTile icon : icons) {
+                icon.wear(skin);
             }
-            rows.setBackground(null);
-            glider = FocusGlider.install(rows, PocketTheme.withAlpha(accent, 0xF2), 14 * getResources().getDisplayMetrics().density);
-            View focused = getCurrentFocus();
-            if (focused != null) {
-                glider.onGlobalFocusChanged(null, focused);
+            for (View row : options.keySet()) {
+                wearWords(row);
+            }
+            rows.invalidate();
+        }
+    }
+
+    private com.limelight.pocket.ui.LiveGlass.Lens lens(View host) {
+        return glassBackdrop() != null ? new com.limelight.pocket.ui.LiveGlass.Lens(host, glassBackdrop()) : null;
+    }
+
+    /** A row's words in the look's colours (they turn with the selection under them). */
+    private void wearWords(View v) {
+        if (v instanceof SkinSwitch) {
+            ((SkinSwitch) v).wear(skin);
+        }
+        else if (v instanceof TextView) {
+            ((TextView) v).setTextColor(skin.words("sub".equals(v.getTag()) ? skin.soft : skin.text));
+        }
+        else if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                wearWords(group.getChildAt(i));
             }
         }
     }
 
+    /** Another theme or accent was picked on this page: all of it changes where it is. */
+    private void wearLook() {
+        skin = Skin.of(this);
+        aurora.preview(PocketPrefs.backdrop(this), skin);
+        installLiveGlass();
+        dress();
+        for (Option option : options.values()) {
+            option.refresh(false);
+        }
+        updateHints();
+        lookWorn();
+    }
+
     private void tintDots() {
-        int accent = PocketTheme.accent(this);
         for (int i = 0; i < dots.getChildCount(); i++) {
             GradientDrawable bg = (GradientDrawable) dots.getChildAt(i).getBackground();
-            bg.setColor(i == page ? accent : (i < page ? 0x99FFFFFF : 0x40FFFFFF));
+            if (i == page) {
+                bg.setColors(new int[]{skin.accent, skin.accent2});
+            }
+            else {
+                bg.setColor(i < page ? 0x99FFFFFF : 0x40FFFFFF);
+            }
         }
     }
 
@@ -408,6 +446,8 @@ public class OnboardingActivity extends ConsoleActivity {
                 .setInterpolator(PocketUi.EASE)
                 .withEndAction(() -> {
                     buildPage(target);
+                    // (moving on before the screen had finished arriving: it settles where it belongs)
+                    pageView.setTranslationY(0f);
                     pageView.setTranslationX(dx * 0.6f);
                     pageView.animate().alpha(1f).translationX(0).setDuration(520)
                             .setInterpolator(Spring.SOFT).start();
@@ -441,6 +481,9 @@ public class OnboardingActivity extends ConsoleActivity {
         }
         rows = null;
         glider = null;
+        cards = null;
+        options.clear();
+        icons.clear();
         backDown = false;
         handler.removeCallbacks(holdRunnable);
         handler.removeCallbacks(tapRunnable);
@@ -480,8 +523,9 @@ public class OnboardingActivity extends ConsoleActivity {
         }
         updateHints();
 
+        com.limelight.pocket.ui.LiveGlass.attachTagged(stage, glassBackdrop());
         if (rows != null && rows.getChildCount() > 0) {
-            applyAccent();
+            dress();
             final View firstRow = rows.getChildAt(0);
             firstRow.post(firstRow::requestFocus);
         }
@@ -531,8 +575,8 @@ public class OnboardingActivity extends ConsoleActivity {
     private LinearLayout glassPanel() {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundResource(R.drawable.pocket_panel_bg);
-        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        panel.setTag("glass_panel");
+        panel.setPadding(dp(18), dp(14), dp(18), dp(14));
         return panel;
     }
 
@@ -542,7 +586,7 @@ public class OnboardingActivity extends ConsoleActivity {
         hero.addView(new PulseRingsView(this).setCore(false), new FrameLayout.LayoutParams(dp(230), dp(230), Gravity.CENTER));
         ImageView big = new ImageView(this);
         big.setImageResource(R.drawable.ic_pocket_mark);
-        big.setColorFilter(PocketTheme.accent(this));
+        big.setColorFilter(skin.accent);
         big.setScaleType(ImageView.ScaleType.FIT_CENTER);
         hero.addView(big, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
         stage.addView(hero, new LinearLayout.LayoutParams(dp(230), dp(200)));
@@ -558,7 +602,7 @@ public class OnboardingActivity extends ConsoleActivity {
         int[] labels = {R.string.pocket_ob_chip_120, R.string.pocket_ob_chip_vd, R.string.pocket_ob_chip_usb};
         for (int label : labels) {
             TextView chip = text(getString(label), 11, R.color.pocket_text, true);
-            chip.setBackgroundResource(R.drawable.pocket_glass_pill);
+            chip.setTag("glass");
             chip.setPadding(dp(12), dp(5), dp(12), dp(5));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -577,7 +621,6 @@ public class OnboardingActivity extends ConsoleActivity {
                 {R.string.pocket_ob_step2_title, R.string.pocket_ob_step2_sub},
                 {R.string.pocket_ob_step3_title, R.string.pocket_ob_step3_sub},
         };
-        int accent = PocketTheme.accent(this);
         for (int i = 0; i < steps.length; i++) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -585,11 +628,11 @@ public class OnboardingActivity extends ConsoleActivity {
             row.setPadding(0, dp(7), 0, dp(7));
 
             TextView number = text(String.valueOf(i + 1), 12, R.color.pocket_text, true);
-            number.setTextColor(0xFF000000);
+            number.setTextColor(skin.onAccent);
             number.setGravity(Gravity.CENTER);
-            GradientDrawable circle = new GradientDrawable();
+            GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    new int[]{skin.accent, skin.accent2});
             circle.setShape(GradientDrawable.OVAL);
-            circle.setColor(accent);
             number.setBackground(circle);
             row.addView(number, new LinearLayout.LayoutParams(dp(26), dp(26)));
 
@@ -625,23 +668,28 @@ public class OnboardingActivity extends ConsoleActivity {
         return -1;
     }
 
+    /** Rows on one card of glass, with the selection gliding between them: as in Settings. */
     private void startRows() {
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(0, dp(RowCards.PAD_DP + 1), 0, dp(RowCards.PAD_DP + 1));
+        cards = new RowCards(rows, ROW_TAG);
+        rows.setBackground(cards);
+        glider = FocusGlider.install(rows, 12);
         stage.addView(rows, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
-    private LinearLayout addRow(String label, String sub, final Option option) {
+    private LinearLayout addRow(String label, String sub, String icon, final Option option) {
         final LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(46));
-        row.setPaddingRelative(dp(14), dp(7), dp(12), dp(7));
-        row.setBackground(PocketTheme.rowGlide(this));
+        row.setPaddingRelative(dp(9), dp(6), dp(11), dp(6));
         row.setFocusable(true);
         row.setClickable(true);
-        row.setTag(option);
+        row.setTag(ROW_TAG);
+        options.put(row, option);
         row.setOnClickListener(v -> option.step(1));
         row.setOnFocusChangeListener((v, hasFocus) -> {
             if (hasFocus) {
@@ -649,20 +697,28 @@ public class OnboardingActivity extends ConsoleActivity {
             }
         });
 
+        IconTile tile = new IconTile(this, skin, icon, false);
+        LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(dp(29), dp(29));
+        tileLp.setMarginEnd(dp(12));
+        row.addView(tile, tileLp);
+        icons.add(tile);
+
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setDuplicateParentStateEnabled(true);
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-        t.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text));
+        t.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
         t.setDuplicateParentStateEnabled(true);
         texts.addView(t);
         if (!TextUtils.isEmpty(sub)) {
             TextView s = new TextView(this);
             s.setText(sub);
+            s.setTag("sub");
+            s.setMaxLines(2);
+            s.setEllipsize(TextUtils.TruncateAt.END);
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-            s.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text_dim));
             s.setDuplicateParentStateEnabled(true);
             texts.addView(s);
         }
@@ -670,42 +726,51 @@ public class OnboardingActivity extends ConsoleActivity {
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(6);
+        lp.setMarginStart(dp(RowCards.PAD_DP + 1));
+        lp.setMarginEnd(dp(RowCards.PAD_DP + 1));
         rows.addView(row, lp);
         return row;
     }
 
-    private void addChoice(String label, String sub, Option option) {
-        LinearLayout row = addRow(label, sub, option);
+    private void addChoice(String label, String sub, String icon, Option option) {
+        LinearLayout row = addRow(label, sub, icon, option);
         TextView value = new TextView(this);
         value.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         value.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        value.setTextColor(ContextCompat.getColorStateList(this, R.color.pocket_row_text));
         value.setDuplicateParentStateEnabled(true);
         value.setGravity(Gravity.CENTER);
         value.setMinWidth(dp(110));
+        value.setSingleLine(true);
         row.addView(value);
         option.value = value;
         option.refresh(false);
     }
 
-    private void addToggle(String label, String sub, Option option) {
-        LinearLayout row = addRow(label, sub, option);
-        TextView pill = new TextView(this);
-        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        pill.setTypeface(com.limelight.pocket.ui.PocketFonts.medium());
-        pill.setGravity(Gravity.CENTER);
-        pill.setMinWidth(dp(52));
-        pill.setPadding(dp(10), dp(4), dp(10), dp(4));
-        pill.setDuplicateParentStateEnabled(true);
-        row.addView(pill);
-        option.value = pill;
+    private void addToggle(String label, String sub, String icon, Option option) {
+        LinearLayout row = addRow(label, sub, icon, option);
+        option.sw = new SkinSwitch(this, skin);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(23));
+        lp.setMarginStart(dp(10));
+        row.addView(option.sw, lp);
         option.refresh(false);
     }
 
-    // Look: accent swatches (live), background, sounds, motion
+    // Look: a theme (live), then its accent, background and sounds one by one, and motion
     private void buildLookStage() {
         startRows();
+        final PocketTheme.Preset[] themes = PocketTheme.THEMES;
+        String[] themeLabels = new String[themes.length];
+        for (int i = 0; i < themes.length; i++) {
+            themeLabels[i] = getString(themes[i].name);
+        }
+        addChoice(getString(R.string.pocket_set_theme), null, "PALETTE", new Option(themeLabels,
+                () -> PocketTheme.themeIndex(this),
+                index -> {
+                    PocketTheme.applyTheme(this, index);
+                    PocketSounds.reload(this);
+                    handler.postDelayed(() -> PocketSounds.preview(this, PocketSounds.CATEGORY_MENU), 260);
+                    wearLook();
+                }, false));
         final int[] accents = PocketTheme.ACCENTS;
         String[] accentLabels = {getString(R.string.pocket_accent_white), getString(R.string.pocket_accent_ice),
                 getString(R.string.pocket_accent_mint), getString(R.string.pocket_accent_lilac),
@@ -720,12 +785,13 @@ public class OnboardingActivity extends ConsoleActivity {
                     return i;
                 }
             }
-            return 0;
+            return -1;
         }, index -> {
-            prefs().edit().putInt(PocketPrefs.KEY_ACCENT, accents[index]).apply();
-            applyAccent();
+            Skin.keepLook(this);
+            prefs().edit().putInt(PocketPrefs.KEY_ACCENT, accents[index]).putInt(Skin.KEY_ACCENT2, 0).apply();
+            wearLook();
         }, false);
-        LinearLayout accentRow = addRow(getString(R.string.pocket_set_accent), null, accent);
+        LinearLayout accentRow = addRow(getString(R.string.pocket_set_accent), null, "DROP", accent);
         LinearLayout swatches = new LinearLayout(this);
         swatches.setOrientation(LinearLayout.HORIZONTAL);
         swatches.setGravity(Gravity.CENTER_VERTICAL);
@@ -736,8 +802,8 @@ public class OnboardingActivity extends ConsoleActivity {
             bg.setShape(GradientDrawable.OVAL);
             bg.setColor(color);
             dot.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(16), dp(16));
-            lp.setMarginStart(dp(7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(13), dp(13));
+            lp.setMarginStart(dp(6));
             swatches.addView(dot, lp);
         }
         accentRow.addView(swatches);
@@ -745,19 +811,25 @@ public class OnboardingActivity extends ConsoleActivity {
         accent.refresh(false);
 
         final String[] backdropValues = {PocketPrefs.BACKDROP_AMBIENT, PocketPrefs.BACKDROP_ART, PocketPrefs.BACKDROP_GLOW,
-                PocketPrefs.BACKDROP_WAVES, PocketPrefs.BACKDROP_STARS, PocketPrefs.BACKDROP_BLACK};
-        String[] backdropLabels = {getString(R.string.pocket_backdrop_ambient), getString(R.string.pocket_backdrop_art), getString(R.string.pocket_backdrop_glow),
-                getString(R.string.pocket_backdrop_waves), getString(R.string.pocket_backdrop_stars),
-                getString(R.string.pocket_backdrop_black)};
-        addChoice(getString(R.string.pocket_set_backdrop), null, new Option(backdropLabels,
+                PocketPrefs.BACKDROP_MESH, PocketPrefs.BACKDROP_WAVES, PocketPrefs.BACKDROP_GRID,
+                PocketPrefs.BACKDROP_STARS, PocketPrefs.BACKDROP_DUST, PocketPrefs.BACKDROP_BLACK};
+        String[] backdropLabels = new String[backdropValues.length];
+        for (int i = 0; i < backdropLabels.length; i++) {
+            backdropLabels[i] = getString(PocketTheme.backdropName(backdropValues[i]));
+        }
+        addChoice(getString(R.string.pocket_set_backdrop), null, "PHOTO", new Option(backdropLabels,
                 () -> indexOf(backdropValues, PocketPrefs.backdrop(this)),
-                index -> prefs().edit().putString(PocketPrefs.KEY_BACKDROP, backdropValues[index]).apply(), false));
+                index -> {
+                    Skin.keepLook(this);
+                    prefs().edit().putString(PocketPrefs.KEY_BACKDROP, backdropValues[index]).apply();
+                    wearLook();
+                }, false));
 
         String[] styleLabels = {getString(R.string.pocket_sound_glass), getString(R.string.pocket_sound_soft),
                 getString(R.string.pocket_sound_crisp), getString(R.string.pocket_sound_retro),
                 getString(R.string.pocket_sound_pop), getString(R.string.pocket_sound_aurora),
                 getString(R.string.pocket_sound_crystal), getString(R.string.pocket_sound_tactile)};
-        addChoice(getString(R.string.pocket_set_sound_style), null, new Option(styleLabels,
+        addChoice(getString(R.string.pocket_set_sound_style), null, "MUSIC", new Option(styleLabels,
                 () -> PocketPrefs.soundStyleIndex(this),
                 index -> {
                     prefs().edit().putString(PocketPrefs.KEY_SOUND_STYLE, PocketPrefs.SOUND_STYLES[index]).apply();
@@ -766,7 +838,7 @@ public class OnboardingActivity extends ConsoleActivity {
                 }, false));
 
         String[] onOff = {getString(R.string.pocket_off), getString(R.string.pocket_on)};
-        addToggle(getString(R.string.pocket_set_animations), getString(R.string.pocket_set_animations_sub), new Option(onOff,
+        addToggle(getString(R.string.pocket_set_animations), null, "PLAY", new Option(onOff,
                 () -> PocketPrefs.animationsEnabled(this) ? 1 : 0,
                 index -> prefs().edit().putBoolean(PocketPrefs.KEY_ANIMATIONS, index == 1).apply(), true));
     }
@@ -806,16 +878,10 @@ public class OnboardingActivity extends ConsoleActivity {
     }
 
     private GradientDrawable tileBackground(boolean lit) {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(16));
-        int accent = PocketTheme.accent(this);
+        GradientDrawable bg = skin.tileFace(this, 16);
         if (lit) {
-            bg.setColor(PocketTheme.withAlpha(accent, 0x38));
-            bg.setStroke(dp(2), accent);
-        }
-        else {
-            bg.setColor(0x14FFFFFF);
-            bg.setStroke(Math.max(1, dp(1) / 2 + 1), 0x1FFFFFFF);
+            bg.setColor(Skin.mix(skin.tile, skin.accent, 0.34f));
+            bg.setStroke(dp(2), skin.accent);
         }
         return bg;
     }
@@ -876,7 +942,7 @@ public class OnboardingActivity extends ConsoleActivity {
         handler.postDelayed(() -> {
             if (page == PAGE_BUTTONS) {
                 GradientDrawable bg = tileBackground(false);
-                bg.setStroke(dp(2), PocketTheme.withAlpha(PocketTheme.accent(this), 0x99));
+                bg.setStroke(dp(2), Skin.withAlpha(skin.accent, 0x99));
                 tile.setBackground(bg);
             }
         }, 700);
@@ -888,7 +954,7 @@ public class OnboardingActivity extends ConsoleActivity {
         final String[] presetKeys = {PocketSetup.PRESET_BATTERY, PocketSetup.PRESET_BALANCED, PocketSetup.PRESET_QUALITY};
         String[] presetLabels = {getString(R.string.pocket_preset_battery), getString(R.string.pocket_preset_balanced),
                 getString(R.string.pocket_preset_quality)};
-        addChoice(getString(R.string.pocket_set_preset), getString(R.string.pocket_set_preset_sub), new Option(presetLabels,
+        addChoice(getString(R.string.pocket_set_preset), getString(R.string.pocket_set_preset_sub), "STAR", new Option(presetLabels,
                 () -> {
                     int i = indexOf(presetKeys, prefs().getString(PocketPrefs.KEY_PRESET, PocketSetup.PRESET_QUALITY));
                     return i < 0 ? 2 : i;
@@ -900,13 +966,13 @@ public class OnboardingActivity extends ConsoleActivity {
                 }, false));
 
         String[] onOff = {getString(R.string.pocket_off), getString(R.string.pocket_on)};
-        addToggle(getString(R.string.pocket_set_vdisplay), getString(R.string.pocket_set_vdisplay_sub), new Option(onOff,
+        addToggle(getString(R.string.pocket_set_vdisplay), getString(R.string.pocket_set_vdisplay_sub), "DESKTOP", new Option(onOff,
                 () -> prefs().getBoolean("checkbox_use_virtual_display", true) ? 1 : 0,
                 index -> prefs().edit().putBoolean("checkbox_use_virtual_display", index == 1).apply(), true));
-        addToggle(getString(R.string.pocket_set_auto_recover), getString(R.string.pocket_set_auto_recover_sub), new Option(onOff,
+        addToggle(getString(R.string.pocket_set_auto_recover), getString(R.string.pocket_set_auto_recover_sub), "WIFI", new Option(onOff,
                 () -> prefs().getBoolean(PocketPrefs.KEY_AUTO_RECOVER, true) ? 1 : 0,
                 index -> prefs().edit().putBoolean(PocketPrefs.KEY_AUTO_RECOVER, index == 1).apply(), true));
-        addToggle(getString(R.string.pocket_set_resume), getString(R.string.pocket_set_resume_sub), new Option(onOff,
+        addToggle(getString(R.string.pocket_set_resume), getString(R.string.pocket_set_resume_sub), "RESTART", new Option(onOff,
                 () -> PocketPrefs.seamlessResume(this) ? 1 : 0,
                 index -> prefs().edit().putBoolean(PocketPrefs.KEY_SEAMLESS_RESUME, index == 1).apply(), true));
     }
@@ -933,6 +999,7 @@ public class OnboardingActivity extends ConsoleActivity {
         private final RectF oval = new RectF();
         private final long start = SystemClock.uptimeMillis();
         private final boolean animated;
+        private final Skin skin;
         private PathMeasure measure;
 
         CheckMark(Context context) {
@@ -942,7 +1009,7 @@ public class OnboardingActivity extends ConsoleActivity {
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStrokeWidth(4 * d);
-            paint.setColor(PocketTheme.accent(context));
+            skin = Skin.of(context);
             animated = PocketPrefs.animationsEnabled(context);
         }
 
@@ -951,6 +1018,7 @@ public class OnboardingActivity extends ConsoleActivity {
             float s = Math.min(w, h);
             float inset = paint.getStrokeWidth();
             oval.set(inset, inset, s - inset, s - inset);
+            paint.setShader(skin.across(0, s, 0xFF));
             tick.reset();
             tick.moveTo(s * 0.29f, s * 0.52f);
             tick.lineTo(s * 0.44f, s * 0.66f);
@@ -1059,10 +1127,10 @@ public class OnboardingActivity extends ConsoleActivity {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (action == KeyEvent.ACTION_DOWN) {
-                    View focused = getCurrentFocus();
-                    if (focused != null && focused.getTag() instanceof Option) {
+                    Option option = options.get(getCurrentFocus());
+                    if (option != null) {
                         boolean right = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
-                        ((Option) focused.getTag()).step(right != rtl() ? 1 : -1);
+                        option.step(right != rtl() ? 1 : -1);
                     }
                 }
                 return true;

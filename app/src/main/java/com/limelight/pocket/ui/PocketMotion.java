@@ -217,6 +217,26 @@ public final class PocketMotion {
                 .setInterpolator(DECELERATE).withEndAction(null).start();
     }
 
+    /** Light passes over a panel's glass once, as it opens (its background is a Skin.Face). */
+    public static void sheen(View panel, long delay) {
+        if (panel != null && panel.getBackground() instanceof Skin.Face) {
+            sheen(panel, (Skin.Face) panel.getBackground(), delay);
+        }
+    }
+
+    /** The same over a glass that isn't the view's own background (a window's). */
+    public static void sheen(View host, final Skin.Face face, long delay) {
+        if (!on(host)) {
+            return;
+        }
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setStartDelay(delay);
+        a.setDuration(760);
+        a.setInterpolator(PocketUi.EASE);
+        a.addUpdateListener(v -> face.setSweep((Float) v.getAnimatedValue()));
+        a.start();
+    }
+
     /** Starts quickly and lands softly, never overshooting. */
     public static final android.view.animation.Interpolator DECELERATE =
             new android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f);

@@ -4,22 +4,22 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.ContextCompat;
-
 import com.limelight.R;
 import com.limelight.nvstream.input.ControllerPacket;
-import com.limelight.pocket.ui.AuroraView;
+import com.limelight.pocket.ui.ConsoleScreen;
+import com.limelight.pocket.ui.IconTile;
+import com.limelight.pocket.ui.PocketFonts;
 import com.limelight.pocket.ui.PocketMotion;
 
 /**
@@ -48,7 +48,7 @@ public class MacroRecordActivity extends ConsoleActivity {
     private long startDownAt = -1;
     private int heldBeforeStart;
 
-    private TextView title;
+    private IconTile icon;
     private TextView big;
     private TextView sub;
     private ProgressBar progress;
@@ -79,67 +79,50 @@ public class MacroRecordActivity extends ConsoleActivity {
         super.onCreate(savedInstanceState);
         slot = Math.max(0, Math.min(ButtonActions.MACRO_SLOTS - 1, getIntent().getIntExtra(EXTRA_SLOT, 0)));
 
-        FrameLayout root = new FrameLayout(this);
-        root.setId(R.id.pocketRoot);
-        root.setBackgroundColor(ContextCompat.getColor(this, R.color.pocket_bg));
-        root.addView(new AuroraView(this), new FrameLayout.LayoutParams(-1, -1));
+        ConsoleScreen screen = ConsoleScreen.stage(this);
+        LinearLayout card = screen.panel(34, 24);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        screen.main.addView(card, new FrameLayout.LayoutParams(dp(540), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
-        LinearLayout column = new LinearLayout(this);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setGravity(Gravity.CENTER);
-        column.setPadding(dp(48), dp(24), dp(48), dp(24));
-        root.addView(column, new FrameLayout.LayoutParams(-1, -1));
+        icon = new IconTile(this, screen.skin, "RECORD", true);
+        card.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView title = screen.caption(getString(R.string.pocket_macro_recording, slot + 1));
+        title.setPadding(0, dp(12), 0, 0);
+        card.addView(title);
 
-        title = text(11f, R.color.pocket_text_dim, "sans-serif-medium");
-        title.setLetterSpacing(0.2f);
-        title.setAllCaps(true);
-        title.setText(getString(R.string.pocket_macro_recording, slot + 1));
-        column.addView(title);
-
-        big = text(34f, R.color.pocket_text, "sans-serif-black");
-        big.setPadding(0, dp(10), 0, dp(10));
+        big = screen.text(32, 0xFFFFFFFF, PocketFonts.display());
+        big.setLetterSpacing(-0.02f);
+        big.setPadding(0, dp(4), 0, dp(6));
         big.setGravity(Gravity.CENTER);
         big.setMaxLines(2);
-        column.addView(big);
+        card.addView(big);
 
-        sub = text(12.5f, R.color.pocket_text_dim, null);
+        sub = screen.text(12.5f, screen.skin.soft, null);
         sub.setGravity(Gravity.CENTER);
         sub.setMaxLines(4);
-        column.addView(sub, new LinearLayout.LayoutParams(dp(520), -2));
+        card.addView(sub);
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(Macro.MAX_MS);
-        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(com.limelight.pocket.ui.PocketTheme.accent(this)));
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(420), dp(6));
-        plp.topMargin = dp(22);
-        column.addView(progress, plp);
+        android.graphics.drawable.LayerDrawable track = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{screen.skin.wellFace(this, 3),
+                        new android.graphics.drawable.ClipDrawable(screen.skin.accentFace(this, 3), Gravity.START,
+                                android.graphics.drawable.ClipDrawable.HORIZONTAL)});
+        track.setId(0, android.R.id.background);
+        track.setId(1, android.R.id.progress);
+        progress.setProgressDrawable(track);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+        plp.topMargin = dp(20);
+        card.addView(progress, plp);
 
-        hintBar = new LinearLayout(this);
-        hintBar.setId(R.id.pocketHintBar);
-        hintBar.setOrientation(LinearLayout.HORIZONTAL);
-        hintBar.setGravity(Gravity.CENTER_VERTICAL);
-        hintBar.setBackgroundResource(R.drawable.pocket_glass_pill);
-        hintBar.setPadding(dp(2), dp(6), dp(14), dp(6));
-        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-        hlp.setMargins(0, 0, dp(18), dp(12));
-        root.addView(hintBar, hlp);
+        hintBar = ConsoleScreen.hintBar(this);
+        FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        hlp.setMargins(0, 0, dp(26), dp(10));
+        screen.main.addView(hintBar, hlp);
 
-        setContentView(root);
+        setContentView(screen.root);
         startCountdown();
-    }
-
-    private int dp(float v) {
-        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
-    }
-
-    private TextView text(float sp, int color, String font) {
-        TextView t = new TextView(this);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-        t.setTextColor(ContextCompat.getColor(this, color));
-        if (font != null) {
-            t.setTypeface(com.limelight.pocket.ui.PocketFonts.of(font));
-        }
-        return t;
     }
 
     @Override
@@ -196,6 +179,9 @@ public class MacroRecordActivity extends ConsoleActivity {
         builder.state(flags, (int) (SystemClock.uptimeMillis() - startedAt));
         String names = Macro.describeFlags(flags);
         big.setText(names.isEmpty() ? "·" : names);
+        if (!names.isEmpty()) {
+            PocketMotion.pop(icon, 0.86f);
+        }
     }
 
     private void finishRecording(boolean byStart) {

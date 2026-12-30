@@ -237,25 +237,6 @@ public final class PocketUi {
         }
     }
 
-    @SuppressWarnings("unused")
-    private static void oldTick(final Context app) {
-        HAPTICS.execute(() -> {
-            try {
-                Vibrator vibrator = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
-                if (vibrator == null || !vibrator.hasVibrator()) {
-                    return;
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
-                }
-                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createOneShot(8, 60));
-                }
-            } catch (RuntimeException ignored) {
-            }
-        });
-    }
-
     /** Sets text without flicker (kept as a helper so callers stay simple). */
     public static void swapText(final TextView view, final CharSequence text) {
         if (view != null && !TextUtils.equals(view.getText(), text)) {
@@ -276,17 +257,20 @@ public final class PocketUi {
             if (tag instanceof ValueAnimator) {
                 ((ValueAnimator) tag).cancel();
             }
-            float target = on ? 28f : 0f;
+            // As deep as the look's glass (none with solid panels)
+            Skin skin = Skin.of(view.getContext());
+            final float full = skin.blurDp() * 0.72f * view.getResources().getDisplayMetrics().density;
+            float target = on && skin.glass != Skin.GLASS_SOLID ? full : 0f;
             Object currentTag = view.getTag(R.id.pocket_blur_radius);
             float current = currentTag instanceof Float ? (Float) currentTag : 0f;
             if (!PocketPrefs.animationsEnabled(view.getContext())) {
-                applyBlur(view, target);
+                applyBlur(view, target, full);
                 return;
             }
             ValueAnimator anim = ValueAnimator.ofFloat(current, target);
             anim.setDuration(on ? 320 : 220);
             anim.setInterpolator(EASE);
-            anim.addUpdateListener(a -> applyBlur(view, (Float) a.getAnimatedValue()));
+            anim.addUpdateListener(a -> applyBlur(view, (Float) a.getAnimatedValue(), full));
             view.setTag(R.id.pocket_blur_animator, anim);
             anim.start();
         }
@@ -295,14 +279,24 @@ public final class PocketUi {
         }
     }
 
-    private static void applyBlur(View view, float radius) {
+    /** Blurs it, its colours richer and a little darker the deeper it goes (so the glass over it glows). */
+    private static void applyBlur(View view, float radius, float full) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             view.setTag(R.id.pocket_blur_radius, radius);
             if (radius < 0.5f) {
                 view.setRenderEffect(null);
             }
             else {
-                view.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP));
+                float k = Math.max(0f, Math.min(1f, radius / Math.max(1f, full)));
+                android.graphics.ColorMatrix rich = new android.graphics.ColorMatrix();
+                rich.setSaturation(1f + 0.35f * k);
+                android.graphics.ColorMatrix dim = new android.graphics.ColorMatrix();
+                float bright = 1f - 0.14f * k;
+                dim.setScale(bright, bright, bright, 1f);
+                rich.postConcat(dim);
+                view.setRenderEffect(RenderEffect.createChainEffect(
+                        RenderEffect.createColorFilterEffect(new android.graphics.ColorMatrixColorFilter(rich)),
+                        RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)));
             }
         }
     }

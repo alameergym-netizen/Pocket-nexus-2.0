@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -20,19 +21,22 @@ import android.view.animation.DecelerateInterpolator;
 import com.limelight.R;
 import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.ui.PocketFonts;
-import com.limelight.pocket.ui.PocketTheme;
+import com.limelight.pocket.ui.PocketMotion;
+import com.limelight.pocket.ui.Skin;
 import com.limelight.pocket.ui.Spring;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The controller keyboard itself: a floating frosted panel, laid out like the iPhone's keyboard
- * (English, and Arabic in the iPhone's order), with the text being typed in a slim box at its
- * top. The chosen key is lit white and the light glides from key to key; a key pressed gives a
- * little and springs back, with a light tap of haptics. Pages: letters, 123, #+= and emoji. It
- * is sized for a handheld held sideways (never more than about half the screen's height) and can
- * sit in the middle, on the left or on the right (R3), so the app's own text box stays in view.
+ * The controller keyboard itself: a floating panel of heavy frost (solid: the game never shows
+ * through the letters) in the theme's own colours, laid out like the iPhone's keyboard (English,
+ * and Arabic in the iPhone's order), with the text being typed in a slim box at its top. The
+ * chosen key stands up in the theme's light, which glides from key to key; a key pressed gives a
+ * little, sends a ring of light out and springs back, with a light tap of haptics. The keys that
+ * a button does too wear that button's name (X delete, Y space, L2 shift...). Pages: letters,
+ * 123, #+= and emoji. It is sized for a handheld held sideways (never more than about half the
+ * screen's height) and can be moved anywhere (the right stick, or a finger on its top).
  */
 public final class KeyboardView extends View {
 
@@ -131,10 +135,38 @@ public final class KeyboardView extends View {
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint small = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint keyFace = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint specialFace = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint colourFace = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint keyEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lip = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pool = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Matrix stretched = new android.graphics.Matrix();
     private final Path path = new Path();
     private final RectF tmp = new RectF();
     private final RectF panel = new RectF();
-    private final int accent;
+    /** The look that is on in the app (read again each time the keyboard shows). */
+    private Skin skin;
+    /** The panel's glass. */
+    private Skin.Face glass;
+    /** One unit wide (or tall), stretched over whatever wears them. */
+    private LinearGradient bothColours;
+    private LinearGradient enterColours;
+    private LinearGradient litColours;
+    private int enterInk;
+    private float facesH = -1f;
+    private final RectF poolsFor = new RectF();
+    private Shader poolA;
+    private Shader poolB;
+    /** The letter on its way from its key up to the text. */
+    private String flyText;
+    private float flyX;
+    private float flyY;
+    private long flyAt;
+    private float cursorX;
+    /** Where a page change spreads from. */
+    private float pageFromX;
     private final List<List<Key>> rows = new ArrayList<>();
     /** Rows whose keys stretch to the panel's width (the others keep the letters' width, centred). */
     private final List<Boolean> stretch = new ArrayList<>();
@@ -181,7 +213,10 @@ public final class KeyboardView extends View {
         super(c);
         this.listener = listener;
         d = c.getResources().getDisplayMetrics().density;
-        accent = PocketTheme.accent(c);
+        lip.setColor(0xFF000000);
+        ring.setStyle(Paint.Style.STROKE);
+        keyEdge.setStyle(Paint.Style.STROKE);
+        keyEdge.setStrokeWidth(Math.max(1f, 0.8f * d));
         Typeface medium = PocketFonts.medium();
         text.setTypeface(medium != null ? medium : Typeface.DEFAULT);
         text.setTextAlign(Paint.Align.CENTER);
@@ -197,6 +232,7 @@ public final class KeyboardView extends View {
         android.content.SharedPreferences p = PocketKeyboardService.prefs(getContext());
         haptics = p.getBoolean(PocketPrefs.KEY_HAPTICS, true);
         animations = p.getBoolean(PocketPrefs.KEY_ANIMATIONS, true);
+        wear(Skin.of(getContext()));
         int saved = p.getInt(PocketKeyboardService.KEY_DOCK, DOCK_CENTER);
         if (saved != dock) {
             dock = Math.max(DOCK_CENTER, Math.min(DOCK_RIGHT, saved));
@@ -210,6 +246,31 @@ public final class KeyboardView extends View {
         }
         requestLayout();
         invalidate();
+    }
+
+    /** Puts a look on: the panel, the keys and the light. */
+    void wear(Skin look) {
+        skin = look;
+        glass = look.panelFace(getContext(), 20, false, true);
+        // Solid whatever the glass setting says: letters are read here, not the game behind them
+        glass.setVeil(0xFF);
+        glass.setEdge(moving ? look.accent : 0);
+        glass.setCallback(this);
+        bothColours = new LinearGradient(0, 0, 1, 0, look.accent, look.accent2, Shader.TileMode.CLAMP);
+        litColours = Skin.SELECT_WHITE.equals(look.select)
+                ? new LinearGradient(0, 0, 0, 1, look.primaryA, look.primaryB, Shader.TileMode.CLAMP)
+                : new LinearGradient(0, 0, 1, 0, look.primaryA, look.primaryB, Shader.TileMode.CLAMP);
+        // Enter wears both colours, a shade down (the lit key is always the brightest)
+        int[] enter = Skin.enterFace(look);
+        enterColours = new LinearGradient(0, 0, 1, 0, enter[0], enter[1], Shader.TileMode.CLAMP);
+        enterInk = enter[2];
+        facesH = -1f;
+        poolsFor.setEmpty();
+    }
+
+    @Override
+    protected boolean verifyDrawable(android.graphics.drawable.Drawable who) {
+        return who == glass || super.verifyDrawable(who);
     }
 
     // ---- State --------------------------------------------------------------------------
@@ -267,6 +328,13 @@ public final class KeyboardView extends View {
     /** After a letter: a one-time shift goes back off. */
     public void typed() {
         lastTyped = SystemClock.uptimeMillis();
+        Key k = selected();
+        if (animations && laidOut && k != null && k.type == CHAR) {
+            flyText = k.label;
+            flyX = k.r.centerX();
+            flyY = k.r.centerY();
+            flyAt = lastTyped;
+        }
         if (shift && !caps) {
             shift = false;
             if ("ar".equals(lang)) {
@@ -350,6 +418,7 @@ public final class KeyboardView extends View {
         else {
             haptic(false);
         }
+        glass.setEdge(on ? skin.accent : 0);
         invalidate();
     }
 
@@ -384,6 +453,8 @@ public final class KeyboardView extends View {
 
     private void changedPage() {
         pageChangedAt = animations ? SystemClock.uptimeMillis() : 0;
+        Key k = selected();
+        pageFromX = laidOut && k != null ? k.r.centerX() : panel.centerX();
     }
 
     public void setEnterLabel(String label) {
@@ -422,17 +493,24 @@ public final class KeyboardView extends View {
         return r;
     }
 
-    /** Coming up: the panel rises into place. */
+    /** Coming up: the panel rises into place, and light crosses its glass once. */
     public void animateIn() {
         if (!animations) {
             setTranslationY(0);
             setAlpha(1f);
+            setScaleX(1f);
+            setScaleY(1f);
             return;
         }
-        setTranslationY(28 * d);
+        setPivotX(getWidth() / 2f);
+        setPivotY(getHeight());
+        setTranslationY(30 * d);
         setAlpha(0f);
-        animate().translationY(0).alpha(1f).setDuration(190)
+        setScaleX(0.97f);
+        setScaleY(0.97f);
+        animate().translationY(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(230)
                 .setInterpolator(new DecelerateInterpolator(2f)).start();
+        PocketMotion.sheen(this, glass, 90);
     }
 
     // ---- Keys ---------------------------------------------------------------------------
@@ -558,7 +636,23 @@ public final class KeyboardView extends View {
 
     /** The chosen key was pressed: it gives a little and springs back, with a light tap. */
     public void press() {
-        Key k = selected();
+        press(selected());
+    }
+
+    /** A button did what this key does (X: delete...): that key answers, wherever the light is. */
+    public void press(int type) {
+        Key answer = null;
+        for (List<Key> line : rows) {
+            for (Key k : line) {
+                if (k.type == type) {
+                    answer = k;
+                }
+            }
+        }
+        press(answer != null ? answer : selected());
+    }
+
+    private void press(Key k) {
         if (k != null) {
             k.pressedAt = SystemClock.uptimeMillis();
         }
@@ -739,11 +833,46 @@ public final class KeyboardView extends View {
 
     // ---- Drawing ------------------------------------------------------------------------
 
+    private static final long PRESS_MS = 240;
+    private static final long RING_MS = 320;
+    private static final long FLY_MS = 230;
+    private static final long PAGE_MS = 170;
+    private static final long PAGE_SPREAD_MS = 90;
+
+    /** The keys' faces, made once for a height: each key is drawn from its own corner. */
+    private void makeFaces() {
+        if (facesH != keyH) {
+            facesH = keyH;
+            float h = Math.max(1f, keyH);
+            keyFace.setShader(new LinearGradient(0, 0, 0, h, skin.keyHi, skin.key, Shader.TileMode.CLAMP));
+            specialFace.setShader(new LinearGradient(0, 0, 0, h, skin.specialHi, skin.special, Shader.TileMode.CLAMP));
+            keyEdge.setShader(new LinearGradient(0, 0, 0, h * 0.65f, 0x38FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP));
+        }
+        if (!poolsFor.equals(panel) && panel.width() > 0) {
+            poolsFor.set(panel);
+            float reach = panel.width() * 0.5f;
+            poolA = new RadialGradient(panel.left + panel.width() * 0.12f, panel.bottom * 1.08f, reach,
+                    Skin.withAlpha(skin.accent, 0x30), Skin.withAlpha(skin.accent, 0), Shader.TileMode.CLAMP);
+            poolB = new RadialGradient(panel.right - panel.width() * 0.12f, panel.bottom * 1.08f, reach,
+                    Skin.withAlpha(skin.accent2, 0x2B), Skin.withAlpha(skin.accent2, 0), Shader.TileMode.CLAMP);
+        }
+    }
+
+    /** Lays a one-unit gradient over a box. */
+    private Shader over(LinearGradient unit, RectF box) {
+        stretched.setScale(Math.max(1f, box.width()), Math.max(1f, box.height()));
+        stretched.postTranslate(box.left, box.top);
+        unit.setLocalMatrix(stretched);
+        return unit;
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         if (!laidOut) {
             layoutKeys();
         }
+        makeFaces();
+        long now = SystemClock.uptimeMillis();
         Key sel = selected();
         if (!litSet && sel != null) {
             lit.set(sel.r);
@@ -751,87 +880,34 @@ public final class KeyboardView extends View {
         }
         int placed = c.save();
         c.translate(offX, baseY() + offY);
-        float r = 20 * d;
-        // A floating panel (round corners all round, the app showing round it)
-        path.reset();
-        path.addRoundRect(panel, r, r, Path.Direction.CW);
-        // A soft, deep shadow: it floats over the game
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-        for (int i = 3; i >= 1; i--) {
-            float spread = i * 3.5f * d;
-            paint.setColor((0x14 + (3 - i) * 0x12) << 24);
-            tmp.set(panel.left - spread, panel.top - spread * 0.4f, panel.right + spread, panel.bottom + spread * 1.5f);
-            c.drawRoundRect(tmp, r + spread, r + spread, paint);
-        }
-        // Solid: the game never shows through it
-        paint.setShader(new LinearGradient(0, panel.top, 0, panel.bottom, 0xFF24242C, 0xFF121216, Shader.TileMode.CLAMP));
-        c.drawPath(path, paint);
-        // The accent, faint, glowing up from the bottom
-        paint.setShader(new android.graphics.RadialGradient(panel.centerX(), panel.bottom * 1.1f, panel.width() * 0.6f,
-                (accent & 0x00FFFFFF) | 0x24000000, 0x00000000, Shader.TileMode.CLAMP));
-        c.drawPath(path, paint);
-        // A hairline rim, brighter at the top (the accent while it's being moved)
-        paint.setStyle(Paint.Style.STROKE);
-        if (moving) {
-            paint.setShader(null);
-            paint.setColor(accent);
-            paint.setStrokeWidth(1.6f * d);
-        }
-        else {
-            paint.setShader(new LinearGradient(0, panel.top, 0, panel.bottom, 0x38FFFFFF, 0x0DFFFFFF, Shader.TileMode.CLAMP));
-            paint.setStrokeWidth(Math.max(1f, 1f * d));
-        }
-        c.drawPath(path, paint);
-        paint.setShader(null);
-        paint.setStyle(Paint.Style.FILL);
-        // The grip: it can be moved (the right stick)
-        float gw = moving ? 44 * d : 32 * d;
-        tmp.set(panel.centerX() - gw / 2f, panel.top + 5 * d, panel.centerX() + gw / 2f, panel.top + 8.5f * d);
-        paint.setColor(moving ? accent : 0x40FFFFFF);
-        c.drawRoundRect(tmp, 2 * d, 2 * d, paint);
+        drawPanel(c);
+        drawField(c, now);
 
-        drawField(c);
-
-        // A new page: its keys come in (a fade and a little rise)
-        float enter = 1f;
-        long sincePage = SystemClock.uptimeMillis() - pageChangedAt;
-        if (pageChangedAt > 0 && sincePage < 160) {
-            enter = new DecelerateInterpolator(1.8f).getInterpolation(sincePage / 160f);
-        }
-        int saved = c.save();
-        if (enter < 1f) {
-            c.translate(0, (1f - enter) * 6 * d);
-        }
-
-        // The light under the chosen key (gliding), a soft glow round it
-        if (sel != null) {
-            float pressed = pressScale(sel);
-            tmp.set(lit);
-            float dx = tmp.width() * (1 - pressed) / 2f;
-            float dy = tmp.height() * (1 - pressed) / 2f;
-            tmp.inset(dx, dy);
-            for (int i = 3; i >= 1; i--) {
-                glow.setColor((accent & 0x00FFFFFF) | ((0x1C - i * 4) << 24));
-                tmp.inset(-i * 2.5f * d, -i * 2.5f * d);
-                c.drawRoundRect(tmp, 11 * d + i * 2.5f * d, 11 * d + i * 2.5f * d, glow);
-                tmp.inset(i * 2.5f * d, i * 2.5f * d);
-            }
-            tmp.inset(-1.5f * d, -1.5f * d);
-            paint.setColor(0xFFFFFFFF);
-            c.drawRoundRect(tmp, 11 * d, 11 * d, paint);
-        }
-        int alpha = Math.round(255 * enter);
+        // The keys (a new page's come in as a wave, from the key that was pressed)
+        boolean busy = false;
         for (List<Key> line : rows) {
             for (Key k : line) {
-                drawKey(c, k, k == sel, alpha);
+                float in = comeIn(k, now);
+                busy |= in < 1f || now - k.pressedAt < RING_MS;
+                drawFace(c, k, in, now);
+                if (k != sel) {
+                    drawGlyph(c, k, in, false, now);
+                }
             }
         }
-        c.restoreToCount(saved);
+        // The light stands over the chosen key (gliding there), with what the key says on it
+        if (sel != null) {
+            float in = comeIn(sel, now);
+            drawRing(c, sel, now);
+            drawLight(c, pressScale(sel, now), in);
+            boolean there = Math.abs(lit.centerX() - sel.r.centerX()) < sel.r.width() * 0.45f
+                    && Math.abs(lit.centerY() - sel.r.centerY()) < sel.r.height() * 0.45f;
+            drawGlyph(c, sel, in, there, now);
+        }
+        drawFlying(c, now);
         drawHints(c);
         c.restoreToCount(placed);
-        boolean pressing = sel != null && SystemClock.uptimeMillis() - sel.pressedAt < 260;
-        if (enter < 1f || pressing) {
+        if (busy || flyText != null) {
             postInvalidateOnAnimation();
         }
         else if (hasText) {
@@ -840,67 +916,251 @@ public final class KeyboardView extends View {
         }
     }
 
-    /** A key pressed shrinks to 0.9 and springs back in a quarter of a second. */
-    private float pressScale(Key k) {
-        long t = SystemClock.uptimeMillis() - k.pressedAt;
-        if (t >= 240 || !animations) {
-            return 1f;
+    /** The panel: a deep shadow, heavy frost, a breath of both colours from below, a grip on top. */
+    private void drawPanel(Canvas c) {
+        float r = skin.corner(20) * d;
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.FILL);
+        for (int i = 5; i >= 1; i--) {
+            float spread = i * 2.8f * d;
+            paint.setColor((0x0C + (5 - i) * 0x09) << 24);
+            tmp.set(panel.left - spread, panel.top - spread * 0.4f, panel.right + spread, panel.bottom + spread * 1.5f);
+            c.drawRoundRect(tmp, r + spread, r + spread, paint);
         }
-        float f = t / 240f;
-        return 0.9f + 0.1f * Spring.POP.getInterpolation(f);
+        glass.setBounds(Math.round(panel.left), Math.round(panel.top), Math.round(panel.right), Math.round(panel.bottom));
+        glass.draw(c);
+        if (poolA != null) {
+            pool.setShader(poolA);
+            c.drawRoundRect(panel, r, r, pool);
+            pool.setShader(poolB);
+            c.drawRoundRect(panel, r, r, pool);
+        }
+        // The grip: it can be moved (the right stick, or a finger here)
+        float gw = moving ? 48 * d : 32 * d;
+        tmp.set(panel.centerX() - gw / 2f, panel.top + 5 * d, panel.centerX() + gw / 2f, panel.top + 8.5f * d);
+        if (moving) {
+            colourFace.setShader(over(bothColours, tmp));
+            colourFace.setAlpha(255);
+            c.drawRoundRect(tmp, 2 * d, 2 * d, colourFace);
+        }
+        else {
+            paint.setColor(0x40FFFFFF);
+            c.drawRoundRect(tmp, 2 * d, 2 * d, paint);
+        }
     }
 
-    /** The slim box with what's typed: the language, the text, the cursor. */
-    private void drawField(Canvas c) {
+    /** How far a key of a new page has come in (0..1): nearest to where it began, first. */
+    private float comeIn(Key k, long now) {
+        if (pageChangedAt == 0 || !animations) {
+            return 1f;
+        }
+        long since = now - pageChangedAt;
+        if (since >= PAGE_MS + PAGE_SPREAD_MS) {
+            return 1f;
+        }
+        float away = Math.min(1f, Math.abs(k.r.centerX() - pageFromX) / Math.max(1f, panel.width() * 0.7f));
+        float f = (since - away * PAGE_SPREAD_MS) / PAGE_MS;
+        if (f <= 0f) {
+            return 0f;
+        }
+        return f >= 1f ? 1f : 1f - (1f - f) * (1f - f);
+    }
+
+    /** A key pressed shrinks to 0.9 and springs back in a quarter of a second. */
+    private float pressScale(Key k, long now) {
+        long t = now - k.pressedAt;
+        if (t >= PRESS_MS || !animations) {
+            return 1f;
+        }
+        return 0.9f + 0.1f * Spring.POP.getInterpolation(t / (float) PRESS_MS);
+    }
+
+    /** A key's own face, with a little depth, like a real one. */
+    private void drawFace(Canvas c, Key k, float in, long now) {
+        if (in <= 0f) {
+            return;
+        }
+        float w = k.r.width();
+        float h = k.r.height();
+        float rad = skin.corner(10) * d;
+        int alpha = Math.round(255 * in);
+        int at = c.save();
+        c.translate(k.r.left, k.r.top + (1f - in) * 9 * d);
+        float pressed = pressScale(k, now);
+        if (pressed != 1f) {
+            c.scale(pressed, pressed, w / 2f, h / 2f);
+        }
+        // The lip under it
+        lip.setAlpha(Math.round(0x80 * in));
+        tmp.set(0, 1.8f * d, w, h + 1.8f * d);
+        c.drawRoundRect(tmp, rad, rad, lip);
+        tmp.set(0, 0, w, h);
+        Paint face;
+        if (isOn(k)) {
+            colourFace.setShader(over(bothColours, tmp));
+            face = colourFace;
+        }
+        else if (k.type == ENTER) {
+            colourFace.setShader(over(enterColours, tmp));
+            face = colourFace;
+        }
+        else {
+            face = k.type == CHAR || k.type == SPACE ? keyFace : specialFace;
+        }
+        face.setAlpha(alpha);
+        c.drawRoundRect(tmp, rad, rad, face);
+        // Its button was pressed: it lights up, and the light goes
+        float since = (now - k.pressedAt) / (float) RING_MS;
+        if (since < 1f && animations) {
+            colourFace.setShader(over(bothColours, tmp));
+            colourFace.setAlpha(Math.round(0xB3 * (1f - since) * in));
+            c.drawRoundRect(tmp, rad, rad, colourFace);
+        }
+        // A fine light along its top edge
+        keyEdge.setAlpha(alpha);
+        float edge = keyEdge.getStrokeWidth() / 2f;
+        tmp.inset(edge, edge);
+        c.drawRoundRect(tmp, rad, rad, keyEdge);
+        c.restoreToCount(at);
+    }
+
+    /** Shift while it's on, the emoji key on its own page. */
+    private boolean isOn(Key k) {
+        return (k.type == SHIFT && shifted()) || (k.type == EMOJI && page == PAGE_EMOJI);
+    }
+
+    /** A key pressed sends a ring of light out. */
+    private void drawRing(Canvas c, Key k, long now) {
+        float f = (now - k.pressedAt) / (float) RING_MS;
+        if (f >= 1f || !animations) {
+            return;
+        }
+        float out = (3f + 11f * (1f - (1f - f) * (1f - f))) * d;
+        tmp.set(k.r);
+        tmp.inset(-out, -out);
+        float rad = skin.corner(12) * d + out;
+        ring.setShader(over(bothColours, tmp));
+        ring.setAlpha(Math.round(0xCC * (1f - f) * (1f - f)));
+        ring.setStrokeWidth((2.4f - 1.6f * f) * d);
+        c.drawRoundRect(tmp, rad, rad, ring);
+    }
+
+    /** The chosen key stands up: larger than the others, in the theme's light, glowing round it. */
+    private void drawLight(Canvas c, float pressed, float in) {
+        tmp.set(lit);
+        tmp.inset(-2.5f * d, -2.5f * d);
+        tmp.offset(0, -1.5f * d);
+        tmp.inset(tmp.width() * (1f - pressed) / 2f, tmp.height() * (1f - pressed) / 2f);
+        float rad = skin.corner(12) * d;
+        paint.setShader(null);
+        paint.setColor(0x66000000);
+        tmp.offset(0, 3 * d);
+        c.drawRoundRect(tmp, rad, rad, paint);
+        tmp.offset(0, -3 * d);
+        glow.setShader(over(bothColours, tmp));
+        for (int i = 4; i >= 1; i--) {
+            float spread = i * 2.3f * d;
+            glow.setAlpha(Math.round((0x30 - i * 9) * in));
+            tmp.inset(-spread, -spread);
+            c.drawRoundRect(tmp, rad + spread, rad + spread, glow);
+            tmp.inset(spread, spread);
+        }
+        paint.setAlpha(255);
+        paint.setShader(over(litColours, tmp));
+        c.drawRoundRect(tmp, rad, rad, paint);
+        paint.setShader(null);
+    }
+
+    /** The letter that was just typed goes up to the text. */
+    private void drawFlying(Canvas c, long now) {
+        if (flyText == null) {
+            return;
+        }
+        float f = (now - flyAt) / (float) FLY_MS;
+        if (f >= 1f) {
+            flyText = null;
+            return;
+        }
+        float e = 1f - (1f - f) * (1f - f);
+        text.setTypeface(PocketFonts.medium());
+        text.setTextSize((18f - 5f * e) * d);
+        text.setColor(withAlpha(0xFFFFFFFF, Math.round(230 * (1f - f * f))));
+        float y = flyY + (fieldTop() + fieldH() / 2f - flyY) * e;
+        c.drawText(flyText, flyX + (cursorX - flyX) * e, y - (text.descent() + text.ascent()) / 2f, text);
+    }
+
+    /** The slim box with what's typed: the language, the text, the cursor, how to move the panel. */
+    private void drawField(Canvas c, long now) {
         float left = panel.left + sidePad();
         float maxW = panel.width() - 2 * sidePad();
         float top = fieldTop();
         float bh = fieldH();
+        float rad = Math.min(skin.corner(12) * d, bh / 2f);
         tmp.set(left, top, left + maxW, top + bh);
-        paint.setColor(0xFF0C0C0F);
-        c.drawRoundRect(tmp, bh / 2f, bh / 2f, paint);
+        paint.setShader(null);
+        paint.setColor(skin.well);
+        c.drawRoundRect(tmp, rad, rad, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, d));
-        paint.setColor(hasText ? (accent & 0x00FFFFFF) | 0x80000000 : 0x1FFFFFFF);
-        c.drawRoundRect(tmp, bh / 2f, bh / 2f, paint);
+        paint.setColor(hasText ? Skin.withAlpha(skin.accent, 0x73) : skin.lineHi);
+        c.drawRoundRect(tmp, rad, rad, paint);
         paint.setStyle(Paint.Style.FILL);
         float cy = top + bh / 2f;
 
         // The language (and shift), as small lit badges inside the box
-        String badge = page == PAGE_EMOJI ? "☺" : page != PAGE_LETTERS ? "#+=" : "ar".equals(lang) ? "ع" : "EN";
+        String badge = page == PAGE_EMOJI ? "\u263A" : page != PAGE_LETTERS ? "#+=" : "ar".equals(lang) ? "\u0639" : "EN";
         text.setTextSize(10.5f * d);
         text.setTypeface(PocketFonts.bold());
         float half = bh / 2f - 4 * d;
+        float in = Math.max(3 * d, rad - 4 * d);
         float bw = Math.max(28 * d, text.measureText(badge) + 14 * d);
         RectF b = new RectF(left + 4 * d, cy - half, left + 4 * d + bw, cy + half);
-        paint.setColor(accent);
-        c.drawRoundRect(b, half, half, paint);
-        text.setColor(isLight(accent) ? 0xFF111114 : 0xFFFFFFFF);
+        colourFace.setShader(over(bothColours, b));
+        colourFace.setAlpha(255);
+        c.drawRoundRect(b, in, in, colourFace);
+        text.setColor(skin.onAccent);
         c.drawText(badge, b.centerX(), cy - (text.descent() + text.ascent()) / 2f, text);
         float tx = b.right + 10 * d;
         if (shifted() && page == PAGE_LETTERS) {
             RectF s = new RectF(b.right + 5 * d, cy - half, b.right + 5 * d + 26 * d, cy + half);
-            paint.setColor(caps ? 0xFFFFFFFF : 0x33FFFFFF);
-            c.drawRoundRect(s, half, half, paint);
+            paint.setColor(caps ? 0xFFFFFFFF : skin.tile);
+            c.drawRoundRect(s, in, in, paint);
             drawShift(c, s.centerX(), cy, 11 * d, caps ? 0xFF111114 : 0xFFFFFFFF, true);
             tx = s.right + 10 * d;
         }
         text.setTypeface(PocketFonts.medium());
 
-        float room = left + maxW - tx - 14 * d;
+        float end = left + maxW - 10 * d;
+        if (maxW > 330 * d) {
+            // The right stick moves the keyboard: said here, where the panel is held
+            small.setTextSize(9.5f * d);
+            small.setTextAlign(Paint.Align.LEFT);
+            String words = getContext().getString(R.string.pocket_kb_h_move);
+            float ww = small.measureText(words);
+            float gw = badgeWidth("RS");
+            float x = end - ww - 4 * d - gw;
+            drawBadge(c, "RS", x, cy, gw, moving ? 0xFFFFFFFF : 0xB3FFFFFF);
+            small.setColor(moving ? 0xFFFFFFFF : skin.faint);
+            c.drawText(words, end - ww, cy - (small.descent() + small.ascent()) / 2f, small);
+            end = x - 8 * d;
+        }
+
+        float room = Math.max(0f, end - tx - 4 * d);
         small.setTextSize(14 * d);
         small.setTextAlign(Paint.Align.LEFT);
         float base = cy - (small.descent() + small.ascent()) / 2f;
+        cursorX = tx;
         if (!hasText) {
             small.setColor(0x80FFFFFF);
-            c.drawText(getContext().getString(R.string.pocket_kb_no_field), tx, base, small);
+            c.drawText(TextUtils.ellipsize(getContext().getString(R.string.pocket_kb_no_field), small, room,
+                    TextUtils.TruncateAt.END).toString(), tx, base, small);
             return;
         }
         String bs = before.toString().replace('\n', ' ');
         String as = after.toString().replace('\n', ' ');
         if (bs.isEmpty() && as.isEmpty() && placeholder.length() > 0) {
-            small.setColor(0x66FFFFFF);
-            String ph = TextUtils.ellipsize(placeholder, small, room, TextUtils.TruncateAt.END).toString();
+            small.setColor(skin.faint);
+            String ph = TextUtils.ellipsize(placeholder, small, Math.max(0f, room - 6 * d), TextUtils.TruncateAt.END).toString();
             c.drawText(ph, tx + 6 * d, base, small);
         }
         // Keep the cursor in view: as much of what's before it as fits in two thirds
@@ -909,11 +1169,12 @@ public final class KeyboardView extends View {
         float bW = small.measureText(shownB);
         c.drawText(shownB, tx, base, small);
         float cx = tx + bW + 2 * d;
+        cursorX = cx;
         // The cursor: solid while typing, blinking after
-        long since = SystemClock.uptimeMillis() - lastTyped;
+        long since = now - lastTyped;
         boolean on = since < 500 || (since / 530) % 2 == 0;
         if (on) {
-            paint.setColor(accent);
+            paint.setColor(skin.accent);
             c.drawRoundRect(new RectF(cx, cy - 9 * d, cx + 2.2f * d, cy + 9 * d), d, d, paint);
         }
         small.setColor(0x99FFFFFF);
@@ -921,105 +1182,149 @@ public final class KeyboardView extends View {
         c.drawText(shownA, cx + 6 * d, base, small);
     }
 
-    private static boolean isLight(int color) {
-        int r = (color >> 16) & 0xFF;
-        int g = (color >> 8) & 0xFF;
-        int b = color & 0xFF;
-        return (r * 299 + g * 587 + b * 114) / 1000 > 160;
-    }
-
     private static int withAlpha(int color, int alpha) {
         int a = ((color >>> 24) * alpha) / 255;
         return (a << 24) | (color & 0x00FFFFFF);
     }
 
-    private void drawKey(Canvas c, Key k, boolean sel, int alpha) {
-        float rad = 10 * d;
-        tmp.set(k.r);
-        float pressed = pressScale(k);
-        if (pressed < 1f) {
-            float dx = tmp.width() * (1 - pressed) / 2f;
-            float dy = tmp.height() * (1 - pressed) / 2f;
-            tmp.inset(dx, dy);
-        }
-        boolean special = k.type != CHAR;
-        boolean on = (k.type == SHIFT && shifted()) || (k.type == EMOJI && page == PAGE_EMOJI);
-        if (!sel) {
-            // The lip under the key (keys with a little depth, like real ones)
-            paint.setColor(withAlpha(0xFF08080A, alpha));
-            tmp.offset(0, 1.6f * d);
-            c.drawRoundRect(tmp, rad, rad, paint);
-            tmp.offset(0, -1.6f * d);
-            if (on) {
-                paint.setColor(withAlpha(accent | 0xFF000000, alpha));
-                c.drawRoundRect(tmp, rad, rad, paint);
-            }
-            else {
-                // Solid keys (the special ones a shade darker, like the iPhone's)
-                paint.setShader(new LinearGradient(0, tmp.top, 0, tmp.bottom,
-                        withAlpha(special ? 0xFF2B2B33 : 0xFF3D3D47, alpha),
-                        withAlpha(special ? 0xFF24242B : 0xFF33333C, alpha), Shader.TileMode.CLAMP));
-                c.drawRoundRect(tmp, rad, rad, paint);
-                // A fine light along its top edge
-                paint.setShader(new LinearGradient(0, tmp.top, 0, tmp.top + tmp.height() * 0.5f,
-                        withAlpha(0x2EFFFFFF, alpha), 0x00FFFFFF, Shader.TileMode.CLAMP));
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1f, 0.8f * d));
-                c.drawRoundRect(tmp, rad, rad, paint);
-                paint.setShader(null);
-                paint.setStyle(Paint.Style.FILL);
-            }
-        }
-        int ink = withAlpha(sel ? 0xFF111114 : on && isLight(accent) ? 0xFF111114 : 0xF2FFFFFF, alpha);
-        float cx = tmp.centerX();
-        float cy = tmp.centerY();
-        float glyph = Math.min(tmp.height() * 0.46f, 16 * d);
-        switch (k.type) {
+    /** The button that does what a key does, or null. */
+    private static String buttonOf(int type) {
+        switch (type) {
             case SHIFT:
-                drawShift(c, cx, cy, glyph, ink, caps);
-                return;
+                return "L2";
             case DELETE:
-                drawDelete(c, cx, cy, glyph, ink);
-                return;
-            case LEFT:
-                drawChevron(c, cx, cy, glyph * 0.8f, ink, -1);
-                return;
-            case RIGHT:
-                drawChevron(c, cx, cy, glyph * 0.8f, ink, 1);
-                return;
-            case EMOJI:
-                drawSmiley(c, cx, cy, glyph, ink);
-                return;
+                return "X";
+            case SYMBOLS:
+                return "R2";
             case LANGUAGE:
-                drawGlobe(c, cx - glyph * 0.55f, cy, glyph * 0.9f, ink);
-                text.setTextSize(10.5f * d);
-                text.setTypeface(PocketFonts.semibold());
-                text.setColor(ink);
-                c.drawText(k.label, cx + glyph * 0.6f, cy - (text.descent() + text.ascent()) / 2f, text);
-                return;
+                return "SEL";
+            case SPACE:
+                return "Y";
             case ENTER:
-                if (k.text.isEmpty()) {
-                    drawEnter(c, cx, cy, glyph, ink);
-                    return;
-                }
-                break;
+                return "START";
             default:
-                break;
+                return null;
         }
-        boolean arabic = k.type == CHAR && !k.text.isEmpty() && k.text.charAt(0) >= 0x0600 && k.text.charAt(0) <= 0x06FF;
-        boolean emoji = page == PAGE_EMOJI && k.type == CHAR;
-        float size = emoji ? 18 : k.type == CHAR ? (arabic ? 19 : 17) : (k.type == SPACE || k.type == ENTER
-                || k.type == SYMBOLS || k.type == MORE ? 12.5f : 15f);
-        text.setTextSize(Math.min(size * d, tmp.height() * 0.62f));
-        text.setTypeface(k.type == CHAR ? PocketFonts.medium() : PocketFonts.semibold());
+    }
+
+    private float badgeWidth(String name) {
+        text.setTypeface(PocketFonts.bold());
+        text.setTextSize(7f * d);
+        return Math.max(11.5f * d, text.measureText(name) + 7 * d);
+    }
+
+    /** A button's name in a small outlined pill (x: its left edge). */
+    private void drawBadge(Canvas c, String name, float x, float cy, float w, int ink) {
+        float half = 5.75f * d;
+        RectF pill = new RectF(x, cy - half, x + w, cy + half);
+        paint.setShader(null);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1f, 0.8f * d));
+        paint.setColor(withAlpha(ink, 0x80));
+        c.drawRoundRect(pill, half, half, paint);
+        paint.setStyle(Paint.Style.FILL);
+        text.setTypeface(PocketFonts.bold());
+        text.setTextSize(7f * d);
         text.setColor(ink);
-        if (k.type == SPACE) {
-            // A space bar: its language, small
-            text.setColor(withAlpha(sel ? 0xB3111114 : 0x99FFFFFF, alpha));
-            c.drawText(k.label, cx, cy - (text.descent() + text.ascent()) / 2f, text);
+        c.drawText(name, pill.centerX(), cy - (text.descent() + text.ascent()) / 2f, text);
+    }
+
+    /** What a key says, and beside it the button that does the same. raised: it stands in the light. */
+    private void drawGlyph(Canvas c, Key k, float in, boolean raised, long now) {
+        if (in <= 0f) {
             return;
         }
-        c.drawText(k.label, cx, cy - (text.descent() + text.ascent()) / 2f, text);
+        int alpha = Math.round(255 * in);
+        float w = k.r.width();
+        float h = k.r.height();
+        int at = c.save();
+        c.translate(k.r.left, k.r.top + (1f - in) * 9 * d - (raised ? 1.5f * d : 0f));
+        float scale = pressScale(k, now) * (raised ? 1.1f : 1f);
+        if (scale != 1f) {
+            c.scale(scale, scale, w / 2f, h / 2f);
+        }
+        int full = raised ? skin.onPrimary : isOn(k) ? skin.onAccent : k.type == ENTER ? enterInk : 0xF2FFFFFF;
+        int ink = withAlpha(full, alpha);
+        float cy = h / 2f;
+        float glyph = Math.min(h * 0.46f, 16 * d);
+
+        boolean words = k.type == CHAR || k.type == SPACE || k.type == SYMBOLS || k.type == MORE
+                || (k.type == ENTER && !k.text.isEmpty());
+        float size = 0f;
+        float own;
+        if (words) {
+            boolean arabic = k.type == CHAR && !k.text.isEmpty() && k.text.charAt(0) >= 0x0600 && k.text.charAt(0) <= 0x06FF;
+            boolean emoji = page == PAGE_EMOJI && k.type == CHAR;
+            size = Math.min((emoji ? 18 : k.type == CHAR ? (arabic ? 19 : 17) : 12.5f) * d, h * 0.62f);
+            text.setTypeface(k.type == CHAR ? PocketFonts.medium() : PocketFonts.semibold());
+            text.setTextSize(size);
+            own = text.measureText(k.label);
+        }
+        else {
+            own = k.type == LANGUAGE ? glyph * 2.1f : glyph * 1.2f;
+        }
+
+        // The button beside it, when there's room for both
+        String button = buttonOf(k.type);
+        float cx = w / 2f;
+        if (button != null) {
+            float bw = badgeWidth(button);
+            float gap = 5 * d;
+            int faded = withAlpha(full, Math.round(alpha * (raised ? 0.8f : 0.68f)));
+            if (k.type == SPACE) {
+                if (own / 2f + gap + bw + 7 * d < w / 2f) {
+                    drawBadge(c, button, w - bw - 7 * d, cy, bw, faded);
+                }
+            }
+            else if (own + gap + bw <= w - 9 * d) {
+                cx = (w - gap - bw) / 2f;
+                drawBadge(c, button, cx + own / 2f + gap, cy, bw, faded);
+            }
+        }
+
+        if (words) {
+            text.setTypeface(k.type == CHAR ? PocketFonts.medium() : PocketFonts.semibold());
+            text.setTextSize(size);
+            // The space bar only says its language, quietly
+            text.setColor(k.type == SPACE ? withAlpha(full, Math.round(alpha * 0.65f)) : ink);
+            c.drawText(k.label, cx, cy - (text.descent() + text.ascent()) / 2f, text);
+        }
+        else {
+            switch (k.type) {
+                case SHIFT:
+                    drawShift(c, cx, caps ? cy - 1.5f * d : cy, glyph, ink, shifted());
+                    if (caps) {
+                        // It stays on: a line under the arrow
+                        strokeIcon(ink, 1.7f);
+                        c.drawLine(cx - glyph * 0.26f, cy + glyph * 0.56f, cx + glyph * 0.26f, cy + glyph * 0.56f, icon);
+                        icon.setStyle(Paint.Style.FILL);
+                    }
+                    break;
+                case DELETE:
+                    drawDelete(c, cx, cy, glyph, ink);
+                    break;
+                case LEFT:
+                    drawChevron(c, cx, cy, glyph * 0.8f, ink, -1);
+                    break;
+                case RIGHT:
+                    drawChevron(c, cx, cy, glyph * 0.8f, ink, 1);
+                    break;
+                case EMOJI:
+                    drawSmiley(c, cx, cy, glyph, ink);
+                    break;
+                case LANGUAGE:
+                    drawGlobe(c, cx - glyph * 0.55f, cy, glyph * 0.9f, ink);
+                    text.setTextSize(10.5f * d);
+                    text.setTypeface(PocketFonts.semibold());
+                    text.setColor(ink);
+                    c.drawText(k.label, cx + glyph * 0.6f, cy - (text.descent() + text.ascent()) / 2f, text);
+                    break;
+                default:
+                    drawEnter(c, cx, cy, glyph, ink);
+                    break;
+            }
+        }
+        c.restoreToCount(at);
     }
 
     private void strokeIcon(int color, float width) {
@@ -1113,36 +1418,25 @@ public final class KeyboardView extends View {
         icon.setStyle(Paint.Style.FILL);
     }
 
-    /** The buttons' jobs: the controller's glyphs and words, as many as fit, most useful first. */
+    /** What the other buttons do (the keys say their own button's name): as many as fit. */
     private void drawHints(Canvas c) {
         Context ctx = getContext();
         String[][] hints = {
                 {"A", ctx.getString(R.string.pocket_kb_h_type)},
-                {"X", ctx.getString(R.string.pocket_kb_h_delete)},
-                {"Y", ctx.getString(R.string.pocket_kb_h_space)},
-                {"START", ctx.getString(R.string.pocket_kb_h_enter)},
                 {"B", ctx.getString(R.string.pocket_kb_h_close)},
-                {"RS", ctx.getString(R.string.pocket_kb_h_move)},
                 {"L1 R1", ctx.getString(R.string.pocket_kb_h_cursor)},
-                {"L2", ctx.getString(R.string.pocket_kb_h_shift)},
-                {"R2", ctx.getString(R.string.pocket_kb_h_symbols)},
-                {"SELECT", ctx.getString(R.string.pocket_kb_h_language)},
                 {"R3", ctx.getString(R.string.pocket_kb_h_home)},
         };
-        small.setTextSize(9f * d);
+        small.setTextSize(9.5f * d);
         small.setTextAlign(Paint.Align.LEFT);
-        text.setTypeface(PocketFonts.bold());
-        text.setTextSize(7f * d);
-        float gh = 12 * d;
-        float space = 9 * d;
+        float space = 13 * d;
         float room = panel.width() - 2 * sidePad();
         float total = 0;
         int shown = 0;
-        float[] widths = new float[hints.length];
+        float[] pills = new float[hints.length];
         for (int i = 0; i < hints.length; i++) {
-            float gw = hints[i][0].length() == 1 ? gh : text.measureText(hints[i][0]) + 9 * d;
-            widths[i] = gw + 4 * d + small.measureText(hints[i][1]);
-            float next = total + widths[i] + (i > 0 ? space : 0);
+            pills[i] = badgeWidth(hints[i][0]);
+            float next = total + pills[i] + 4 * d + small.measureText(hints[i][1]) + (i > 0 ? space : 0);
             if (next > room) {
                 break;
             }
@@ -1152,15 +1446,25 @@ public final class KeyboardView extends View {
         float x = panel.centerX() - total / 2f;
         float cy = panel.bottom - 4 * d - hintBar() / 2f;
         for (int i = 0; i < shown; i++) {
-            String g = hints[i][0];
-            float gw = g.length() == 1 ? gh : text.measureText(g) + 9 * d;
-            paint.setColor(0xE6FFFFFF);
-            c.drawRoundRect(new RectF(x, cy - gh / 2, x + gw, cy + gh / 2), gh / 2, gh / 2, paint);
-            text.setColor(0xFF0B0B0D);
-            c.drawText(g, x + gw / 2f, cy - (text.descent() + text.ascent()) / 2f, text);
-            small.setColor(0x99FFFFFF);
-            c.drawText(hints[i][1], x + gw + 4 * d, cy - (small.descent() + small.ascent()) / 2f, small);
-            x += widths[i] + space;
+            if (i == 0) {
+                // A, the one that types, in the look's own light
+                float half = 5.75f * d;
+                tmp.set(x, cy - half, x + pills[i], cy + half);
+                paint.setColor(0xFFFFFFFF);
+                paint.setShader(over(litColours, tmp));
+                c.drawRoundRect(tmp, half, half, paint);
+                paint.setShader(null);
+                text.setTypeface(PocketFonts.bold());
+                text.setTextSize(7f * d);
+                text.setColor(skin.onPrimary);
+                c.drawText(hints[i][0], tmp.centerX(), cy - (text.descent() + text.ascent()) / 2f, text);
+            }
+            else {
+                drawBadge(c, hints[i][0], x, cy, pills[i], 0xD9FFFFFF);
+            }
+            small.setColor(skin.soft);
+            c.drawText(hints[i][1], x + pills[i] + 4 * d, cy - (small.descent() + small.ascent()) / 2f, small);
+            x += pills[i] + 4 * d + small.measureText(hints[i][1]) + space;
         }
         text.setTypeface(PocketFonts.medium());
     }

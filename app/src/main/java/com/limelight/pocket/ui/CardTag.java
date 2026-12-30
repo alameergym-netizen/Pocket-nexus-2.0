@@ -74,7 +74,7 @@ public final class CardTag {
             tag.setTextColor(0xF2FFFFFF);
             GradientDrawable bg = new GradientDrawable();
             bg.setCornerRadius(6 * d);
-            bg.setColor(0xB30C0C10);
+            bg.setColor(Skin.withAlpha(Skin.of(host.getContext()).panel, 0xC2));
             bg.setStroke(Math.max(1, Math.round(0.75f * d)), 0x1FFFFFFF);
             tag.setBackground(bg);
             tag.setPadding(Math.round(6 * d), Math.round(2.5f * d), Math.round(7 * d), Math.round(2.5f * d));

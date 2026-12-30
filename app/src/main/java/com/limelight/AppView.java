@@ -343,7 +343,7 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             // Now a clear button at the top, next to the PC's name (R1 opens it too)
             pcLibrary.setVisibility(View.GONE);
         }
-        com.limelight.pocket.ui.SectionBar.attachAction(this, R.drawable.ic_pocket_library,
+        com.limelight.pocket.ui.SectionBar.attachAction(this, "GAMEPAD",
                 R.string.pocket_tab_pc_games, "R1", this::pocketOpenPcLibrary);
 
         showHiddenApps = getIntent().getBooleanExtra(SHOW_HIDDEN_APPS_EXTRA, false);
@@ -1176,9 +1176,8 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
 
     private void updateHints() {
         boolean running = lastRunningAppId != 0;
-        // A plays; closing a running game is in the options (Y)
+        // A plays (START too); closing a running game is in the options (Y)
         setHints(hintA(this, R.string.pocket_hint_play),
-                hintStart(this, R.string.pocket_hint_quick_play),
                 hintY(this, R.string.pocket_hint_options),
                 hintX(this, R.string.pocket_pclib_hint_search),
                 new Hint("R1", 0xFFFFFFFF, getString(R.string.pocket_tab_pc_games)),
@@ -1219,6 +1218,17 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             }
             playtime.setText(line);
             playtime.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        com.limelight.pocket.ui.GamePane pane = com.limelight.pocket.ui.GamePane.of(this);
+        if (pane != null && computer != null) {
+            // Beside a grid or a list the pane says the same, each in its own place
+            long played = PocketPrefs.getPlaytime(this, computer.uuid, obj.app.getAppId());
+            long last = PocketPrefs.getLastPlayed(this, computer.uuid, obj.app.getAppId());
+            pane.facts(played >= 60 ? formatPlaytime(played) : null,
+                    last <= 0 ? null : android.text.format.DateUtils.getRelativeTimeSpanString(last,
+                            System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                            android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE
+                                    | android.text.format.DateUtils.FORMAT_ABBREV_MONTH).toString());
         }
 
         int lastAppId = computer != null ? PocketPrefs.getLastAppId(this, computer.uuid) : 0;
@@ -1288,11 +1298,17 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             }
             AppObject obj = (AppObject) appGridAdapter.getItem(pocketArtPos);
             View card = pocketCardAt(pocketArtPos);
+            Bitmap cover = null;
             if (card != null) {
                 ImageView art = card.findViewById(R.id.grid_image);
                 if (art != null && art.getDrawable() instanceof BitmapDrawable) {
-                    showHeroArt(((BitmapDrawable) art.getDrawable()).getBitmap());
+                    cover = ((BitmapDrawable) art.getDrawable()).getBitmap();
+                    showHeroArt(cover);
                 }
+            }
+            com.limelight.pocket.ui.GamePane pane = com.limelight.pocket.ui.GamePane.of(AppView.this);
+            if (pane != null) {
+                pane.expect(cover);
             }
             pocketShowGameArt(obj, card);
         }

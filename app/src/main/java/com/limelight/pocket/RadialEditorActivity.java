@@ -16,6 +16,7 @@ import android.widget.TextView;
 import com.limelight.R;
 import com.limelight.pocket.ui.ConsoleScreen;
 import com.limelight.pocket.ui.PocketFonts;
+import com.limelight.pocket.ui.PocketMotion;
 import com.limelight.pocket.ui.RadialMenuView;
 import com.limelight.pocket.ui.StreamMenuView;
 
@@ -37,6 +38,8 @@ public class RadialEditorActivity extends ConsoleActivity {
 
     private boolean global;
     private RadialMenuView ring;
+    private LinearLayout head;
+    private LinearLayout hints;
     private int lastSlot = -1;
     /** The page being edited (L1 / R1 turn it). */
     private int page;
@@ -51,10 +54,7 @@ public class RadialEditorActivity extends ConsoleActivity {
         super.onCreate(savedInstanceState);
         global = getIntent().getBooleanExtra(EXTRA_GLOBAL, false);
         float d = getResources().getDisplayMetrics().density;
-        FrameLayout root = new FrameLayout(this);
-        root.setId(R.id.pocketRoot);
-        root.setBackground(ConsoleScreen.backdrop(this));
-        setContentView(root);
+        ConsoleScreen screen = ConsoleScreen.stage(this);
 
         ring = new RadialMenuView(this);
         ring.setRingScale(ButtonActions.ringScale(this));
@@ -75,9 +75,9 @@ public class RadialEditorActivity extends ConsoleActivity {
                 // Off the ring: nothing, the editor stays (B or Back leaves it)
             }
         });
-        root.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screen.main.addView(ring, ConsoleScreen.fill());
 
-        LinearLayout head = new LinearLayout(this);
+        head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
         head.setPadding(Math.round(40 * d), Math.round(30 * d), 0, 0);
         TextView eyebrow = new TextView(this);
@@ -85,7 +85,7 @@ public class RadialEditorActivity extends ConsoleActivity {
         eyebrow.setTypeface(PocketFonts.bold());
         eyebrow.setLetterSpacing(0.16f);
         eyebrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        eyebrow.setTextColor(0x99FFFFFF);
+        eyebrow.setTextColor(screen.skin.accent);
         head.addView(eyebrow);
         TextView title = new TextView(this);
         title.setText(global ? R.string.pocket_header_everywhere_radial : R.string.pocket_header_radial);
@@ -97,25 +97,35 @@ public class RadialEditorActivity extends ConsoleActivity {
         how.setText(R.string.pocket_radial_editor_how);
         how.setTypeface(PocketFonts.medium());
         how.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        how.setTextColor(0x99FFFFFF);
+        how.setTextColor(screen.skin.soft);
         how.setMaxWidth(Math.round(300 * d));
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         hl.topMargin = Math.round(8 * d);
         head.addView(how, hl);
-        root.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+        screen.main.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
 
-        LinearLayout hints = ConsoleScreen.hintBar(this);
+        hints = ConsoleScreen.hintBar(this);
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
-        hlp.rightMargin = Math.round(32 * d);
-        hlp.bottomMargin = Math.round(20 * d);
-        root.addView(hints, hlp);
+        hlp.rightMargin = Math.round(26 * d);
+        hlp.bottomMargin = Math.round(12 * d);
+        screen.main.addView(hints, hlp);
         fillHintBar(this, hints, hintA(this, R.string.pocket_radial_editor_change),
                 new Hint("L1 R1", 0xFFFFFFFF, getString(R.string.pocket_radial_editor_turn)),
                 hintB(this, R.string.pocket_hint_back));
+        setContentView(screen.root);
         show();
+    }
+
+    /** The ring opens by itself: the words and the hints around it arrive. */
+    @Override
+    protected void playEntrance(boolean fromBoot) {
+        if (PocketPrefs.animationsEnabled(this)) {
+            PocketMotion.arrive(head, 60, 0, -14, 1f);
+            PocketMotion.arrive(hints, 140, 0, 14, 1f);
+        }
     }
 
     private int slots() {

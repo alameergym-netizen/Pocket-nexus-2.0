@@ -65,6 +65,8 @@ public final class LiveGlass {
         final View source;
         final List<View> hosts = new ArrayList<>();
         final List<GlassDrawable> glasses = new ArrayList<>();
+        final List<Lens> lenses = new ArrayList<>();
+        private boolean released;
         Object node; // RenderNode (API 29+), kept as Object so this class loads anywhere
         boolean ready;
         boolean failed;
@@ -75,22 +77,32 @@ public final class LiveGlass {
         };
 
         final boolean frost;
+        final Skin skin;
 
-        public Backdrop(View source, float blurDp) {
-            this(source, blurDp, false);
+        /** Blurred and dimmed the way the look's glass wants it. */
+        public Backdrop(View source) {
+            this(source, Skin.of(source.getContext()));
         }
 
-        public Backdrop(View source, float blurDp, boolean frost) {
+        private Backdrop(View source, Skin skin) {
             this.source = source;
-            this.frost = frost;
+            this.skin = skin;
+            this.frost = skin.glass != Skin.GLASS_CLEAR;
+            // (On the console screens the art behind is already dim: a touch more light than over a game)
+            float blurDp = skin.blurDp() * (frost ? 1.35f : 1.2f);
+            float dim = Math.min(1f, skin.dim() + 0.22f);
             if (!supported()) {
                 return;
             }
             float px = blurDp * source.getResources().getDisplayMetrics().density * SCALE;
-            node = Api31.createNode(px, frost);
+            node = Api31.createNode(px, frost, dim);
             source.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
                 @Override
                 public void onViewAttachedToWindow(@NonNull View v) {
+                    if (released) {
+                        v.removeOnAttachStateChangeListener(this);
+                        return;
+                    }
                     v.getViewTreeObserver().addOnPreDrawListener(preDraw);
                 }
 
@@ -104,8 +116,17 @@ public final class LiveGlass {
             }
         }
 
+        /** Another backdrop took over (the look changed): this one stops recording. */
+        public void release() {
+            released = true;
+            source.getViewTreeObserver().removeOnPreDrawListener(preDraw);
+            hosts.clear();
+            glasses.clear();
+            lenses.clear();
+        }
+
         private void record() {
-            if (node == null || failed) {
+            if (node == null || failed || released || (glasses.isEmpty() && lenses.isEmpty())) {
                 return;
             }
             int w = source.getWidth();
@@ -130,11 +151,62 @@ public final class LiveGlass {
                     glass.invalidateSelf();
                 }
             }
+            for (int i = 0; i < lenses.size(); i++) {
+                Lens lens = lenses.get(i);
+                if (lens.moved()) {
+                    lens.host.invalidate();
+                }
+            }
         }
 
         int[] sourceLocation() {
             source.getLocationInWindow(srcLoc);
             return srcLoc;
+        }
+    }
+
+    /**
+     * Glass drawn by something else (Settings' cards, which move with their rows): the blurred
+     * backdrop shows through a box, lined up with where its host is on the screen.
+     */
+    public static final class Lens {
+        final View host;
+        private final Backdrop backdrop;
+        private final int[] at = new int[2];
+        private final android.graphics.Path window = new android.graphics.Path();
+        private int lastDx = Integer.MIN_VALUE;
+        private int lastDy = Integer.MIN_VALUE;
+
+        public Lens(View host, Backdrop backdrop) {
+            this.host = host;
+            this.backdrop = backdrop;
+            backdrop.lenses.add(this);
+        }
+
+        boolean moved() {
+            int[] src = backdrop.sourceLocation();
+            host.getLocationInWindow(at);
+            return at[0] - src[0] != lastDx || at[1] - src[1] != lastDy;
+        }
+
+        /** Draws what's behind the box, blurred; false when there is nothing to draw (yet). */
+        public boolean draw(Canvas canvas, RectF box, float radius) {
+            if (!backdrop.ready || backdrop.failed || !supported() || !canvas.isHardwareAccelerated()) {
+                return false;
+            }
+            int[] src = backdrop.sourceLocation();
+            host.getLocationInWindow(at);
+            lastDx = at[0] - src[0];
+            lastDy = at[1] - src[1];
+            int save = canvas.save();
+            window.rewind();
+            window.addRoundRect(box, radius, radius, android.graphics.Path.Direction.CW);
+            canvas.clipPath(window);
+            canvas.translate(-lastDx, -lastDy);
+            canvas.scale(1f / SCALE, 1f / SCALE);
+            Api31.draw(canvas, backdrop.node);
+            canvas.restoreToCount(save);
+            return true;
         }
     }
 
@@ -174,7 +246,25 @@ public final class LiveGlass {
         host.setBackground(face);
     }
 
-    /** Finds views tagged "glass" / "glass_panel" under root and turns them into glass. */
+    /** A small button in a bar: a quiet box that wears the look's selection when it has the focus. */
+    public static void dressButton(View button, Skin skin) {
+        android.content.res.ColorStateList words = skin.buttonText();
+        button.setBackground(skin.buttonFace(button.getContext(), 100));
+        if (button instanceof android.widget.TextView) {
+            ((android.widget.TextView) button).setTextColor(words);
+        }
+        else if (button instanceof android.widget.ImageView) {
+            ((android.widget.ImageView) button).setImageTintList(words);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            button.setDefaultFocusHighlightEnabled(false);
+        }
+    }
+
+    /**
+     * Finds what is tagged under root: "glass" (a pill) and "glass_panel" become glass, and
+     * "glass_button" wears the look's button.
+     */
     public static void attachTagged(View root, Backdrop backdrop) {
         if (root == null) {
             return;
@@ -190,6 +280,9 @@ public final class LiveGlass {
             if (backdrop != null) {
                 attach(root, backdrop, STYLE_FADE);
             }
+        }
+        else if ("glass_button".equals(tag)) {
+            dressButton(root, backdrop != null ? backdrop.skin : Skin.of(root.getContext()));
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
@@ -233,6 +326,7 @@ public final class LiveGlass {
         private final Paint noise = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fadeMask = new Paint();
         private final boolean frost;
+        private final Skin skin;
         private int veilBase = 0x47;
         private int faceTop;
         private int faceBottom;
@@ -250,7 +344,8 @@ public final class LiveGlass {
             this.backdrop = backdrop;
             this.style = style;
             this.d = host.getResources().getDisplayMetrics().density;
-            this.frost = backdrop != null ? backdrop.frost : com.limelight.pocket.PocketPrefs.frost(host.getContext());
+            this.skin = backdrop != null ? backdrop.skin : Skin.of(host.getContext());
+            this.frost = skin.glass != Skin.GLASS_CLEAR;
             noise.setShader(grain());
             rim.setStyle(Paint.Style.STROKE);
             rim.setStrokeWidth(Math.max(1f, d));
@@ -294,28 +389,31 @@ public final class LiveGlass {
                 fadeMask.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
                 return;
             }
-            radius = style == STYLE_PILL ? h / 2f : Math.min((frost ? 14 : 22) * d, h / 2f);
+            radius = style == STYLE_PILL ? h / 2f : Math.min(skin.corner(18) * d, h / 2f);
             float inset = rim.getStrokeWidth() / 2f;
             rimRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset);
             boolean live = backdrop != null && supported();
             if (frost) {
-                // Acrylic (like Windows 11's Start menu): a deep blur under a dark smoky tint,
-                // the faintest lift of light, a fine grain and a hairline edge. No milkiness.
-                veilBase = live ? 0xB8 : 0xE6;
-                veil.setColor(live ? 0xB81C1C1F : 0xE61C1C1F);
+                // Frost: a deep blur under the look's own smoky surface, a soft light from above, a
+                // fine grain and a hairline edge. No milkiness.
+                veilBase = skin.veil(live);
+                veil.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, skin.panelHi, skin.panel, Shader.TileMode.CLAMP));
                 veil.setAlpha(Math.round(veilBase * alpha / 255f));
                 tint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        0x0DFFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP));
+                        0x14FFFFFF, 0x05FFFFFF, Shader.TileMode.CLAMP));
                 sheen.setShader(null);
                 sheen.setColor(0x00000000);
                 rim.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
-                        new int[]{0x30FFFFFF, 0x17FFFFFF, 0x12FFFFFF}, new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
+                        new int[]{0x4DFFFFFF, 0x1FFFFFFF, 0x17FFFFFF}, new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP));
                 noise.setAlpha(Math.round(alpha * 0.4f));
                 if (hasFace) {
                     face.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, faceTop, faceBottom, Shader.TileMode.CLAMP));
                 }
                 return;
             }
+            veilBase = skin.veil(live);
+            veil.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, skin.panelHi, skin.panel, Shader.TileMode.CLAMP));
+            veil.setAlpha(Math.round((style == STYLE_PILL ? veilBase * 0.7f : veilBase) * alpha / 255f));
             // Body: darker when there's no real blur, so text stays readable on anything
             tint.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
                     live ? (style == STYLE_PILL ? 0x26FFFFFF : 0x1AFFFFFF) : 0x2EFFFFFF,
@@ -367,10 +465,6 @@ public final class LiveGlass {
                 canvas.scale(1f / SCALE, 1f / SCALE);
                 Api31.draw(canvas, backdrop.node);
                 canvas.restoreToCount(save);
-                if (style == STYLE_PANEL && !frost) {
-                    // A deeper panel: darken a touch for legibility
-                    canvas.drawColor(0x33000000);
-                }
             }
             if (frost) {
                 if (!hasFace) {
@@ -380,6 +474,9 @@ public final class LiveGlass {
                 canvas.drawRoundRect(rect, radius, radius, noise);
                 canvas.drawRoundRect(rimRect, radius, radius, rim);
                 return;
+            }
+            if (!hasFace) {
+                canvas.drawRoundRect(rect, radius, radius, veil);
             }
             canvas.drawRoundRect(rect, radius, radius, hasFace ? face : tint);
             canvas.drawRoundRect(rect, radius, radius, sheen);
@@ -398,7 +495,7 @@ public final class LiveGlass {
             face.setAlpha(alpha);
             sheen.setAlpha(alpha);
             rim.setAlpha(alpha);
-            veil.setAlpha(Math.round(veilBase * alpha / 255f));
+            veil.setAlpha(Math.round((!frost && style == STYLE_PILL ? veilBase * 0.7f : veilBase) * alpha / 255f));
             noise.setAlpha(frost ? Math.round(alpha * 0.4f) : alpha);
             invalidateSelf();
         }
@@ -420,12 +517,11 @@ public final class LiveGlass {
 
     @RequiresApi(api = Build.VERSION_CODES.S)
     private static final class Api31 {
-        static Object createNode(float blurPx, boolean frost) {
+        static Object createNode(float blurPx, boolean frost, float l) {
             RenderNode node = new RenderNode("PocketGlass");
             ColorMatrix vibrancy = new ColorMatrix();
-            vibrancy.setSaturation(frost ? 1.3f : 1.45f);
+            vibrancy.setSaturation(frost ? 1.35f : 1.5f);
             ColorMatrix lift = new ColorMatrix();
-            float l = frost ? 1f : 1.08f;
             lift.setScale(l, l, l, 1f);
             vibrancy.postConcat(lift);
             node.setRenderEffect(RenderEffect.createChainEffect(

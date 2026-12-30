@@ -143,6 +143,13 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         applyHeroLogoSize();
     }
 
+    /** A screen built in code (see ConsoleScreen): its glass is made the same way. */
+    @Override
+    public void setContentView(View view) {
+        super.setContentView(view);
+        installLiveGlass();
+    }
+
     /** The logo size setting just changed (an options menu): the hero follows it now. */
     public void refreshHeroLogoSize() {
         applyHeroLogoSize();
@@ -171,7 +178,9 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     }
 
     /** A library hero's logo box at 100% (dp): the logo size setting scales it. */
-    private static final float HERO_LOGO_DP = 88f;
+    protected float heroLogoDp() {
+        return 88f;
+    }
 
     /**
      * The library heroes' logo box at the size picked in settings (logos bigger or smaller).
@@ -181,13 +190,13 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     protected void applyHeroLogoSize() {
         View box = findViewById(R.id.pocketHeroName);
         android.widget.ImageView logo = findViewById(R.id.pocketHeroLogo);
-        if (box == null || logo == null) {
-            return;
+        if (box == null || logo == null || com.limelight.pocket.ui.GamePane.of(this) != null) {
+            return; // (in the pane beside a grid the logo fills the pane's own box)
         }
         float f = PocketPrefs.logoScale(this, heroUuid, heroId) / 100f;
         float d = getResources().getDisplayMetrics().density;
         // The box keeps one height for every game (nothing under it moves)
-        float want = HERO_LOGO_DP * f;
+        float want = heroLogoDp() * f;
         float h = Math.max(48f, Math.min(156f, want));
         ViewGroup.LayoutParams lp = box.getLayoutParams();
         int height = Math.round(h * d);
@@ -207,7 +216,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         }
     }
 
-    /** Views tagged "glass" in the layout become real glass over the screen's backdrop. */
+    /** Views tagged "glass" on the screen become real glass over its backdrop. */
     protected void installLiveGlass() {
         View main = findViewById(R.id.pocketMain);
         if (main == null) {
@@ -217,10 +226,12 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         if (source == null) {
             source = findViewById(R.id.pocketAurora);
         }
+        if (liveGlassBackdrop != null) {
+            liveGlassBackdrop.release();
+        }
         com.limelight.pocket.ui.LiveGlass.Backdrop backdrop = null;
         if (source != null && com.limelight.pocket.ui.LiveGlass.supported() && PocketPrefs.liveGlass(this)) {
-            boolean frost = PocketPrefs.frost(this);
-            backdrop = new com.limelight.pocket.ui.LiveGlass.Backdrop(source, frost ? 44f : 22f, frost);
+            backdrop = new com.limelight.pocket.ui.LiveGlass.Backdrop(source);
         }
         liveGlassBackdrop = backdrop;
         com.limelight.pocket.ui.LiveGlass.attachTagged(main, backdrop);
@@ -228,11 +239,21 @@ public abstract class ConsoleActivity extends AppCompatActivity {
 
     private com.limelight.pocket.ui.LiveGlass.Backdrop liveGlassBackdrop;
 
+    /** What this screen's glass looks through (null: none, or an older Android). */
+    protected com.limelight.pocket.ui.LiveGlass.Backdrop glassBackdrop() {
+        return liveGlassBackdrop;
+    }
+
     /** Makes a view added later (a panel) real glass over this screen's backdrop. */
     public void makeGlass(View view) {
         if (liveGlassBackdrop != null && view != null) {
             com.limelight.pocket.ui.LiveGlass.attach(view, liveGlassBackdrop, com.limelight.pocket.ui.LiveGlass.STYLE_PANEL);
         }
+    }
+
+    /** The same for what is tagged as glass in it, on every Android (plain glass where there is no blur). */
+    public void wearGlass(View view) {
+        com.limelight.pocket.ui.LiveGlass.attachTagged(view, liveGlassBackdrop);
     }
 
     // ---- Quick Resume -------------------------------------------------------------------------
@@ -263,7 +284,10 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             main.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         }
         quickPanel = new com.limelight.pocket.ui.QuickResumePanel(this,
-                (com.limelight.pocket.ui.QuickResumePanel.Source) this, this::makeGlass, () -> {
+                (com.limelight.pocket.ui.QuickResumePanel.Source) this, on -> {
+            PocketUi.setBackdropBlur(main, on);
+            return main != null && com.limelight.pocket.ui.GlassDialog.canBlur(this);
+        }, () -> {
             quickPanel = null;
             if (main != null) {
                 main.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
@@ -453,6 +477,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         c.hide(WindowInsetsCompat.Type.systemBars());
         w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        com.limelight.pocket.ui.GlassDialog.dress(dialog);
     }
 
     @Override
@@ -471,7 +496,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             }
         }, 600);
         if ((createdWithScale != 0 && createdWithScale != PocketPrefs.uiScalePercent(this))
-                || (createdWithLook != null && !createdWithLook.equals(lookSignature()))) {
+                || lookChanged()) {
             // Interface size or look changed (settings, first boot setup): rebuild this screen
             recreate();
             return;
@@ -976,12 +1001,35 @@ public abstract class ConsoleActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    /** Plays the boot over this screen (Settings: to see it with the look you just picked). */
+    protected void previewBoot(String style) {
+        ViewGroup content = findViewById(android.R.id.content);
+        if (content == null || bootOverlay != null) {
+            return;
+        }
+        bootOverlay = new com.limelight.pocket.ui.BootOverlay(this, style);
+        bootOverlay.setReveal(content.getChildCount() > 0 ? content.getChildAt(0) : null);
+        bootOverlay.setListener(() -> bootOverlay = null);
+        content.addView(bootOverlay, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
     private final List<Runnable> afterBoot = new ArrayList<>();
 
     private String lookSignature() {
         return PocketPrefs.accentColor(this) + "|" + PocketPrefs.backdrop(this) + "|" + PocketPrefs.liveGlass(this)
                 + "|" + PocketPrefs.frost(this) + "|" + PocketPrefs.viewMode(this) + "|" + PocketPrefs.cardStyle(this)
-                + "|" + PocketPrefs.focusStyle(this);
+                + "|" + PocketPrefs.focusStyle(this) + "|" + com.limelight.pocket.ui.Skin.signature(this);
+    }
+
+    /** Another look is on than the one this screen was made with (or last put on). */
+    protected boolean lookChanged() {
+        return createdWithLook != null && !createdWithLook.equals(lookSignature());
+    }
+
+    /** This screen has put the look that is on now on by itself: it needn't be built again for it. */
+    protected void lookWorn() {
+        createdWithLook = lookSignature();
     }
 
     // ---- First boot setup & first-time tips ---------------------------------------------------
@@ -1118,13 +1166,8 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             consolePanel.setConfirmLabel(getString(R.string.pocket_sm_confirm));
             // Options sit at the right, like a console's options menu over its home screen
             consolePanel.setPlacement(true, 336);
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                // The screen behind is blurred while the panel is open: acrylic, it shows through
-                consolePanel.setBaseColor(0xC714141A);
-            }
-            else {
-                consolePanel.setBaseColor(0xF514141A);
-            }
+            // The screen behind is blurred while the panel is open: it shows through the glass
+            consolePanel.setOverBlur(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S);
             consolePanel.setListener(() -> {
                 PocketUi.setBackdropBlur(blurTarget(), false);
                 onConsolePanelClosed();
@@ -1819,6 +1862,15 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         return new Hint("L1 R1", 0xFFFFFFFF, c.getString(label));
     }
 
+    public static Hint hintTriggers(Context c, int label) {
+        return new Hint("L2 R2", 0xFFFFFFFF, c.getString(label));
+    }
+
+    /** Left and right, for something that is changed in place. */
+    public static Hint hintSides(Context c, int label) {
+        return new Hint("\u25c0\u25b6", 0xFFFFFFFF, c.getString(label));
+    }
+
     protected void setHints(Hint... hints) {
         ViewGroup bar = findViewById(R.id.pocketHintBar);
         if (bar != null) {
@@ -1829,6 +1881,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     public static void fillHintBar(Context context, ViewGroup bar, Hint... hints) {
         bar.removeAllViews();
         float density = context.getResources().getDisplayMetrics().density;
+        com.limelight.pocket.ui.Skin skin = com.limelight.pocket.ui.Skin.of(context);
         for (Hint hint : hints) {
             LinearLayout item = new LinearLayout(context);
             item.setOrientation(LinearLayout.HORIZONTAL);
@@ -1838,28 +1891,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             itemLp.setMarginStart((int) (13 * density));
             item.setLayoutParams(itemLp);
 
-            // The button: a small white key with a dark letter (console style, no colours)
-            TextView glyph = new TextView(context);
-            boolean pill = hint.glyph.length() > 1 && !hint.glyph.equals("◀▶");
-            int size = Math.round(15 * density);
-            glyph.setLayoutParams(new LinearLayout.LayoutParams(
-                    pill || hint.glyph.length() > 1 ? ViewGroup.LayoutParams.WRAP_CONTENT : size, size));
-            if (pill || hint.glyph.length() > 1) {
-                glyph.setPadding(Math.round(5 * density), 0, Math.round(5 * density), 0);
-            }
-            glyph.setGravity(Gravity.CENTER);
-            glyph.setIncludeFontPadding(false);
-            glyph.setText(hint.glyph);
-            glyph.setTextSize(TypedValue.COMPLEX_UNIT_SP, hint.glyph.length() > 1 ? 7.5f : 8.5f);
-            glyph.setTextColor(0xFF0B0B0D);
-            glyph.setTypeface(com.limelight.pocket.ui.PocketFonts.bold());
-            glyph.setLetterSpacing(0.02f);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setShape(GradientDrawable.RECTANGLE);
-            // A round button, filled (no outline ring)
-            bg.setCornerRadius(size / 2f);
-            bg.setColor(0xEBFFFFFF);
-            glyph.setBackground(bg);
+            TextView glyph = keyCap(context, skin, hint.glyph);
             glyph.setTag("hint:" + hint.glyph);
             item.addView(glyph);
 
@@ -1879,6 +1911,36 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         }
     }
 
+    /** A button of the controller as a small key: A lit in the look's own face (it is what you press most). */
+    public static TextView keyCap(Context context, com.limelight.pocket.ui.Skin skin, String label) {
+        float density = context.getResources().getDisplayMetrics().density;
+        boolean lit = "A".equals(label);
+        boolean wide = label.length() > 1;
+        int size = Math.round(16 * density);
+        TextView key = new TextView(context);
+        key.setLayoutParams(new LinearLayout.LayoutParams(wide ? ViewGroup.LayoutParams.WRAP_CONTENT : size, size));
+        if (wide) {
+            key.setPadding(Math.round(5 * density), 0, Math.round(5 * density), 0);
+        }
+        key.setGravity(Gravity.CENTER);
+        key.setIncludeFontPadding(false);
+        key.setText(label);
+        key.setTextSize(TypedValue.COMPLEX_UNIT_SP, wide ? 7.5f : 8.5f);
+        key.setTextColor(lit ? skin.onPrimary : 0xFFFFFFFF);
+        key.setTypeface(com.limelight.pocket.ui.PocketFonts.bold());
+        key.setLetterSpacing(0.02f);
+        GradientDrawable bg = lit
+                ? new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{skin.primaryA, skin.primaryB})
+                : new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{
+                        com.limelight.pocket.ui.Skin.mix(skin.tile, 0xFFFFFFFF, 0.16f), skin.tile});
+        bg.setCornerRadius(size / 2f);
+        if (!lit) {
+            bg.setStroke(Math.max(1, Math.round(0.75f * density)), 0x4DFFFFFF);
+        }
+        key.setBackground(bg);
+        return key;
+    }
+
     /**
      * The profile button: a round icon button like its neighbours, which grows into a pill with
      * the profile's name when one is active.
@@ -1893,7 +1955,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         if (icon != null) {
             icon = androidx.core.graphics.drawable.DrawableCompat.wrap(icon.mutate());
             androidx.core.graphics.drawable.DrawableCompat.setTintList(icon,
-                    ContextCompat.getColorStateList(c, R.color.pocket_row_text));
+                    com.limelight.pocket.ui.Skin.of(c).buttonText());
             int size = Math.round(16 * density);
             icon.setBounds(0, 0, size, size);
             button.setCompoundDrawablesRelative(icon, null, null, null);
@@ -2018,6 +2080,10 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             }
             else if (list != null) {
                 com.limelight.pocket.ui.PocketMotion.cascade(list, delay, 45, 56, 0, 8);
+                View beside = com.limelight.pocket.ui.GamePane.of(this);
+                if (beside != null && beside.getVisibility() == View.VISIBLE) {
+                    com.limelight.pocket.ui.PocketMotion.arrive(beside, delay + 120, 26, 0, 0.98f);
+                }
                 delay += 120;
             }
             else if (child.getId() == R.id.pocketSettingsBody && child instanceof ViewGroup) {
@@ -2031,6 +2097,10 @@ public abstract class ConsoleActivity extends AppCompatActivity {
                     }
                 }
                 com.limelight.pocket.ui.PocketMotion.cascade(rows, delay + 80, 30, 0, 14, 10);
+                View details = body.findViewById(R.id.pocketDetails);
+                if (details != null && details.getVisibility() == View.VISIBLE) {
+                    com.limelight.pocket.ui.PocketMotion.arrive(details, delay + 160, 26, 0, 0.98f);
+                }
                 delay += 120;
             }
             else {

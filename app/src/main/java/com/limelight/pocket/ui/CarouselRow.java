@@ -39,6 +39,11 @@ public class CarouselRow extends RecyclerView {
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean divider;
     private int shaderKey;
+    /** How deep a grid's cards dissolve where they leave it. */
+    private static final float FADE_DP = 26f;
+    private boolean vertical;
+    private LinearGradient fadeTop;
+    private LinearGradient fadeBottom;
 
     public CarouselRow(@NonNull Context context) {
         super(context);
@@ -67,6 +72,47 @@ public class CarouselRow extends RecyclerView {
             divider = show;
             invalidate();
         }
+    }
+
+    /** A grid or a list: it scrolls up and down, and its cards dissolve at its top and bottom. */
+    public void setVertical(boolean on) {
+        if (vertical != on) {
+            vertical = on;
+            invalidate();
+        }
+    }
+
+    private void drawVertical(Canvas canvas) {
+        float w = getWidth();
+        float h = getHeight();
+        float d = getResources().getDisplayMetrics().density;
+        float side = OVERFLOW_DP * d;
+        float deep = Math.min(h / 3f, FADE_DP * d);
+        boolean above = canScrollVertically(-1);
+        boolean below = canScrollVertically(1);
+        // (a layer only while there is something past an edge to dissolve)
+        int save = above || below ? canvas.saveLayer(-side, 0f, w + side, h, null) : canvas.save();
+        canvas.clipRect(-side, 0f, w + side, h);
+        super.draw(canvas);
+        if (above || below) {
+            int key = getHeight();
+            if (key != shaderKey || fadeTop == null) {
+                shaderKey = key;
+                int[] colours = {0xFF000000, 0xB8000000, 0x47000000, 0x00000000};
+                float[] at = {0f, 0.35f, 0.7f, 1f};
+                fadeTop = new LinearGradient(0, 0, 0, deep, colours, at, Shader.TileMode.CLAMP);
+                fadeBottom = new LinearGradient(0, h, 0, h - deep, colours, at, Shader.TileMode.CLAMP);
+            }
+            if (above) {
+                mask.setShader(fadeTop);
+                canvas.drawRect(-side, 0f, w + side, deep, mask);
+            }
+            if (below) {
+                mask.setShader(fadeBottom);
+                canvas.drawRect(-side, h - deep, w + side, h, mask);
+            }
+        }
+        canvas.restoreToCount(save);
     }
 
     private boolean rtl() {
@@ -102,6 +148,10 @@ public class CarouselRow extends RecyclerView {
         int w = getWidth();
         int h = getHeight();
         int edge = getPaddingStart();
+        if (vertical && w > 0 && h > 0) {
+            drawVertical(canvas);
+            return;
+        }
         if (edge <= 0 || w <= 0 || h <= 0) {
             super.draw(canvas);
             return;

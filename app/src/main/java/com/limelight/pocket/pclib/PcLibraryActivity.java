@@ -18,6 +18,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
@@ -34,9 +35,18 @@ import com.limelight.pocket.PcCompanion;
 import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.PocketSounds;
 import com.limelight.pocket.ui.AnchoredLayoutManager;
+import com.limelight.pocket.ui.CardTag;
 import com.limelight.pocket.ui.CarouselAdapter;
+import com.limelight.pocket.ui.EmptyState;
+import com.limelight.pocket.ui.FilterBar;
+import com.limelight.pocket.ui.GamePane;
+import com.limelight.pocket.ui.GhostCards;
 import com.limelight.pocket.ui.HeroFocus;
 import com.limelight.pocket.ui.KeyArtStage;
+import com.limelight.pocket.ui.LevelBar;
+import com.limelight.pocket.ui.LibraryLayout;
+import com.limelight.pocket.ui.PlaceholderArt;
+import com.limelight.pocket.ui.PocketIcons;
 import com.limelight.pocket.ui.PocketMotion;
 import com.limelight.pocket.ui.PocketUi;
 import com.limelight.pocket.ui.RemoteImages;
@@ -51,10 +61,12 @@ import java.util.Map;
  * The PC's own game library, console style: every game Pocket Nexus PC finds on the PC (Steam,
  * Epic, GOG) and, with a linked Steam account, the games owned but not installed there.
  * A plays (through Apollo's entry for the game, else Apollo's Desktop with the PC starting the
- * game), a game that isn't installed can be installed on the PC from here, L1 / R1 filter.
+ * game), a game that isn't installed can be installed on the PC from here.
  *
- * It looks and moves like the library (same layout); the stream itself is started by the screen
- * that opened it (it returns the Apollo app to start).
+ * Everything is one button away, on the bar over the games (see FilterBar): L2 / R2 go through
+ * the filters, R1 changes the order, X searches. The covers stand beside a pane of glass that
+ * tells about the one you are on; SELECT has the other layouts. The stream itself is started by
+ * the screen that opened this one (it returns the Apollo app to start).
  */
 public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapter.Listener {
 
@@ -67,6 +79,11 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
     private static final long POLL_MS = 4000;
     private static final long ART_SETTLE_MS = 160;
+    /** Set once this screen has opened with its covers and pane (after that its layout is yours). */
+    private static final String KEY_COVERS_SHOWN = "pocket_pclib_covers_shown";
+    private static final String STATE_FILTER = "pocket.pclib.filter";
+    private static final String STATE_QUERY = "pocket.pclib.query";
+    private static final String STATE_GAME = "pocket.pclib.game";
 
     public static void open(Activity from, String uuid, String pcName, String host) {
         Intent intent = new Intent(from, PcLibraryActivity.class);
@@ -94,6 +111,15 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     private boolean resumed;
     private int artVersion = com.limelight.pocket.PocketArt.version();
     private KeyArtStage keyArt;
+    private FilterBar bar;
+    /** The game beside a grid or a list (null: the games are on a shelf, under the hero). */
+    private GamePane pane;
+    private GhostCards ghosts;
+    private EmptyState nothing;
+    private int[] shownFilters = {PcGame.FILTER_ALL};
+    private boolean mixedStores;
+    /** This handheld's own records of the PC's games: a game's name -> its Apollo id. */
+    private final Map<String, Integer> apolloIds = new HashMap<>();
     private int heroPos = -1;
     private String heroKey;
     private String focusKey;
@@ -110,6 +136,9 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             if (g == null || isFinishing()) {
                 return;
             }
+            if (pane != null) {
+                pane.expect(coverOf(heroPos));
+            }
             showArt(g);
         }
     };
@@ -125,8 +154,37 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         return "pclib";
     }
 
+    /** Smaller than the library's: the bar over it needs the room. */
+    @Override
+    protected float heroLogoDp() {
+        return 66f;
+    }
+
+    /**
+     * The first time after this screen got its covers beside a pane, it opens with them; SELECT
+     * changes the layout, and it stays as it was left from then on.
+     */
+    private void openInCovers() {
+        android.content.SharedPreferences prefs = PocketPrefs.prefs(this);
+        if (prefs.getBoolean(KEY_COVERS_SHOWN, false)) {
+            return;
+        }
+        PocketPrefs.setLayoutScope(layoutScope());
+        PocketPrefs.setLibraryLayout(this, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER);
+        prefs.edit().putBoolean(KEY_COVERS_SHOWN, true).apply();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt(STATE_FILTER, filter);
+        out.putString(STATE_QUERY, query);
+        out.putString(STATE_GAME, focusKey);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        openInCovers();
         super.onCreate(savedInstanceState);
         uuid = getIntent().getStringExtra(EXTRA_UUID);
         pcName = getIntent().getStringExtra(EXTRA_PC_NAME);
@@ -137,6 +195,13 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         }
         if (pcName == null) {
             pcName = "";
+        }
+        if (savedInstanceState != null) {
+            // Built again (another layout or look): the same filter, search and game
+            int f = savedInstanceState.getInt(STATE_FILTER, PcGame.FILTER_ALL);
+            filter = f >= 0 && f < PcGame.FILTER_COUNT ? f : PcGame.FILTER_ALL;
+            query = savedInstanceState.getString(STATE_QUERY, "");
+            focusKey = savedInstanceState.getString(STATE_GAME);
         }
         setContentView(R.layout.activity_app_view);
 
@@ -153,13 +218,17 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             addApp.setText(R.string.pocket_pclib_add_app_short);
             addApp.setOnClickListener(v -> addPcApp());
         }
+        addBar();
 
         carousel = findViewById(R.id.pocketAppCarousel);
         carousel.setLayoutManager(new AnchoredLayoutManager(this));
         carousel.setItemAnimator(null);
         carouselAdapter = new CarouselAdapter(adapter, this, 14);
         carousel.setAdapter(carouselAdapter);
-        com.limelight.pocket.ui.LibraryLayout.apply(this, carousel);
+        LibraryLayout.apply(this, carousel);
+        // (what the hero called the games is on the bar now; a word on a saved list stays, up here)
+        LibraryLayout.moveSection(this);
+        pane = GamePane.of(this);
         keyArt = KeyArtStage.find(this);
         heroFocus = HeroFocus.install(this, new HeroFocus.Host() {
             @Override
@@ -176,14 +245,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             }
         }, R.id.appFragmentContainer);
 
-        // Nothing to tell about yet: no empty buttons in the hero
-        heroIdle(getString(R.string.pocket_pclib_loading));
-        setHints(hintA(this, R.string.pocket_hint_play),
-                hintStart(this, R.string.pocket_hint_quick_play),
-                hintY(this, R.string.pocket_hint_options),
-                hintX(this, R.string.pocket_pclib_hint_search),
-                new Hint("L2 R2", 0xFFFFFFFF, getString(R.string.pocket_pclib_hint_filter)),
-                hintSelect(this, R.string.pocket_layout_hint));
+        updateHints();
 
         List<PcGame> cached = PcLibrary.cached(uuid);
         if (cached != null) {
@@ -193,31 +255,193 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             show(cached);
         }
         else {
-            showMessage(getString(R.string.pocket_pclib_loading), null);
+            updateNote();
+            showWaiting();
         }
         load(false);
     }
 
-    /** The hero with just a line of text (no Play, no chips). */
+    /** The filters, the order and the search, over the games in every layout. */
+    private void addBar() {
+        bar = new FilterBar(this, new FilterBar.Host() {
+            @Override
+            public void onFilter(int f) {
+                setFilter(f, Integer.signum(f - filter));
+            }
+
+            @Override
+            public void onOrder() {
+                nextOrder();
+            }
+
+            @Override
+            public void onSearch() {
+                onButtonX();
+            }
+
+            @Override
+            public void onClearSearch() {
+                PocketSounds.play(PcLibraryActivity.this, PocketSounds.BACK);
+                search("");
+            }
+        });
+        ViewGroup main = findViewById(R.id.pocketMain);
+        main.addView(bar, 1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        wearGlass(bar);
+        bar.setOrder(orderLabel(order()), false);
+        bar.setQuery(query);
+        updateBar(new int[PcGame.FILTER_COUNT]);
+    }
+
+    private void updateHints() {
+        Hint back = hintB(this, query.isEmpty() ? R.string.pocket_hint_back : R.string.pocket_hint_clear);
+        if (nothing != null && nothing.getVisibility() == View.VISIBLE) {
+            setHints(hintA(this, R.string.pocket_hint_select), back);
+            return;
+        }
+        setHints(hintA(this, R.string.pocket_hint_play),
+                hintY(this, R.string.pocket_hint_options),
+                hintSelect(this, R.string.pocket_layout_hint), back);
+    }
+
+    /** The hero (or the pane) with just a line of text: no Play, nothing about a game. */
     private void heroIdle(String text) {
         TextView title = findViewById(R.id.pocketHeroTitle);
         if (title != null) {
+            title.animate().alpha(1f).translationX(0f).setStartDelay(0).setDuration(0).withEndAction(null).start();
             title.setVisibility(View.VISIBLE);
+            title.setMaxLines(2);
             title.setText(text);
         }
         hide(R.id.pocketHeroPlay);
         hide(R.id.pocketHeroSubtitle);
         hide(R.id.pocketHeroPlaytime);
         hide(R.id.pocketHeroLogo);
+        if (pane != null) {
+            pane.clear();
+        }
+        if (keyArt != null) {
+            keyArt.show(null);
+        }
+    }
+
+    // ---- Nothing to show ------------------------------------------------------------------------
+
+    /** The games, or what stands in their place, in view. */
+    private void gamesInView(boolean on) {
+        View hero = findViewById(R.id.pocketHero);
+        if (pane != null) {
+            pane.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
+        else if (hero != null) {
+            hero.setVisibility(on ? View.VISIBLE : View.GONE);
+        }
+        carousel.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        if (nothing != null) {
+            nothing.setVisibility(on ? View.GONE : View.VISIBLE);
+        }
+        updateHints();
+    }
+
+    /** Nothing is known yet: the outlines of the covers while the PC is asked. */
+    private void showWaiting() {
+        gamesInView(true);
+        if (ghosts == null) {
+            ghosts = GhostCards.over(this);
+        }
+        heroIdle(getString(R.string.pocket_pclib_loading));
+    }
+
+    private void ghostsLeave() {
+        if (ghosts != null) {
+            ghosts.leave();
+            ghosts = null;
+        }
+    }
+
+    /** What the words in the games' place are about now (a refresh that changes nothing leaves them). */
+    private String nothingFor;
+
+    /** No games: why there are none, and what can be done about it, where they would be. */
+    private void showNothing() {
+        ghostsLeave();
+        String about = status + "|" + filter + "|" + all.isEmpty() + "|" + query;
+        if (nothing != null && nothing.getVisibility() == View.VISIBLE && about.equals(nothingFor)) {
+            return;
+        }
+        nothingFor = about;
+        if (nothing == null) {
+            ViewGroup holder = findViewById(R.id.appFragmentContainer);
+            nothing = new EmptyState(this);
+            float d = getResources().getDisplayMetrics().density;
+            int width = Math.min(Math.round(430 * d), getResources().getDisplayMetrics().widthPixels - Math.round(48 * d));
+            holder.addView(nothing, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            wearGlass(nothing);
+        }
+        if (all.isEmpty() && status != PcLibrary.OK) {
+            // The PC couldn't be asked
+            boolean link = status == PcLibrary.NOT_LINKED;
+            nothing.say(link ? "LOCK" : "DESKTOP",
+                    getString(link ? R.string.pocket_pclib_link_title : status == PcLibrary.NO_HELPER
+                            ? R.string.pocket_pclib_no_helper_short : R.string.pocket_pclib_helper_title),
+                    status == PcLibrary.NO_HELPER ? getString(R.string.pocket_pclib_no_helper_body) : statusText());
+            if (link) {
+                nothing.button(getString(R.string.pocket_companion_pin_menu), this::askPin);
+            }
+            nothing.button(getString(R.string.pocket_pclib_try_again), this::tryAgain);
+            nothing.button(getString(R.string.pocket_pclib_more_help), this::explainHelper);
+        }
+        else if (!query.isEmpty()) {
+            nothing.say("SEARCH", getString(R.string.pocket_pclib_none_found_title, query),
+                    getString(R.string.pocket_pclib_none_found_body));
+            nothing.button(getString(R.string.pocket_pclib_search_again), this::onButtonX);
+            nothing.button(getString(R.string.pocket_pclib_search_clear), () -> search(""));
+        }
+        else if (filter == PcGame.FILTER_HIDDEN) {
+            nothing.say("EYE", getString(R.string.pocket_pclib_none_hidden_title), getString(R.string.pocket_pclib_none_hidden));
+            nothing.button(getString(R.string.pocket_pclib_show_all), () -> setFilter(PcGame.FILTER_ALL, -1));
+        }
+        else if (filter != PcGame.FILTER_ALL) {
+            nothing.say("GAMEPAD", getString(R.string.pocket_pclib_none_here), getString(R.string.pocket_pclib_none_here_body));
+            nothing.button(getString(R.string.pocket_pclib_show_all), () -> setFilter(PcGame.FILTER_ALL, -1));
+        }
+        else {
+            nothing.say("GAMEPAD", getString(R.string.pocket_pclib_none_title), getString(R.string.pocket_pclib_none_body));
+            nothing.button(getString(R.string.pocket_pclib_add_app), this::addPcApp);
+            nothing.button(getString(R.string.pocket_pclib_refresh), () -> {
+                showToast(R.string.pocket_pclib_refreshing);
+                load(true);
+            });
+        }
+        heroIdle("");
+        gamesInView(false);
+        PocketMotion.arrive(nothing, 0, 0, 14, 0.98f);
+        if (!isConsolePanelShowing()) {
+            nothing.post(nothing::focus);
+        }
+    }
+
+    private void tryAgain() {
+        if (loading) {
+            return;
+        }
+        loaded = false;
+        showWaiting();
+        load(false);
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         // Back on this screen with nothing focused (a dialog, a refresh): the hero's game again
-        if (hasFocus && carousel != null && !carousel.hasFocus() && adapter.getCount() > 0
-                && !isConsolePanelShowing()) {
-            focusAt(heroPos >= 0 && heroPos < adapter.getCount() ? heroPos : 0);
+        if (hasFocus && carousel != null && !carousel.hasFocus() && !isConsolePanelShowing()) {
+            if (adapter.getCount() > 0) {
+                focusAt(heroPos >= 0 && heroPos < adapter.getCount() ? heroPos : 0);
+            }
+            else if (nothing != null && nothing.getVisibility() == View.VISIBLE && !nothing.hasFocus()) {
+                nothing.focus();
+            }
         }
     }
 
@@ -258,12 +482,12 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             return;
         }
         loading = true;
+        updateNote();
         PcLibrary.load(this, host, uuid, refreshAccount, result -> {
             loading = false;
             if (isFinishing() || isDestroyed()) {
                 return;
             }
-            boolean first = !loaded;
             loaded = true;
             status = result.status;
             statusDetail = result.detail != null ? result.detail : "";
@@ -273,9 +497,6 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             // Do not fall back to the old list after an explicit auth or compatibility error.
             List<PcGame> visible = lastComplete != null ? lastComplete : result.games;
             show(visible);
-            if (first && result.status != PcLibrary.OK && visible.isEmpty()) {
-                explainHelper();
-            }
             handler.removeCallbacks(poll);
             if (anyBusy() && resumed) {
                 handler.postDelayed(poll, POLL_MS);
@@ -303,16 +524,32 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             }
         }
         all = games;
+        rememberApolloIds();
         String keep = focusKey;
-        List<PcGame> shown = new ArrayList<>(PcGame.search(PcGame.filter(all, filter, HiddenGames.get(this, uuid)), query));
+        java.util.Set<String> hidden = HiddenGames.get(this, uuid);
+        List<PcGame> found = PcGame.search(all, query);
+        int[] counts = PcGame.counts(found, hidden);
+        shownFilters = PcGame.shownFilters(counts, filter);
+        List<PcGame> shown = new ArrayList<>(PcGame.filter(found, filter, hidden));
         PcGame.sort(shown, order());
+        mixedStores = PcGame.mixedStores(shown);
         adapter.set(shown);
-        updateSection();
+        updateBar(counts);
+        updateNote();
         if (shown.isEmpty()) {
             heroPos = -1;
             heroKey = null;
-            showMessage(emptyMessage(), null);
+            if (all.isEmpty() && !loaded) {
+                showWaiting();
+            }
+            else {
+                showNothing();
+            }
             return;
+        }
+        ghostsLeave();
+        if (carousel.getVisibility() != View.VISIBLE) {
+            gamesInView(true);
         }
         int target = 0;
         if (keep != null) {
@@ -331,17 +568,34 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         focusAt(target);
     }
 
-    private String emptyMessage() {
-        if (!query.isEmpty()) {
-            return getString(R.string.pocket_pclib_search_none, query);
+    /** Which Apollo app is which game, for what this handheld knows about it itself (its own play time). */
+    private void rememberApolloIds() {
+        apolloIds.clear();
+        for (com.limelight.pocket.RecentGames.Game r : com.limelight.pocket.RecentGames.forPc(this, uuid, 100000)) {
+            String name = PcGame.normalize(r.app.getAppName());
+            if (!name.isEmpty() && !apolloIds.containsKey(name)) {
+                apolloIds.put(name, r.app.getAppId());
+            }
         }
-        if (filter == PcGame.FILTER_HIDDEN) {
-            return getString(R.string.pocket_pclib_none_hidden);
-        }
-        if (status == PcLibrary.OK || all.size() > 0) {
-            return getString(filter == PcGame.FILTER_ALL ? R.string.pocket_pclib_empty : R.string.pocket_pclib_empty_filter);
-        }
-        return statusText();
+    }
+
+    private int recordId(PcGame g) {
+        Integer id = apolloIds.get(PcGame.normalize(g.name));
+        return id != null ? id : pageId(g);
+    }
+
+    /** Minutes played: Steam's count, or what this handheld has counted itself. */
+    private int minutesPlayed(PcGame g) {
+        return g.playtimeMin > 0 ? g.playtimeMin
+                : (int) Math.min(Integer.MAX_VALUE, PocketPrefs.getPlaytime(this, uuid, recordId(g)) / 60);
+    }
+
+    /** "Yesterday", "3 days ago", "Nov 12" ("" when it isn't known). */
+    private String lastPlayed(PcGame g) {
+        long at = Math.max(g.lastPlayed * 1000L, PocketPrefs.getLastPlayed(this, uuid, recordId(g)));
+        return at <= 0 ? "" : android.text.format.DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(),
+                android.text.format.DateUtils.DAY_IN_MILLIS, android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE
+                        | android.text.format.DateUtils.FORMAT_ABBREV_MONTH).toString();
     }
 
     private String statusText() {
@@ -377,6 +631,10 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             }
             RecyclerView.ViewHolder holder = carousel.findViewHolderForAdapterPosition(position);
             if (holder != null && holder.itemView.requestFocus()) {
+                if (heroPos != position || heroKey == null) {
+                    // The focus was on that card already, and the card is another game's now
+                    updateHero(position, true);
+                }
                 return;
             }
             if (attempt < 6) {
@@ -396,21 +654,29 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
     // ---- The hero ---------------------------------------------------------------------------
 
-    private void updateSection() {
-        TextView section = findViewById(R.id.pocketSectionTitle);
-        if (section == null) {
+    /** The chips: how many games each filter has, and which one is on. */
+    private void updateBar(int[] counts) {
+        String[] labels = new String[shownFilters.length];
+        int[] games = new int[shownFilters.length];
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = getString(filterLabel(shownFilters[i]));
+            games[i] = counts[shownFilters[i]];
+        }
+        bar.setFilters(shownFilters, labels, games, filter);
+    }
+
+    /** Beside the screen's name: only that the list is a saved one, for as long as it is. */
+    private void updateNote() {
+        TextView note = findViewById(R.id.pocketSectionTitle);
+        if (note == null) {
             return;
         }
-        String label = getString(filterLabel(filter)) + "  ·  " + adapter.getCount();
-        if (!query.isEmpty()) {
-            label += "  ·  \u201c" + query + "\u201d";
+        String text = !showingCachedLibrary ? ""
+                : getString(loading || !loaded ? R.string.pocket_pclib_checking : R.string.pocket_pclib_saved);
+        if (!text.contentEquals(note.getText())) {
+            note.setText(text);
         }
-        if (showingCachedLibrary) {
-            label += "  ·  " + getString(R.string.horizon_library_cached);
-        }
-        if (!label.contentEquals(section.getText())) {
-            section.setText(label);
-        }
+        note.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private static int filterLabel(int filter) {
@@ -422,42 +688,21 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             case PcGame.FILTER_STEAM:
                 return R.string.pocket_pclib_filter_steam;
             case PcGame.FILTER_OTHER_STORES:
-                return R.string.pocket_pclib_filter_other;
+                return R.string.pocket_pclib_chip_other;
             case PcGame.FILTER_HIDDEN:
                 return R.string.pocket_pclib_filter_hidden;
             default:
-                return R.string.pocket_pclib_filter_all;
+                return R.string.pocket_pclib_chip_all;
         }
     }
 
-    /** No games to tell about: a message in the hero's place. */
-    private void showMessage(String title, String sub) {
-        TextView t = findViewById(R.id.pocketHeroTitle);
-        TextView subtitle = findViewById(R.id.pocketHeroSubtitle);
-        TextView play = findViewById(R.id.pocketHeroPlay);
-        TextView line = findViewById(R.id.pocketHeroPlaytime);
-        ImageView logo = findViewById(R.id.pocketHeroLogo);
-        if (t != null) {
-            t.setVisibility(View.VISIBLE);
-            t.setText(title);
-            t.setMaxLines(2);
-        }
-        if (logo != null) {
-            logo.setVisibility(View.GONE);
-        }
-        if (play != null) {
-            play.setVisibility(View.GONE);
-        }
-        if (subtitle != null) {
-            subtitle.setVisibility(sub != null ? View.VISIBLE : View.GONE);
-            subtitle.setText(sub);
-        }
-        if (line != null) {
-            line.setVisibility(View.GONE);
-        }
-        if (keyArt != null) {
-            keyArt.show(null);
-        }
+    /** The cover on a game's card (null: not on the screen, or none yet). */
+    private Bitmap coverOf(int position) {
+        RecyclerView.LayoutManager lm = carousel.getLayoutManager();
+        View frame = lm != null && position >= 0 ? lm.findViewByPosition(position) : null;
+        ImageView image = frame != null ? (ImageView) frame.findViewById(R.id.grid_image) : null;
+        return image != null && image.getDrawable() instanceof BitmapDrawable
+                ? ((BitmapDrawable) image.getDrawable()).getBitmap() : null;
     }
 
     private void updateHero(int position, boolean moved) {
@@ -476,7 +721,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         focusKey = g.key();
 
         if (title != null) {
-            title.setMaxLines(1);
+            title.setMaxLines(pane != null ? 2 : 1);
             if (newGame) {
                 PocketMotion.swapText(title, shownName(g), dir);
             }
@@ -488,6 +733,9 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             String size = PcGame.sizeLabel(g.sizeMb);
             String kind = kindLabel(g);
             String sub = g.storeLabel() + (kind.isEmpty() ? "" : "  ·  " + kind) + (size.isEmpty() ? "" : "  ·  " + size);
+            if (pane != null && !g.isInstalled() && !g.isBusy()) {
+                sub += "  ·  " + getString(R.string.pocket_pclib_filter_not_installed);
+            }
             subtitle.setVisibility(View.VISIBLE);
             if (!sub.contentEquals(subtitle.getText())) {
                 subtitle.setText(sub);
@@ -503,6 +751,10 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             }
             line.setText(text);
             line.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        if (pane != null) {
+            pane.facts(PcGame.playtimeLabel(minutesPlayed(g)), lastPlayed(g));
+            pane.progress(g.isBusy() ? Math.max(0, g.progress) : -1);
         }
 
         TextView play = findViewById(R.id.pocketHeroPlay);
@@ -786,6 +1038,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             int next = (order() + direction + PcGame.ORDER_COUNT) % PcGame.ORDER_COUNT;
             android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt(KEY_ORDER, next).apply();
             focusKey = g.key();
+            bar.setOrder(orderLabel(next), true);
             show(all);
             return orderLabel(next);
         }));
@@ -801,7 +1054,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         if (status != PcLibrary.OK) {
             items.add(StreamMenuView.Item.action(getString(R.string.pocket_pclib_helper_help), this::explainHelper));
         }
-        com.limelight.pocket.ui.LibraryLayout.addSettings(this, items);
+        LibraryLayout.addSettings(this, items);
         PocketSounds.play(this, PocketSounds.OPEN);
         items.add(StreamMenuView.Item.action(getString(R.string.horizon_pc_diagnostics), this::showHostDiagnostics));
         showConsolePanel(shownName(g), g.storeLabel(), null, items);
@@ -825,20 +1078,33 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     protected boolean onButtonX() {
         PocketSounds.play(this, PocketSounds.OPEN);
         com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_pclib_search_title),
-                getString(R.string.pocket_pclib_search_help), query, getString(R.string.pocket_pclib_search_hint), text -> {
-                    query = text != null ? text.trim() : "";
-                    heroPos = -1;
-                    heroKey = null;
-                    show(all);
-                    TextView section = findViewById(R.id.pocketSectionTitle);
-                    if (section != null) {
-                        PocketMotion.bump(section);
-                    }
-                });
+                getString(R.string.pocket_pclib_search_help), query, getString(R.string.pocket_pclib_search_hint), this::search);
         return true;
     }
 
-    /** L1 / R1: the tabs at the top (L1: back to the PC's Apps). */
+    private void search(String text) {
+        String q = text != null ? text.trim() : "";
+        if (q.equals(query)) {
+            return;
+        }
+        query = q;
+        bar.setQuery(q);
+        showFromTheTop();
+        updateHints();
+        slideIn(0, 14);
+    }
+
+    /** B takes a search away first; without one it leaves. */
+    @Override
+    public void onBackPressed() {
+        if (!query.isEmpty() && !isConsolePanelShowing()) {
+            search("");
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    /** L1: back to the PC's own apps. R1: the next order. */
     @Override
     protected boolean onShoulder(int direction) {
         if (direction < 0) {
@@ -847,31 +1113,57 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             overridePendingTransition(R.anim.pocket_section_in, R.anim.pocket_section_out);
         }
         else {
-            View tabs = getWindow().getDecorView().findViewWithTag("pocket_tabs");
-            if (tabs != null) {
-                PocketMotion.pop(tabs, 0.96f);
-            }
+            nextOrder();
         }
         return true;
     }
 
-    /** L2 / R2: what the row shows (all, installed, not installed, Steam, other stores). */
+    private void nextOrder() {
+        int next = (order() + 1) % PcGame.ORDER_COUNT;
+        PocketSounds.play(this, PocketSounds.NAV);
+        android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt(KEY_ORDER, next).apply();
+        bar.setOrder(orderLabel(next), true);
+        showFromTheTop();
+        slideIn(0, 14);
+    }
+
+    /** L2 / R2: the filter before or after this one, among those on the bar. */
     @Override
     protected boolean onTrigger(int direction) {
-        // Hidden is one of the rows only while something is hidden
-        boolean anyHidden = !HiddenGames.get(this, uuid).isEmpty();
-        do {
-            filter = (filter + direction + PcGame.FILTER_COUNT) % PcGame.FILTER_COUNT;
-        } while (filter == PcGame.FILTER_HIDDEN && !anyHidden);
+        bar.pressed(direction);
+        setFilter(PcGame.nextFilter(shownFilters, filter, direction), direction);
+        return true;
+    }
+
+    private void setFilter(int next, int direction) {
+        if (next == filter) {
+            return;
+        }
+        filter = next;
         PocketSounds.play(this, PocketSounds.NAV);
-        TextView section = findViewById(R.id.pocketSectionTitle);
+        showFromTheTop();
+        slideIn(26 * direction, 0);
+    }
+
+    /** The games again after they were asked for in another way: from the first one. */
+    private void showFromTheTop() {
         heroPos = -1;
         heroKey = null;
+        focusKey = null;
         show(all);
-        if (section != null) {
-            PocketMotion.bump(section);
+    }
+
+    /** The games come in from the side they were asked from (dp). */
+    private void slideIn(float dx, float dy) {
+        if (!PocketMotion.on(carousel)) {
+            return;
         }
-        return true;
+        float d = getResources().getDisplayMetrics().density;
+        carousel.setAlpha(0f);
+        carousel.setTranslationX(dx * d);
+        carousel.setTranslationY(dy * d);
+        carousel.animate().alpha(1f).translationX(0f).translationY(0f).setStartDelay(0).setDuration(320)
+                .setInterpolator(PocketMotion.DECELERATE).start();
     }
 
 
@@ -1096,7 +1388,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         pin.setHint("000000");
         pin.setTextSize(22);
         pin.setGravity(Gravity.CENTER);
-        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(this)
+        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(this, R.style.PocketDialog)
                 .setTitle(R.string.pocket_companion_pin_title)
                 .setMessage(R.string.pocket_companion_pin_body)
                 .setView(pin)
@@ -1213,6 +1505,12 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             // Nothing left under Hidden: back to every game
             filter = PcGame.FILTER_ALL;
         }
+        else {
+            // The game beside it is next (hiding a few in a row doesn't start at the top each time)
+            int at = adapter.indexOf(g);
+            PcGame beside = gameAt(at + 1) != null ? gameAt(at + 1) : gameAt(at - 1);
+            focusKey = at >= 0 && beside != null ? beside.key() : null;
+        }
         heroPos = -1;
         heroKey = null;
         show(all);
@@ -1297,7 +1595,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         key.setText(SteamAccount.apiKey(activity));
         box.addView(account);
         box.addView(key);
-        AlertDialog.Builder b = new AlertDialog.Builder(activity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog.Builder b = new AlertDialog.Builder(activity, R.style.PocketDialog)
                 .setTitle(R.string.pocket_steam_link)
                 .setMessage(R.string.pocket_steam_link_message)
                 .setView(box)
@@ -1333,7 +1631,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                 }
             });
         }
-        b.show();
+        ConsoleActivity.showImmersive(b.create());
     }
 
     // ---- Cards --------------------------------------------------------------------------------
@@ -1397,7 +1695,8 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                 image.setColorFilter(new ColorMatrixColorFilter(grey));
                 image.setImageAlpha(150);
             }
-            final String tag = g.key() + "|" + g.artSteamId + "|" + com.limelight.pocket.PocketArt.version();
+            final String tag = g.key() + "|" + g.artSteamId + "|" + com.limelight.pocket.PocketArt.version()
+                    + "|" + shownName(g);
             if (tag.equals(image.getTag()) && image.getDrawable() != null) {
                 return card;
             }
@@ -1416,13 +1715,14 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                     return;
                 }
                 if (ownArt != null) {
-                    setCover(image, text, ownArt);
+                    setCover(g, image, text, ownArt);
                 }
                 else if (!g.artSteamId.isEmpty()) {
                     steamCover(g, image, text, tag);
                 }
                 else {
                     // Nothing yet: SteamGridDB, Steam, IGDB are asked in the background
+                    setCover(g, image, text, madeCover(g));
                     scrape(g, false);
                 }
             });
@@ -1436,39 +1736,84 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                     return;
                 }
                 if (bitmap != null) {
-                    setCover(image, text, bitmap);
+                    setCover(g, image, text, bitmap);
                     return;
                 }
                 // Not every game has the tall cover: the wide header, cropped, still reads well
                 RemoteImages.load(PcLibraryActivity.this, SteamParsers.headerUrl(g.artSteamId), width * 2, wide -> {
-                    if (tag.equals(image.getTag()) && wide != null) {
-                        setCover(image, text, wide);
+                    if (tag.equals(image.getTag())) {
+                        setCover(g, image, text, wide != null ? wide : madeCover(g));
                     }
                 });
             });
         }
 
-        private void setCover(ImageView image, TextView text, Bitmap bitmap) {
+        /** A game with no cover anywhere: one made from its name, in the shape of the cards. */
+        private Bitmap madeCover(PcGame g) {
+            float w = LibraryLayout.cardWidthDp(PcLibraryActivity.this);
+            float h = LibraryLayout.cardHeightDp(PcLibraryActivity.this);
+            // (an icon of the list has its name beside it)
+            return PlaceholderArt.render(shownName(g), 300, Math.round(300 * h / w), w >= 80f);
+        }
+
+        private void setCover(PcGame g, ImageView image, TextView text, Bitmap bitmap) {
             image.setImageBitmap(bitmap);
             text.setVisibility(View.GONE);
+            if (pane != null && g.key().equals(heroKey)) {
+                pane.cover(bitmap);
+            }
             if (PocketPrefs.animationsEnabled(PcLibraryActivity.this)) {
                 image.setAlpha(0f);
                 image.animate().alpha(1f).setDuration(220).start();
             }
         }
 
-        /** The store, and how far an install is (top corner). */
+        private static final String LEVEL = "pocket_card_level";
+
+        /**
+         * Where it's from (only when the games shown are from more than one store), an arrow in the
+         * other corner when it isn't on the PC, and while it is on its way there, how far.
+         */
         private void badge(View card, PcGame g) {
             ViewGroup mask = card.findViewById(R.id.grid_mask);
-            String state = null;
-            if (g.isBusy()) {
-                state = "\u2193 " + Math.max(0, g.progress) + "%";
+            float d = getResources().getDisplayMetrics().density;
+            CardTag.apply(mask, mixedStores ? g.storeLabel() : "", CardTag.colorFor(g.storeLabel()), null);
+
+            ImageView corner = card.findViewById(R.id.grid_overlay);
+            boolean away = !g.isInstalled() && !g.isBusy();
+            if (corner != null && away) {
+                int side = Math.round((LibraryLayout.cardWidthDp(PcLibraryActivity.this) < 80f ? 18 : 24) * d);
+                ViewGroup.LayoutParams lp = corner.getLayoutParams();
+                if (lp.width != side) {
+                    lp.width = side;
+                    lp.height = side;
+                    int pad = Math.round(side * 0.22f);
+                    corner.setPadding(pad, pad, pad, pad);
+                    corner.setLayoutParams(lp);
+                }
+                corner.setImageDrawable(PocketIcons.drawable("DOWNLOAD", side, 0xFFFFFFFF));
+                corner.setVisibility(View.VISIBLE);
             }
-            else if (!g.isInstalled()) {
-                state = "\u2193";
+
+            LevelBar level = mask.findViewWithTag(LEVEL);
+            if (!g.isBusy()) {
+                if (level != null) {
+                    level.setVisibility(View.GONE);
+                }
+                return;
             }
-            com.limelight.pocket.ui.CardTag.apply(mask, g.storeLabel(),
-                    com.limelight.pocket.ui.CardTag.colorFor(g.storeLabel()), state);
+            if (level == null) {
+                level = new LevelBar(PcLibraryActivity.this, com.limelight.pocket.ui.Skin.of(PcLibraryActivity.this));
+                level.setTag(LEVEL);
+                RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        Math.round(5 * d));
+                lp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+                int m = Math.round(9 * d);
+                lp.setMargins(m, 0, m, m);
+                mask.addView(level, lp);
+            }
+            level.setVisibility(View.VISIBLE);
+            level.set(Math.max(0, g.progress));
         }
     }
 }
