@@ -375,7 +375,7 @@ public class RadialMenuView extends FrameLayout {
         if (selected >= none.length || (selected >= 0 && none[selected])) {
             selected = -1;
         }
-        armStart = asksFirstAt(selected) ? android.os.SystemClock.uptimeMillis() : 0;
+        armStart = asksFirstAt(selected) ? PocketMotion.now() : 0;
         armTicks = 0;
         lit = new boolean[0];
         // (The wheel brings its own sound and feel: a tick per chamber, a click as it locks)
@@ -448,7 +448,7 @@ public class RadialMenuView extends FrameLayout {
             int previous = selected;
             selected = slot;
             armed = false;
-            armStart = asksFirstAt(slot) ? android.os.SystemClock.uptimeMillis() : 0;
+            armStart = asksFirstAt(slot) ? PocketMotion.now() : 0;
             armTicks = 0;
             ring.onSelectionChanged(previous, slot);
             // A light detent per slice, like a physical dial (the sound brings its tick)
@@ -509,7 +509,7 @@ public class RadialMenuView extends FrameLayout {
         private Spring[] pops = new Spring[0];
         private Spring[] reveal = new Spring[0];
         private long[] revealAt = new long[0];
-        private long lastFrameNanos;
+        private long lastFrame;
         private int previousSelected = -1;
         private int lastLayoutW, lastLayoutH;
 
@@ -562,23 +562,23 @@ public class RadialMenuView extends FrameLayout {
             pops = new Spring[count];
             reveal = new Spring[count];
             revealAt = new long[count];
-            long now = System.nanoTime();
+            long now = PocketMotion.now();
             for (int i = 0; i < count; i++) {
                 pops[i] = new Spring(560f, 0.58f, 0f);
                 reveal[i] = new Spring(320f, 0.8f, 0f);
                 // The ring blooms open clockwise from the top
-                revealAt[i] = now + i * 22_000_000L;
+                revealAt[i] = now + i * 22L;
             }
             pointerAlpha.snap(0f);
             centerSwap.snap(1f);
             flash.snap(0f);
-            openedAt = PocketPrefs.animationsEnabled(getContext()) ? android.os.SystemClock.uptimeMillis() : 0;
+            openedAt = PocketPrefs.animationsEnabled(getContext()) ? PocketMotion.now() : 0;
             spin.snap(0f);
             lastSpin = 0f;
             spinLocked = true;
             wave.snap(1f);
             previousSelected = -1;
-            lastFrameNanos = 0;
+            lastFrame = 0;
             if (!PocketPrefs.animationsEnabled(getContext())) {
                 open.snap(1f);
                 for (int i = 0; i < count; i++) {
@@ -743,9 +743,9 @@ public class RadialMenuView extends FrameLayout {
         }
 
         private boolean stepAll() {
-            long now = System.nanoTime();
-            float dt = lastFrameNanos == 0 ? 0.016f : Math.min(0.033f, (now - lastFrameNanos) / 1e9f);
-            lastFrameNanos = now;
+            long now = PocketMotion.now();
+            float dt = lastFrame == 0 ? 0.016f : Math.min(0.033f, (now - lastFrame) / 1000f);
+            lastFrame = now;
             boolean moving = open.step(dt);
             moving |= pointerAngle.step(dt);
             moving |= pointerAlpha.step(dt);
@@ -769,7 +769,7 @@ public class RadialMenuView extends FrameLayout {
                 lastSpin = spin.value;
             }
             if (armStart > 0 && !armed) {
-                long held = android.os.SystemClock.uptimeMillis() - armStart;
+                long held = PocketMotion.now() - armStart;
                 if (held >= ARM_MS) {
                     armed = true;
                     PocketUi.haptic(getContext(), PocketUi.HAPTIC_WARN);
@@ -828,7 +828,7 @@ public class RadialMenuView extends FrameLayout {
             float innerR = outerR * 0.46f;
             int alpha = (int) (255 * clamp01(o * 1.4f));
 
-            long now = android.os.SystemClock.uptimeMillis();
+            long now = PocketMotion.now();
             float armP = armed ? 1f : armStart > 0 ? clamp01((now - armStart) / (float) ARM_MS) : 0f;
             float pulse = armed ? 0.8f + 0.2f * (float) Math.sin(now / 95.0) : 1f;
             int sel = getSelected();

@@ -8,7 +8,6 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
@@ -51,7 +50,6 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
         this.d = host.getResources().getDisplayMetrics().density;
         this.animated = PocketPrefs.animationsEnabled(host.getContext());
         glow.setStyle(Paint.Style.STROKE);
-        glow.setStrokeWidth(5 * d);
         wear(Skin.of(host.getContext()));
     }
 
@@ -139,7 +137,7 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
                 || w.target != target.getWidth() || h.target != target.getHeight())) {
             moveTo(target, !animated);
         }
-        long now = SystemClock.uptimeMillis();
+        long now = PocketMotion.now();
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
         boolean moving = x.step(dt);
@@ -156,11 +154,13 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
             rect.set(x.value + insetX, y.value, x.value + w.value - insetX, y.value + h.value);
             float r = Math.min(radius, rect.height() / 2f);
             if (a > 0.5f && !Skin.SELECT_BAR.equals(skin.select)) {
-                // Its light on the glass around it
-                glow.setShader(skin.across(rect.left, rect.right, Math.round(0x33 * a)));
-                float out = 2 * d;
-                canvas.drawRoundRect(rect.left - out, rect.top - out, rect.right + out, rect.bottom + out,
-                        r + out, r + out, glow);
+                // Its light on the glass around it, fainter further out (and a little of
+                // it inwards, where its face is glass)
+                glow.setShader(skin.across(rect.left, rect.right, Math.round(0x13 * a)));
+                for (int i = 1; i <= 3; i++) {
+                    glow.setStrokeWidth(3 * i * d);
+                    canvas.drawRoundRect(rect, r, r, glow);
+                }
             }
             face.setBounds(Math.round(rect.left), Math.round(rect.top), Math.round(rect.right), Math.round(rect.bottom));
             face.setAlpha(Math.round(255 * a));

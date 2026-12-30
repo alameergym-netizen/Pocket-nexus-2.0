@@ -17,6 +17,16 @@ import java.util.List;
 public final class PocketMotion {
     private PocketMotion() {}
 
+    /**
+     * The time what moves goes by. While a frame is made it is the moment the screen shows that
+     * frame, not the moment its drawing got its turn (a few milliseconds sooner or later each
+     * time), so every step is exactly as long as its frame and nothing trembles. It never goes
+     * back, so when something was pressed can be told by it too.
+     */
+    public static long now() {
+        return android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+    }
+
     public static boolean on(View view) {
         return view != null && PocketPrefs.animationsEnabled(view.getContext())
                 && (android.os.Build.VERSION.SDK_INT < 26

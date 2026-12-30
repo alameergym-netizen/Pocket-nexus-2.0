@@ -3,7 +3,6 @@ package com.limelight.pocket.ui;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -20,7 +19,7 @@ public class PulseRingsView extends View {
     private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Skin skin;
     private final boolean animated;
-    private final long start = SystemClock.uptimeMillis();
+    private final long start = PocketMotion.now();
     private boolean core = true;
 
     public PulseRingsView(Context context) {
@@ -51,7 +50,7 @@ public class PulseRingsView extends View {
         float cx = getWidth() / 2f;
         float cy = getHeight() / 2f;
         float max = Math.min(cx, cy) - ring.getStrokeWidth();
-        float t = animated ? (SystemClock.uptimeMillis() - start) / 1000f : 0.6f;
+        float t = animated ? (PocketMotion.now() - start) / 1000f : 0.6f;
         for (int i = 0; i < RINGS; i++) {
             float p = ((t / PERIOD) + i / (float) RINGS) % 1f;
             float eased = 1 - (1 - p) * (1 - p);

@@ -10,7 +10,6 @@ import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.view.HapticFeedbackConstants;
@@ -327,7 +326,7 @@ public final class KeyboardView extends View {
 
     /** After a letter: a one-time shift goes back off. */
     public void typed() {
-        lastTyped = SystemClock.uptimeMillis();
+        lastTyped = PocketMotion.now();
         Key k = selected();
         if (animations && laidOut && k != null && k.type == CHAR) {
             flyText = k.label;
@@ -452,7 +451,7 @@ public final class KeyboardView extends View {
     }
 
     private void changedPage() {
-        pageChangedAt = animations ? SystemClock.uptimeMillis() : 0;
+        pageChangedAt = animations ? PocketMotion.now() : 0;
         Key k = selected();
         pageFromX = laidOut && k != null ? k.r.centerX() : panel.centerX();
     }
@@ -473,7 +472,7 @@ public final class KeyboardView extends View {
         this.before = before != null ? before : "";
         this.after = after != null ? after : "";
         this.hasText = hasField;
-        lastTyped = SystemClock.uptimeMillis();
+        lastTyped = PocketMotion.now();
         invalidate();
     }
 
@@ -654,7 +653,7 @@ public final class KeyboardView extends View {
 
     private void press(Key k) {
         if (k != null) {
-            k.pressedAt = SystemClock.uptimeMillis();
+            k.pressedAt = PocketMotion.now();
         }
         haptic(true);
         postInvalidateOnAnimation();
@@ -872,7 +871,7 @@ public final class KeyboardView extends View {
             layoutKeys();
         }
         makeFaces();
-        long now = SystemClock.uptimeMillis();
+        long now = PocketMotion.now();
         Key sel = selected();
         if (!litSet && sel != null) {
             lit.set(sel.r);

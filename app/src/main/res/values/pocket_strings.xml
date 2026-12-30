@@ -239,7 +239,7 @@
     <string name="pocket_battery_saver_on">Battery %1$d%% · streaming at 720p to save power</string>
     <string name="pocket_set_button_test">Button tester</string>
     <string name="pocket_set_button_test_sub">See what each button sends: M1, M2, Home, Back…</string>
-    <string name="pocket_button_test_help">Press any button. Volume stays normal. Press B twice to leave.</string>
+    <string name="pocket_button_test_help">Press any button and lean the sticks: a number left in amber is a stick that rests off the middle.</string>
     <string name="pocket_button_test_waiting">Press a button…</string>
     <string name="pocket_button_test_exit">Press twice to exit</string>
     <string name="pocket_button_test_via_service">Seen by the accessibility service (Home works while streaming)</string>
@@ -1530,4 +1530,5 @@
     <string name="pocket_menu_this_game">This game</string>
     <string name="pocket_menu_shortcuts">Shortcuts</string>
     <string name="pocket_menu_all_games">All the games</string>
+    <string name="pocket_button_test_none">What you press is listed here</string>
 </resources>

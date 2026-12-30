@@ -652,7 +652,7 @@ public class LaunchOverlay extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas c) {
-            long now = SystemClock.uptimeMillis();
+            long now = PocketMotion.now();
             if (born == 0) {
                 born = now;
             }
@@ -792,7 +792,7 @@ public class LaunchOverlay extends FrameLayout {
             if (w <= 0 || h <= 0) {
                 return;
             }
-            long now = SystemClock.uptimeMillis();
+            long now = PocketMotion.now();
             if (born == 0) {
                 born = now;
             }

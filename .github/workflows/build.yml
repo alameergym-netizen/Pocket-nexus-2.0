@@ -181,7 +181,7 @@ jobs:
           "$RUNNER_TEMP/pillow/bin/python" .github/tests/look.py "$RUNNER_TEMP/look"
 
   # Every tested build of streaming-focus becomes the "dev" pre-release: the Dev app finds it by
-  # itself (Settings → Updates installs it). Only builds signed with the lasting key are published.
+  # itself (Settings → System → Updates installs it). Only builds signed with the lasting key are published.
   publish-dev:
     needs: debug
     if: >-
@@ -220,7 +220,7 @@ jobs:
             echo
             if [ -n "$title" ]; then echo "Latest change: $title"; echo; fi
             echo "It installs over Artemis Pocket (com.artemispocket) and keeps its PCs, pairing and settings."
-            echo "Once installed, it finds the next build by itself: Settings → Updates."
+            echo "Once installed, it finds the next build by itself: Settings → System → Updates."
           } > notes.md
           gh release delete dev --yes --cleanup-tag || true
           gh release create dev "PocketNexus2-$sha.apk" --prerelease --target "$GITHUB_SHA" \

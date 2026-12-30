@@ -5,7 +5,6 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -43,7 +42,7 @@ public final class CoachMark extends FrameLayout {
     private final int[] self = new int[2];
     private final LinearLayout card;
     private final float radius;
-    private final long shownAt = SystemClock.uptimeMillis();
+    private final long shownAt = PocketMotion.now();
     private long leftAt = -1;
     private Runnable onClosed;
     private boolean placed;
@@ -126,7 +125,7 @@ public final class CoachMark extends FrameLayout {
         if (leftAt >= 0) {
             return;
         }
-        leftAt = SystemClock.uptimeMillis();
+        leftAt = PocketMotion.now();
         PocketSounds.play(getContext(), PocketSounds.CLOSE);
         card.animate().cancel();
         if (animated()) {
@@ -215,7 +214,7 @@ public final class CoachMark extends FrameLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        long now = SystemClock.uptimeMillis();
+        long now = PocketMotion.now();
         boolean anim = animated();
         float in = anim ? PocketUi.EASE.getInterpolation(Math.min(1f, (now - shownAt) / 420f)) : 1f;
         float out = leftAt < 0 ? 0f : (anim ? Math.min(1f, (now - leftAt) / 200f) : 1f);

@@ -9,7 +9,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
-import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -102,7 +101,7 @@ public class AuroraView extends View {
         gridLines.setStyle(Paint.Style.STROKE);
         setKind(com.limelight.pocket.PocketPrefs.backdrop(getContext()));
         setSkin(Skin.of(getContext()));
-        startMs = SystemClock.uptimeMillis() - (long) (Math.random() * 60000);
+        startMs = PocketMotion.now() - (long) (Math.random() * 60000);
         setWillNotDraw(false);
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -485,7 +484,7 @@ public class AuroraView extends View {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        startMs = SystemClock.uptimeMillis() - (long) (Math.random() * 60000);
+        startMs = PocketMotion.now() - (long) (Math.random() * 60000);
     }
 
     @Override
@@ -510,7 +509,7 @@ public class AuroraView extends View {
         if (pureBlack || glowA.getShader() == null) {
             return;
         }
-        double t = drifting ? (SystemClock.uptimeMillis() - startMs) / 1000.0 : 0;
+        double t = drifting ? (PocketMotion.now() - startMs) / 1000.0 : 0;
         // Slow, unrelated periods so the light never visibly loops
         // The main light blooms top right (behind where a game's key art sits, away from the
         // hero text on the left); a second, deeper one rises from the lower right

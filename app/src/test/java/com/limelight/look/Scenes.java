@@ -18,6 +18,9 @@ import android.graphics.Shader;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -220,8 +223,9 @@ public final class Scenes {
         s.add(new Scene("themes", false, 600, kit -> kit.start(ThemesActivity.class, null).getWindow()));
         s.add(new Scene("themes_other", false, 700, kit -> {
             Activity a = kit.start(ThemesActivity.class, null);
-            if (a.getCurrentFocus() == null) {
-                a.getWindow().getDecorView().restoreDefaultFocus();
+            // (a screen opened with a button puts its focus back once the window has it)
+            for (int i = 0; i < 20 && a.getCurrentFocus() == null; i++) {
+                kit.run(32);
             }
             View first = a.getCurrentFocus();
             for (int i = 0; i < 4; i++) {
@@ -234,8 +238,9 @@ public final class Scenes {
             }
             if (explain && (first == null || a.getCurrentFocus() == first)) {
                 throw new IllegalStateException("The focus stayed on " + first + ", to its right is "
-                        + (first != null ? first.focusSearch(View.FOCUS_RIGHT) : null) + ", touch mode "
-                        + a.getWindow().getDecorView().isInTouchMode());
+                        + (first != null ? first.focusSearch(View.FOCUS_RIGHT) : null) + ", now it is on "
+                        + a.getCurrentFocus() + ", touch mode " + a.getWindow().getDecorView().isInTouchMode()
+                        + ", window focus " + a.hasWindowFocus());
             }
             return a.getWindow();
         }));
@@ -248,7 +253,23 @@ public final class Scenes {
             playedLately(kit.app);
             return kit.start(PlayStatsActivity.class, null).getWindow();
         }));
-        s.add(new Scene("button_test", false, 400, kit -> kit.start(ButtonTestActivity.class, null).getWindow()));
+        s.add(new Scene("button_test", false, 400, kit -> {
+            Activity a = kit.start(ButtonTestActivity.class, null);
+            for (int key : new int[]{KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_X}) {
+                a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+                a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+            }
+            // A held, the left stick leaning, R2 half way
+            a.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BUTTON_A));
+            MotionEvent.PointerProperties[] who = {new MotionEvent.PointerProperties()};
+            MotionEvent.PointerCoords[] where = {new MotionEvent.PointerCoords()};
+            where[0].setAxisValue(MotionEvent.AXIS_X, 0.7f);
+            where[0].setAxisValue(MotionEvent.AXIS_Y, -0.5f);
+            where[0].setAxisValue(MotionEvent.AXIS_RTRIGGER, 0.6f);
+            a.dispatchGenericMotionEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_MOVE, 1, who, where, 0, 0,
+                    1f, 1f, 0, 0, InputDevice.SOURCE_JOYSTICK, 0));
+            return a.getWindow();
+        }));
         s.add(new Scene("macro", false, 400, kit -> kit.start(MacroRecordActivity.class, null).getWindow()));
         s.add(new Scene("radial_editor", false, 400, kit -> kit.start(RadialEditorActivity.class, null).getWindow()));
         return s;

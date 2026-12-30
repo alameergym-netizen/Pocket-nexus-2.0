@@ -6,7 +6,6 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -87,7 +86,7 @@ public class PocketSlider extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        long now = SystemClock.uptimeMillis();
+        long now = PocketMotion.now();
         float dt = lastFrame == 0 ? 0.016f : Math.min(0.05f, (now - lastFrame) / 1000f);
         lastFrame = now;
         boolean moving = shown.step(dt);

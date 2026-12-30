@@ -6,7 +6,6 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Shader;
-import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -124,7 +123,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
         }
         w.value -= 5 * d;
         h.value -= 5 * d;
-        sheenStart = SystemClock.uptimeMillis();
+        sheenStart = PocketMotion.now();
         sheenDone = false;
         list.invalidate();
     }
@@ -236,7 +235,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
             }
             int pos = parent.getChildAdapterPosition(focused);
             if (pos != lastFocusedPos || lockOn) {
-                focusChangedAt = SystemClock.uptimeMillis();
+                focusChangedAt = PocketMotion.now();
                 sheenStart = -1;
                 sheenDone = false;
                 refreshAccent();
@@ -275,7 +274,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
 
         // A sheen sweeps over the card once you rest on it
         if (rowFocused && anim && !lines) {
-            long t = SystemClock.uptimeMillis();
+            long t = PocketMotion.now();
             if (sheenStart < 0 && !sheenDone && t - focusChangedAt > 280) {
                 sheenStart = t;
             }

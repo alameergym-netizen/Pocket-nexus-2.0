@@ -12,7 +12,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -997,7 +996,7 @@ public class OnboardingActivity extends ConsoleActivity {
         private final Path tick = new Path();
         private final Path piece = new Path();
         private final RectF oval = new RectF();
-        private final long start = SystemClock.uptimeMillis();
+        private final long start = PocketMotion.now();
         private final boolean animated;
         private final Skin skin;
         private PathMeasure measure;
@@ -1031,7 +1030,7 @@ public class OnboardingActivity extends ConsoleActivity {
             if (measure == null) {
                 return;
             }
-            float t = animated ? (SystemClock.uptimeMillis() - start - 250) / 1000f : 2f;
+            float t = animated ? (PocketMotion.now() - start - 250) / 1000f : 2f;
             float ring = Math.max(0f, Math.min(1f, t / 0.55f));
             float check = Math.max(0f, Math.min(1f, (t - 0.45f) / 0.35f));
             ring = 1 - (1 - ring) * (1 - ring) * (1 - ring);

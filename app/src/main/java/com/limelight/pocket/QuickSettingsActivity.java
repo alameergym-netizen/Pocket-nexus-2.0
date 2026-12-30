@@ -190,7 +190,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
             rail.addView(tab);
             tabs.add(tab);
         }
-        rail.setMost(dp(TAB_NAMES.length * 40 + 30));
+        rail.setMost(dp(TAB_NAMES.length * 40 + 30) + rail.getPaddingTop() + rail.getPaddingBottom());
 
         // Each section's rows on a card of glass, and one light that glides between the rows (and
         // one between the categories) as focus moves

@@ -9,7 +9,6 @@ import android.graphics.PixelFormat;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.AttributeSet;
 import android.util.TypedValue;
@@ -501,7 +500,7 @@ public final class SettingDetails extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            long now = SystemClock.uptimeMillis();
+            long now = PocketMotion.now();
             float dt = last == 0 ? 0.016f : Math.min(0.05f, (now - last) / 1000f);
             last = now;
             boolean moving = at.step(dt);

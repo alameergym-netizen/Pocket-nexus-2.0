@@ -107,29 +107,33 @@
             android:layout_height="0dp"
             android:layout_weight="1"
             android:orientation="horizontal"
-            android:clipChildren="false"
             android:paddingStart="6dp"
-            android:paddingTop="8dp"
+            android:paddingTop="3dp"
             android:paddingEnd="16dp">
 
-            <!-- The categories: they share the height, so all of them always show (the light round the
-                 one you are on needs a little of the edge) -->
+            <!-- The categories: they share the height, so all of them always show. Their edge and the
+                 rows' (5dp) is for the light round the one you are on -->
             <com.limelight.pocket.ui.RailLayout
                 android:id="@+id/pocketTabs"
-                android:layout_width="152dp"
+                android:layout_width="162dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="10dp"
-                android:layout_marginBottom="4dp"
+                android:layout_marginStart="5dp"
                 android:clipChildren="false"
-                android:clipToPadding="false" />
+                android:clipToPadding="false"
+                android:paddingStart="5dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="5dp" />
 
             <ScrollView
                 android:id="@+id/pocketRowsScroll"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="10dp"
+                android:layout_marginTop="5dp"
                 android:layout_weight="1"
                 android:clipToPadding="false"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
                 android:fadingEdgeLength="22dp"
                 android:requiresFadingEdge="vertical"
                 android:scrollbars="none">
@@ -148,7 +152,8 @@
                 android:id="@+id/pocketDetails"
                 android:layout_width="206dp"
                 android:layout_height="match_parent"
-                android:layout_marginStart="10dp"
+                android:layout_marginStart="5dp"
+                android:layout_marginTop="5dp"
                 android:layout_marginBottom="4dp"
                 android:tag="glass_panel" />
         </LinearLayout>
