@@ -58,6 +58,22 @@ public class RadialEditorActivity extends ConsoleActivity {
 
         ring = new RadialMenuView(this);
         ring.setRingScale(ButtonActions.ringScale(this));
+        ring.setTouchActions(new RadialMenuView.TouchActions() {
+            @Override
+            public void choose() {
+                edit();
+            }
+
+            @Override
+            public void turn(int direction) {
+                RadialEditorActivity.this.turn(direction);
+            }
+
+            @Override
+            public void close() {
+                // Off the ring: nothing, the editor stays (B or Back leaves it)
+            }
+        });
         root.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout head = new LinearLayout(this);

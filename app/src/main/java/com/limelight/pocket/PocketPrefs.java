@@ -784,7 +784,9 @@ public final class PocketPrefs {
     public static final String TIP_PCS = "pcs";
     public static final String TIP_GAMES = "games";
     public static final String TIP_STREAM = "stream";
-    private static final String[] TIPS = {TIP_PCS, TIP_GAMES, TIP_STREAM};
+    /** The radial menu after its update: let go to choose, L1 / R1 for pages, touch. */
+    public static final String TIP_RADIAL = "radial2";
+    private static final String[] TIPS = {TIP_PCS, TIP_GAMES, TIP_STREAM, TIP_RADIAL};
     private static final String KEY_TIP_PREFIX = "pocket_tip_seen_";
 
     /** The first boot setup still has to run (fresh installs only, or asked for in Settings). */

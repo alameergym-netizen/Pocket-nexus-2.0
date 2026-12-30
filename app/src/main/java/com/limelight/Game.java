@@ -394,6 +394,27 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private int radialPage;
     /** A slice was pressed again and again with A this time (volume): letting go just closes. */
     private boolean radialRepeated;
+    /** A held on a slice to press again (volume): it goes on repeating until A comes up. */
+    private boolean radialRepeating;
+    private static final long RADIAL_REPEAT_FIRST_MS = 380;
+    private static final long RADIAL_REPEAT_MS = 130;
+    private final Runnable radialRepeater = new Runnable() {
+        @Override
+        public void run() {
+            if (!radialRepeating || radialMenu == null || !radialMenu.isShowing()) {
+                radialRepeating = false;
+                return;
+            }
+            PocketAction a = radialMenu.getSelectedAction();
+            if (a == null || !a.repeats()) {
+                radialRepeating = false;
+                return;
+            }
+            radialMenu.repeatPulse();
+            performPocketAction(a, -1, true);
+            timerHandler.postDelayed(this, RADIAL_REPEAT_MS);
+        }
+    };
     private final java.util.HashSet<Integer> radialConsumedKeys = new java.util.HashSet<>();
     private String pocketBackKey = PocketPrefs.KEY_AUTO;
     private String pocketHomeKey = PocketPrefs.KEY_AUTO;
@@ -2672,6 +2693,22 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
 
         ViewGroup content = findViewById(android.R.id.content);
         radialMenu = new RadialMenuView(this);
+        radialMenu.setTouchActions(new RadialMenuView.TouchActions() {
+            @Override
+            public void choose() {
+                chooseRadial(false);
+            }
+
+            @Override
+            public void turn(int direction) {
+                turnRadialPage(direction);
+            }
+
+            @Override
+            public void close() {
+                closeRadial();
+            }
+        });
         content.addView(radialMenu, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -3681,6 +3718,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     pocketGestureLabel(ButtonActions.GESTURE_DOUBLE),
                     pocketGestureLabel(ButtonActions.GESTURE_HOLD));
             timerHandler.postDelayed(() -> showPocketToast(tip, true, 6500), pocketWarned24 ? 8000 : 1800);
+            // That covers the radial menu as well
+            PocketPrefs.markTipSeen(this, PocketPrefs.TIP_RADIAL);
+        }
+        else if (!PocketPrefs.tipSeen(this, PocketPrefs.TIP_RADIAL) && !PocketPrefs.onboardingPending(this)
+                && ButtonActions.get(this, ButtonActions.BUTTON_BACK, ButtonActions.GESTURE_HOLD) == PocketAction.RADIAL) {
+            // After the update: the radial menu works a little differently now, said once
+            PocketPrefs.markTipSeen(this, PocketPrefs.TIP_RADIAL);
+            timerHandler.postDelayed(() -> showPocketToast(getString(R.string.pocket_tip_radial), true, 6500),
+                    pocketWarned24 ? 8000 : 2200);
         }
         if (pocketFrameGen) {
             showPocketToast(getString(R.string.pocket_framegen_toast, Math.round(prefConfig.fps),
@@ -4420,9 +4466,17 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         pocketFrost.start();
     }
 
+    private void stopRadialRepeat() {
+        radialRepeating = false;
+        if (timerHandler != null) {
+            timerHandler.removeCallbacks(radialRepeater);
+        }
+    }
+
     /** confirmed: a slot was chosen (it flashes and the ring opens out), else it just closes. */
     private void closeRadial(boolean confirmed) {
         radialHeldBy = -1;
+        stopRadialRepeat();
         if (radialMenu != null) {
             if (confirmed) {
                 radialMenu.confirm();
@@ -4469,10 +4523,13 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         if (chosen != null && chosen.repeats()) {
             if (byA) {
-                // Stays open: A again for more, B (or letting go) closes
+                // Stays open: A again (or held) for more, B or letting go closes
                 radialRepeated = true;
                 radialMenu.pulse();
                 performPocketAction(chosen, -1, true);
+                stopRadialRepeat();
+                radialRepeating = true;
+                timerHandler.postDelayed(radialRepeater, RADIAL_REPEAT_FIRST_MS);
                 return;
             }
             if (radialRepeated) {
@@ -4524,9 +4581,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     radialMenu.onDirection(6);
                     break;
                 case KeyEvent.KEYCODE_BUTTON_L1:
+                    stopRadialRepeat();
                     turnRadialPage(-1);
                     break;
                 case KeyEvent.KEYCODE_BUTTON_R1:
+                    stopRadialRepeat();
                     turnRadialPage(1);
                     break;
                 default:
@@ -4535,6 +4594,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return true;
         }
         radialConsumedKeys.remove(keyCode);
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_DPAD_CENTER
+                || keyCode == KeyEvent.KEYCODE_ENTER) {
+            stopRadialRepeat();
+        }
         return true;
     }
 

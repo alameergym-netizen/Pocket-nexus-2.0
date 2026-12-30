@@ -1191,7 +1191,8 @@
     <string name="pocket_radial_page_game">Game</string>
     <string name="pocket_radial_page_media">Media</string>
     <string name="pocket_radial_confirm">Press A again</string>
-    <string name="pocket_radial_repeat">A to repeat</string>
+    <string name="pocket_radial_repeat">Press or hold A to repeat</string>
+    <string name="pocket_tip_radial">Radial menu: hold Back, point at a slice, let go to choose · L1 / R1 turn pages · touch works too</string>
     <string name="pocket_radial_arming">Keep pointing to confirm</string>
     <string name="pocket_radial_armed">Ready: let go</string>
     <string name="pocket_radial_keep_pointing">%1$s: keep pointing at it until it fills red, then let go</string>

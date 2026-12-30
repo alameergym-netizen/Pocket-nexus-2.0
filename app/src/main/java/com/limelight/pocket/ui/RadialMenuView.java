@@ -13,6 +13,7 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.text.TextPaint;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -65,6 +66,20 @@ public class RadialMenuView extends FrameLayout {
     private String[] oldIcons = new String[0];
     private String[] oldLabels = new String[0];
     private boolean[] oldEmpty = new boolean[0];
+
+    /** What a finger on the ring does: lifted on a slice, on a page chip, or off the ring. */
+    public interface TouchActions {
+        void choose();
+
+        void turn(int direction);
+
+        void close();
+    }
+
+    private TouchActions touchActions;
+    /** The page chip the finger went down on (-1 / +1), or 0. */
+    private int touchSide;
+    private boolean touchOnSlice;
 
     public RadialMenuView(Context context) {
         super(context);
@@ -201,6 +216,72 @@ public class RadialMenuView extends FrameLayout {
         return page;
     }
 
+    public void setTouchActions(TouchActions actions) {
+        touchActions = actions;
+    }
+
+    /**
+     * A finger works like the stick: slide over the slices, lift on one to choose it (one that
+     * ends the game has to fill red first). Tap L1 / R1 beside the ring to turn the page; lift
+     * anywhere else and it closes.
+     */
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (!showing) {
+            return false; // fading out: the stream under it can have the touch
+        }
+        if (touchActions == null) {
+            return true;
+        }
+        float x = event.getX();
+        float y = event.getY();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touchSide = ring.sideAt(x, y);
+                touchOnSlice = touchSide == 0 && pointAt(x, y);
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (touchSide == 0) {
+                    touchOnSlice = pointAt(x, y);
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+                if (touchSide != 0) {
+                    if (ring.sideAt(x, y) == touchSide) {
+                        touchActions.turn(touchSide);
+                    }
+                }
+                else if (touchOnSlice && getSelected() >= 0) {
+                    touchActions.choose();
+                }
+                else {
+                    touchActions.close();
+                }
+                touchSide = 0;
+                touchOnSlice = false;
+                return true;
+            case MotionEvent.ACTION_CANCEL:
+                touchSide = 0;
+                touchOnSlice = false;
+                return true;
+            default:
+                return true;
+        }
+    }
+
+    /** Points the ring at a finger; true if it is over a slice. */
+    private boolean pointAt(float x, float y) {
+        float dx = x - getWidth() / 2f;
+        float dy = y - getHeight() / 2f;
+        float r = (float) Math.hypot(dx, dy);
+        float outer = ring.outerRadius();
+        if (icons.length == 0 || r < outer * 0.46f * 0.7f || r > outer + 36 * getResources().getDisplayMetrics().density) {
+            return false;
+        }
+        onStick(dx / r, dy / r);
+        return true;
+    }
+
     /** The ring's size: 1 as designed, a little smaller or larger as set in Settings. */
     public void setRingScale(float scale) {
         ringScale = Math.max(0.7f, Math.min(1.2f, scale));
@@ -281,6 +362,15 @@ public class RadialMenuView extends FrameLayout {
             return;
         }
         PocketSounds.play(getContext(), PocketSounds.RADIAL_SELECT);
+        ring.flash();
+    }
+
+    /** Again while A is held: a lighter flash and tick, so a run of them doesn't buzz. */
+    public void repeatPulse() {
+        if (!showing || getSelected() < 0) {
+            return;
+        }
+        PocketSounds.play(getContext(), PocketSounds.RADIAL_TICK);
         ring.flash();
     }
 
@@ -547,6 +637,27 @@ public class RadialMenuView extends FrameLayout {
         void collapse() {
             open.target = 0.7f;
             invalidate();
+        }
+
+        /** The outer edge of the ring when it is open. */
+        float outerRadius() {
+            return Math.min(getWidth(), getHeight()) * 0.40f * ringScale;
+        }
+
+        /** -1 / +1 when (x, y) is on the L1 / R1 chip beside the ring, else 0. */
+        int sideAt(float x, float y) {
+            if (pageCount() <= 1 || Math.abs(y - getHeight() / 2f) > 34 * d) {
+                return 0;
+            }
+            float cx = getWidth() / 2f;
+            float off = outerRadius() + 58 * d;
+            if (Math.abs(x - (cx - off)) <= 44 * d && neighbour(-1) >= 0) {
+                return -1;
+            }
+            if (Math.abs(x - (cx + off)) <= 44 * d && neighbour(1) >= 0) {
+                return 1;
+            }
+            return 0;
         }
 
         private int pageCount() {
