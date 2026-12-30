@@ -2157,6 +2157,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (instance == this && !isFinishing() && connected && !quitOnStop && !pocketSwitching && PocketPrefs.seamlessResume(this)) {
             ResumeTicket.arm(this, ResumeTicket.REASON_SUSPEND, 0, 0, -1);
         }
+        if (isFinishing() && pocketSessionStartMs > 0) {
+            // The end of the session: a card on the screen this goes back to
+            long secs = (android.os.SystemClock.elapsedRealtime() - pocketSessionStartMs) / 1000;
+            int pct = pocketBatteryPercent();
+            int used = pocketSessionBattery >= 0 && pct >= 0 ? pocketSessionBattery - pct : 0;
+            int avg = pocketFpsSamples >= 5 ? Math.round(pocketFpsSum / pocketFpsSamples) : 0;
+            com.limelight.pocket.SessionSummary.ended(getIntent().getStringExtra(EXTRA_APP_NAME), secs, avg, used);
+        }
         pocketRecordPlaytime();
         pocketMic.stop();
         com.limelight.pocket.StreamNotifications.setListener(null);

@@ -819,6 +819,10 @@
     <string name="pocket_pclib_search_hint">Game name</string>
     <string name="pocket_pclib_search_none">No game called \u201c%1$s\u201d here. X searches again</string>
     <string name="pocket_launch_tip">TIP</string>
+    <string name="pocket_session_title">Session</string>
+    <string name="pocket_session_title_named">Session  \u00b7  %1$s</string>
+    <string name="pocket_session_fps">%1$d FPS on average</string>
+    <string name="pocket_session_battery">Battery \u2212%1$d%%</string>
     <string name="pocket_launch_slow">Taking longer than usual. Check that Apollo is running on the PC and the PC is awake. B cancels</string>
     <string name="pocket_pclib_order_playtime">Most played</string>
     <string name="pocket_lib_search_help">Part of its name is enough. The same search again goes to the next game</string>

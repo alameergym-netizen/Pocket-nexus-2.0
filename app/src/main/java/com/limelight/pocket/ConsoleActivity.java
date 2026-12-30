@@ -464,6 +464,12 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         PocketMusic.screenShown(this);
         // Just switched layout: which one it is now
         getWindow().getDecorView().post(() -> com.limelight.pocket.ui.Layouts.showPendingChip(this));
+        // Back from a game: how the session went
+        getWindow().getDecorView().postDelayed(() -> {
+            if (!isFinishing() && hasWindowFocus()) {
+                SessionSummary.showIfWaiting(this);
+            }
+        }, 600);
         if ((createdWithScale != 0 && createdWithScale != PocketPrefs.uiScalePercent(this))
                 || (createdWithLook != null && !createdWithLook.equals(lookSignature()))) {
             // Interface size or look changed (settings, first boot setup): rebuild this screen
