@@ -100,4 +100,22 @@ public class KeyboardLayoutTest {
         v.nudge(0f, 100000f);
         assertEquals("never lower than its usual spot", home.top, v.panelRect().top, 0.5f);
     }
+
+    @Test
+    public void aFingerOnTheTopDragsTheKeyboard() {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        KeyboardView v = new KeyboardView(c, k -> { });
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(2000, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.AT_MOST));
+        v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+        android.graphics.RectF home = v.panelRect();
+        float x = home.centerX();
+        float y = home.top + 4;
+        v.onTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, x, y, 0));
+        v.onTouchEvent(android.view.MotionEvent.obtain(0, 10, android.view.MotionEvent.ACTION_MOVE, x - 50, y - 80, 0));
+        v.onTouchEvent(android.view.MotionEvent.obtain(0, 20, android.view.MotionEvent.ACTION_UP, x - 50, y - 80, 0));
+        android.graphics.RectF moved = v.panelRect();
+        assertEquals(home.left - 50, moved.left, 0.5f);
+        assertEquals(home.top - 80, moved.top, 0.5f);
+    }
 }

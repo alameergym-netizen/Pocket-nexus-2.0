@@ -26,7 +26,47 @@ import com.limelight.utils.ServerHelper;
  */
 public final class HomeShortcut {
 
+    /** A PC game's shortcut: what the PC helper starts it with, its name and its page id. */
+    public static final String EXTRA_COMMAND = "pocket.home.pcCommand";
+    public static final String EXTRA_GAME = "pocket.home.pcGame";
+    public static final String EXTRA_PAGE = "pocket.home.pcPage";
+
     private HomeShortcut() {
+    }
+
+    /**
+     * A PC game with no Apollo entry (Steam, Epic, GOG): the shortcut opens the PC's library,
+     * which starts Apollo's Desktop and has the PC helper start the game on it.
+     */
+    public static boolean addPcGame(Activity a, String uuid, String pcName, String name, String command,
+                                    int pageId, Bitmap art) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || uuid == null || command == null) {
+            return false;
+        }
+        try {
+            ShortcutManager sm = a.getSystemService(ShortcutManager.class);
+            if (sm == null || !sm.isRequestPinShortcutSupported()) {
+                return false;
+            }
+            android.content.Intent i = new android.content.Intent(a, com.limelight.ShortcutTrampoline.class);
+            i.putExtra(com.limelight.AppView.NAME_EXTRA, pcName);
+            i.putExtra(com.limelight.AppView.UUID_EXTRA, uuid);
+            i.putExtra(EXTRA_COMMAND, command);
+            i.putExtra(EXTRA_GAME, name);
+            i.putExtra(EXTRA_PAGE, pageId);
+            i.setAction(android.content.Intent.ACTION_DEFAULT);
+            Bitmap square = art != null ? square(art, 256) : null;
+            Icon icon = square != null ? Icon.createWithBitmap(square) : Icon.createWithResource(a, R.mipmap.ic_pc_scut);
+            ShortcutInfo info = new ShortcutInfo.Builder(a, "pclib:" + uuid + ":" + command)
+                    .setIntent(i)
+                    .setShortLabel(name)
+                    .setLongLabel(pcName != null && !pcName.isEmpty() ? name + " (" + pcName + ")" : name)
+                    .setIcon(icon)
+                    .build();
+            return sm.requestPinShortcut(info, null);
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Asks the home screen to take the game; false when it doesn't take shortcuts. */

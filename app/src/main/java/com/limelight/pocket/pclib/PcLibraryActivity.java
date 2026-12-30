@@ -743,6 +743,16 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                         Toast.LENGTH_LONG).show();
             }));
         }
+        else if (g.isInstalled()) {
+            // Not in Apollo: the shortcut starts it through Desktop, as Play here does
+            items.add(StreamMenuView.Item.action(getString(R.string.pocket_home_shortcut), () -> {
+                hideConsolePanel();
+                boolean asked = com.limelight.pocket.HomeShortcut.addPcGame(this, uuid, pcName, shownName(g),
+                        g.launchCommand(), pageId(g), com.limelight.pocket.HomeShortcut.artIn(itemView));
+                Toast.makeText(this, asked ? R.string.pocket_home_shortcut_asked : R.string.pocket_home_shortcut_unsupported,
+                        Toast.LENGTH_LONG).show();
+            }));
+        }
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_art_change), () -> {
             hideConsolePanel();
             com.limelight.pocket.ArtPickerActivity.open(this, uuid, pageId(g), shownName(g));

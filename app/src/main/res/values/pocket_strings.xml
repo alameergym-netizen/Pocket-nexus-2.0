@@ -1219,7 +1219,7 @@
     <string name="pocket_kb_h_move">Move</string>
     <string name="pocket_kb_h_home">Back in place</string>
     <string name="pocket_kb_position">Keyboard position</string>
-    <string name="pocket_kb_position_sub">Where the keyboard sits. While typing, the right stick moves it anywhere and R3 brings it back here</string>
+    <string name="pocket_kb_position_sub">Where the keyboard sits. While typing, the right stick (or a finger on its top) moves it anywhere, and R3 brings it back here</string>
     <string name="pocket_kb_pos_middle">Middle</string>
     <string name="pocket_kb_pos_left">Left</string>
     <string name="pocket_kb_pos_right">Right</string>

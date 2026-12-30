@@ -192,7 +192,9 @@ public class ShortcutTrampoline extends AppCompatActivity {
                     list.setClass(this, AppView.class);
                     list.removeExtra(com.limelight.pocket.pclib.PcLaunchTicket.EXTRA_TOKEN);
                     intentStack.add(list);
-                    if (details.runningGameId != 0) {
+                    // (A PC game's shortcut starts its own game: the library asks about the running one)
+                    if (details.runningGameId != 0
+                            && getIntent().getStringExtra(com.limelight.pocket.HomeShortcut.EXTRA_COMMAND) == null) {
                         intentStack.add(ServerHelper.createStartIntent(this,
                                 new NvApp(null, null, details.runningGameId, false),
                                 details, localBinder, prefConfig.useVirtualDisplay));

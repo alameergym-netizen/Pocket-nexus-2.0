@@ -792,8 +792,49 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
                         appCarousel.post(AppView.this::focusInitialGame);
                     }
                 }
+                pocketRunShortcutGame();
             }
         });
+    }
+
+    private boolean pocketShortcutGameStarted;
+
+    /**
+     * A PC game's home screen shortcut opened this screen: once the PC's games are known, it
+     * starts on Apollo's Desktop and the PC helper starts the game there (as the PC library does).
+     */
+    private void pocketRunShortcutGame() {
+        String command = getIntent().getStringExtra(com.limelight.pocket.HomeShortcut.EXTRA_COMMAND);
+        if (command == null || pocketShortcutGameStarted || isFinishing() || computer == null
+                || appGridAdapter == null || appGridAdapter.getCount() == 0) {
+            return;
+        }
+        pocketShortcutGameStarted = true;
+        getIntent().removeExtra(com.limelight.pocket.HomeShortcut.EXTRA_COMMAND);
+        String game = getIntent().getStringExtra(com.limelight.pocket.HomeShortcut.EXTRA_GAME);
+        int page = getIntent().getIntExtra(com.limelight.pocket.HomeShortcut.EXTRA_PAGE, 0);
+        NvApp desktop = null;
+        for (int i = 0; i < appGridAdapter.getCount() && desktop == null; i++) {
+            NvApp a = ((AppObject) appGridAdapter.getItem(i)).app;
+            if ("desktop".equals(com.limelight.pocket.pclib.PcGame.normalize(a.getAppName()))) {
+                desktop = a;
+            }
+        }
+        if (desktop == null) {
+            desktop = com.limelight.pocket.pclib.PcLibrary.desktopApp(this, uuidString);
+        }
+        if (desktop == null) {
+            Toast.makeText(this, R.string.pocket_pclib_no_desktop, Toast.LENGTH_LONG).show();
+            return;
+        }
+        com.limelight.pocket.core.HorizonLaunchRequests.shared().begin(
+                com.limelight.pocket.core.HorizonLaunchTarget.pcLibrary(uuidString, page, command),
+                android.os.SystemClock.elapsedRealtime());
+        String token = com.limelight.pocket.pclib.PcLaunchTicket.arm(uuidString, desktop.getAppId(), command,
+                game != null ? game : "", page);
+        if (token != null) {
+            pocketStartAppId(desktop.getAppId(), token);
+        }
     }
 
     // ---- Console carousel ------------------------------------------------------------

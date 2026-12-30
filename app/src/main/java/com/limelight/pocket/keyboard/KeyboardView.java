@@ -160,6 +160,10 @@ public final class KeyboardView extends View {
     /** Being moved now: its rim lights up. */
     private boolean moving;
     private ValueAnimator homeAnim;
+    /** A finger on the grip, moving the panel. */
+    private boolean dragging;
+    private float dragX;
+    private float dragY;
     private boolean haptics = true;
     private boolean animations = true;
 
@@ -1167,6 +1171,33 @@ public final class KeyboardView extends View {
     public boolean onTouchEvent(MotionEvent e) {
         float x = e.getX() - offX;
         float y = e.getY() - baseY() - offY;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN && x >= panel.left && x <= panel.right
+                && y >= panel.top && y < keysTop() - 2 * d) {
+            // The grip and the text box at the top: the panel follows the finger
+            dragging = true;
+            dragX = e.getX();
+            dragY = e.getY();
+            setMoving(true);
+            return true;
+        }
+        if (dragging) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                nudge(e.getX() - dragX, e.getY() - dragY);
+                dragX = e.getX();
+                dragY = e.getY();
+            }
+            else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                dragging = false;
+                setMoving(false);
+            }
+            // Android asks again where the panel takes touches
+            requestLayout();
+            if (getRootView() != null) {
+                getRootView().requestLayout();
+            }
+            return true;
+        }
         if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
             pick(x, y);
             return true;
