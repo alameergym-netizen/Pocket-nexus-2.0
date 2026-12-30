@@ -390,6 +390,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private RadialMenuView radialMenu;
     private TextView pocketActionToast;
     private int radialHeldBy = -1;
+    /** The radial menu's page on screen (L1 / R1 turn it). */
+    private int radialPage;
     private final java.util.HashSet<Integer> radialConsumedKeys = new java.util.HashSet<>();
     private String pocketBackKey = PocketPrefs.KEY_AUTO;
     private String pocketHomeKey = PocketPrefs.KEY_AUTO;
@@ -2652,11 +2654,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             @Override
             public void releaseRadialHeld(int button) {
                 if (radialMenu != null && radialMenu.isShowing() && radialHeldBy == button) {
-                    PocketAction chosen = radialMenu.getSelectedAction();
-                    closeRadial(chosen != null);
-                    if (chosen != null) {
-                        performPocketAction(chosen, -1, true);
-                    }
+                    chooseRadial();
                 }
             }
         };
@@ -4025,6 +4023,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private static final short VK_VOLUME_MUTE = 0xAD;
     private static final short VK_VOLUME_DOWN = 0xAE;
     private static final short VK_VOLUME_UP = 0xAF;
+    private static final short VK_MEDIA_NEXT_TRACK = 0xB0;
+    private static final short VK_MEDIA_PREV_TRACK = 0xB1;
+    private static final short VK_E = 0x45;
+    private static final short VK_F5 = 0x74;
+    private static final short VK_F9 = 0x78;
 
     /** Runs one action. button is the physical button (for DEFAULT), or -1 from the radial menu. */
     public void performPocketAction(PocketAction action, int button, boolean feedback) {
@@ -4097,6 +4100,42 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             case DESKTOP:
                 sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_D});
                 break;
+            case TASK_VIEW:
+                sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_TAB});
+                break;
+            case EXPLORER:
+                sendKeys(new short[]{KeyboardTranslator.VK_LWIN, VK_E});
+                break;
+            case WIN_SETTINGS:
+                sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_I});
+                break;
+            case MINIMIZE:
+                sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_DOWN});
+                break;
+            case STEAM_OVERLAY:
+                sendKeys(new short[]{KeyboardTranslator.VK_LSHIFT, KeyboardTranslator.VK_TAB});
+                break;
+            case QUICK_SAVE:
+                sendKeys(new short[]{VK_F5});
+                break;
+            case QUICK_LOAD:
+                sendKeys(new short[]{VK_F9});
+                break;
+            case FULLSCREEN_F11:
+                sendKeys(new short[]{KeyboardTranslator.VK_F11});
+                break;
+            case ENTER:
+                sendKeys(new short[]{KeyboardTranslator.VK_RETURN});
+                break;
+            case COPY:
+                sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_C});
+                break;
+            case PASTE:
+                sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_V});
+                break;
+            case UNDO:
+                sendKeys(new short[]{KeyboardTranslator.VK_LCONTROL, KeyboardTranslator.VK_Z});
+                break;
             case SCREENSHOT:
                 sendKeys(new short[]{KeyboardTranslator.VK_LWIN, KeyboardTranslator.VK_LMENU, VK_SNAPSHOT});
                 break;
@@ -4114,6 +4153,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 break;
             case MUTE:
                 sendKeys(new short[]{VK_VOLUME_MUTE});
+                break;
+            case NEXT_TRACK:
+                sendKeys(new short[]{VK_MEDIA_NEXT_TRACK});
+                break;
+            case PREV_TRACK:
+                sendKeys(new short[]{VK_MEDIA_PREV_TRACK});
                 break;
             case STATS:
                 toggleHUD();
@@ -4165,10 +4210,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (streamMenu != null && streamMenu.isShowing()) {
             streamMenu.hide();
         }
-        PocketAction[] slots = new PocketAction[ButtonActions.RADIAL_SLOTS];
-        for (int i = 0; i < slots.length; i++) {
-            slots[i] = ButtonActions.getRadial(this, i);
-        }
+        // It always opens on its first page, so a flick lands where it always has
+        radialPage = 0;
+        PocketAction[] slots = ButtonActions.radialPage(this, radialPage);
         String time = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date());
         String battery = "";
         Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -4186,6 +4230,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             controllerHandler.releaseAllInputs();
         }
         radialMenu.show(slots, time, battery);
+        radialMenu.setPages(radialPageNames(), radialPage);
         // Frosted glass made from the game picture itself
         pocketStartFrost(streamContainer != null ? streamContainer.getSurfaceView() : null,
                 radialMenu::isShowing, bitmap -> radialMenu.setBackdrop(bitmap));
@@ -4371,6 +4416,41 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
     }
 
+    /** The radial menu's page names, null for an empty page (L1 / R1 pass it). */
+    private String[] radialPageNames() {
+        boolean[] used = ButtonActions.radialPagesUsed(this);
+        String[] names = new String[used.length];
+        for (int p = 0; p < used.length; p++) {
+            names[p] = used[p] ? getString(ButtonActions.radialPageName(p)) : null;
+        }
+        return names;
+    }
+
+    /** L1 / R1 in the radial menu: the page before or after. */
+    private void turnRadialPage(int direction) {
+        int next = ButtonActions.nextRadialPage(radialPage, direction, ButtonActions.radialPagesUsed(this));
+        if (next == radialPage) {
+            return;
+        }
+        radialPage = next;
+        radialMenu.turnPage(ButtonActions.radialPage(this, next), next, direction);
+    }
+
+    /** The slice the player chose: done, unless it ends the game and hasn't asked yet. */
+    private void chooseRadial() {
+        PocketAction chosen = radialMenu.getSelectedAction();
+        if (chosen != null && chosen.asksFirst() && !radialMenu.isArmed()) {
+            // Stays open, no longer held: A again does it, B (or another slice) cancels
+            radialHeldBy = -1;
+            radialMenu.arm();
+            return;
+        }
+        closeRadial(chosen != null);
+        if (chosen != null) {
+            performPocketAction(chosen, -1, true);
+        }
+    }
+
     /** While the radial menu is open, the controller drives it instead of the PC. */
     private boolean handleRadialKey(KeyEvent event, boolean down) {
         if (radialMenu == null || !radialMenu.isShowing()) {
@@ -4388,14 +4468,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             switch (keyCode) {
                 case KeyEvent.KEYCODE_BUTTON_A:
                 case KeyEvent.KEYCODE_DPAD_CENTER:
-                case KeyEvent.KEYCODE_ENTER: {
-                    PocketAction chosen = radialMenu.getSelectedAction();
-                    closeRadial(chosen != null);
-                    if (chosen != null) {
-                        performPocketAction(chosen, -1, true);
-                    }
+                case KeyEvent.KEYCODE_ENTER:
+                    chooseRadial();
                     break;
-                }
                 case KeyEvent.KEYCODE_BUTTON_B:
                 case KeyEvent.KEYCODE_ESCAPE:
                 case KeyEvent.KEYCODE_BACK:
@@ -4414,10 +4489,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     radialMenu.onDirection(6);
                     break;
                 case KeyEvent.KEYCODE_BUTTON_L1:
-                    radialMenu.rotate(-1);
+                    turnRadialPage(-1);
                     break;
                 case KeyEvent.KEYCODE_BUTTON_R1:
-                    radialMenu.rotate(1);
+                    turnRadialPage(1);
                     break;
                 default:
                     break;

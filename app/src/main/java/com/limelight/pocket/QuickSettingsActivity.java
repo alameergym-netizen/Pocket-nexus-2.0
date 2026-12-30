@@ -964,7 +964,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
     /** "6 of 8 slices": how full a ring is. */
     private String radialSummary(boolean global) {
         int used = 0;
-        int n = ButtonActions.RADIAL_SLOTS;
+        int n = ButtonActions.RADIAL_SLOTS * ButtonActions.RADIAL_PAGES;
         for (int i = 0; i < n; i++) {
             used += ButtonActions.getRadial(this, i) != PocketAction.NONE ? 1 : 0;
         }

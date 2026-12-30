@@ -44,6 +44,11 @@ public class RadialMenuView extends FrameLayout {
     private String centerBottom = "";
     private int selected = -1;
     private boolean showing;
+    /** The ring's pages (L1 / R1 turn them): their names, null for one with nothing on it. */
+    private String[] pageNames = new String[0];
+    private int page;
+    /** The chosen slice ends the game: it asks once more before doing it. */
+    private boolean armed;
 
     public RadialMenuView(Context context) {
         super(context);
@@ -106,6 +111,9 @@ public class RadialMenuView extends FrameLayout {
         this.centerBottom = centerBottom;
         this.selected = -1;
         this.showing = true;
+        this.armed = false;
+        this.pageNames = new String[0];
+        this.page = 0;
         backdrop.setImageDrawable(null);
         animate().cancel();
         setAlpha(1f);
@@ -123,6 +131,7 @@ public class RadialMenuView extends FrameLayout {
         }
         showing = false;
         PocketSounds.play(getContext(), PocketSounds.CLOSE);
+        ring.collapse();
         animate().cancel();
         animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setDuration(150).setInterpolator(PocketUi.EASE)
                 .withEndAction(this::gone).start();
@@ -159,6 +168,73 @@ public class RadialMenuView extends FrameLayout {
     public PocketAction getSelectedAction() {
         int s = getSelected();
         return s < 0 || slots == null ? null : slots[s];
+    }
+
+    /** The ring's pages: their names (null for an empty one, which L1 / R1 pass) and which is up. */
+    public void setPages(String[] names, int page) {
+        this.pageNames = names != null ? names : new String[0];
+        this.page = page;
+        ring.invalidate();
+    }
+
+    public int getPage() {
+        return page;
+    }
+
+    /** Another page of the same ring: it turns in from the side it came from (+1 = R1). */
+    public void turnPage(PocketAction[] slots, int page, int direction) {
+        String[] names = new String[slots.length];
+        String[] texts = new String[slots.length];
+        boolean[] none = new boolean[slots.length];
+        for (int i = 0; i < slots.length; i++) {
+            none[i] = slots[i] == PocketAction.NONE;
+            names[i] = slots[i].name();
+            texts[i] = none[i] ? "" : slots[i].shortLabel(getContext());
+        }
+        replace(slots, names, texts, none, page, direction);
+    }
+
+    /** turnPage for a ring of anyone's slices (icon names and labels, as showItems). */
+    public void turnPageItems(String[] iconNames, String[] texts, int page, int direction) {
+        boolean[] none = new boolean[texts.length];
+        for (int i = 0; i < texts.length; i++) {
+            none[i] = texts[i] == null || texts[i].isEmpty();
+        }
+        replace(null, iconNames, texts, none, page, direction);
+    }
+
+    private void replace(PocketAction[] slots, String[] iconNames, String[] texts, boolean[] none,
+                         int page, int direction) {
+        if (!showing) {
+            return;
+        }
+        this.slots = slots;
+        this.icons = iconNames;
+        this.labels = texts;
+        this.empty = none;
+        this.page = page;
+        this.armed = false;
+        // The stick still points where it did: that slice of the new page is the one chosen
+        if (selected >= none.length || (selected >= 0 && none[selected])) {
+            selected = -1;
+        }
+        ring.turn(direction, selected);
+        PocketSounds.play(getContext(), PocketSounds.RADIAL_TICK);
+        PocketUi.haptic(getContext(), PocketUi.HAPTIC_PAGE);
+    }
+
+    /** The chosen slice asks once more (it ends the game): A again does it, B or a move cancels. */
+    public void arm() {
+        if (!showing || getSelected() < 0) {
+            return;
+        }
+        armed = true;
+        ring.arm();
+        PocketUi.haptic(getContext(), PocketUi.HAPTIC_WARN);
+    }
+
+    public boolean isArmed() {
+        return armed && getSelected() >= 0;
     }
 
     /** Stick position in -1..1 (y down positive). */
@@ -206,6 +282,7 @@ public class RadialMenuView extends FrameLayout {
         if (slot != selected) {
             int previous = selected;
             selected = slot;
+            armed = false;
             ring.onSelectionChanged(previous, slot);
             // A light detent per slice, like a physical dial (the sound brings its tick)
             PocketSounds.play(getContext(), PocketSounds.RADIAL_TICK);
@@ -226,6 +303,9 @@ public class RadialMenuView extends FrameLayout {
         private final Paint pointer = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint center = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint flashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint chip = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint label = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -240,6 +320,10 @@ public class RadialMenuView extends FrameLayout {
         private final Spring pointerAlpha = new Spring(300f, 1f, 0f);
         private final Spring centerSwap = new Spring(520f, 1f, 1f);
         private final Spring flash = new Spring(160f, 1f, 0f);
+        /** A turned page swings in from its side (+-1 to 0). */
+        private final Spring pageShift = new Spring(300f, 0.8f, 0f);
+        /** The ripple that runs out from the centre when a slice is chosen (0 to 1). */
+        private final Spring wave = new Spring(220f, 1f, 1f);
         private Spring[] pops = new Spring[0];
         private Spring[] reveal = new Spring[0];
         private long[] revealAt = new long[0];
@@ -266,6 +350,10 @@ public class RadialMenuView extends FrameLayout {
             pointer.setColor(accent);
             center.setColor(0x9E08080A);
             flashPaint.setPathEffect(new CornerPathEffect(7 * d));
+            wavePaint.setStyle(Paint.Style.STROKE);
+            wavePaint.setStrokeWidth(2.5f * d);
+            chip.setStyle(Paint.Style.STROKE);
+            chip.setStrokeWidth(1f * d);
             Typeface medium = com.limelight.pocket.ui.PocketFonts.medium();
             label.setTypeface(medium);
             label.setTextSize(10.5f * sp);
@@ -295,6 +383,8 @@ public class RadialMenuView extends FrameLayout {
             pointerAlpha.snap(0f);
             centerSwap.snap(1f);
             flash.snap(0f);
+            pageShift.snap(0f);
+            wave.snap(1f);
             previousSelected = -1;
             lastFrameNanos = 0;
             if (!PocketPrefs.animationsEnabled(getContext())) {
@@ -331,7 +421,88 @@ public class RadialMenuView extends FrameLayout {
         void flash() {
             flash.snap(1f);
             flash.target = 0f;
+            if (PocketPrefs.animationsEnabled(getContext())) {
+                wave.snap(0f);
+                wave.target = 1f;
+            }
             invalidate();
+        }
+
+        /** A new page: it deals in slice by slice and swings round from the side it came from. */
+        void turn(int direction, int keep) {
+            int count = icons.length;
+            if (pops.length != count) {
+                pops = new Spring[count];
+                reveal = new Spring[count];
+                revealAt = new long[count];
+                for (int i = 0; i < count; i++) {
+                    pops[i] = new Spring(560f, 0.58f, 0f);
+                    reveal[i] = new Spring(320f, 0.8f, 0f);
+                }
+            }
+            boolean animate = PocketPrefs.animationsEnabled(getContext());
+            long now = System.nanoTime();
+            for (int i = 0; i < count; i++) {
+                if (i == keep) {
+                    pops[i].target = 1f;
+                }
+                else {
+                    pops[i].snap(0f);
+                }
+                if (animate) {
+                    int order = direction >= 0 ? i : (count - i) % count;
+                    reveal[i].snap(0f);
+                    revealAt[i] = now + order * 16_000_000L;
+                }
+                else {
+                    reveal[i].snap(1f);
+                }
+            }
+            pageShift.snap(animate ? (direction >= 0 ? 1f : -1f) : 0f);
+            pageShift.target = 0f;
+            centerSwap.snap(0f);
+            centerSwap.target = 1f;
+            previousSelected = -1;
+            invalidate();
+        }
+
+        /** The chosen slice turns red and bounces once: it asks first. */
+        void arm() {
+            int s = getSelected();
+            if (s >= 0 && s < pops.length && PocketPrefs.animationsEnabled(getContext())) {
+                pops[s].value = 0.5f;
+                pops[s].velocity = 0f;
+                pops[s].target = 1f;
+            }
+            centerSwap.snap(0f);
+            centerSwap.target = 1f;
+            invalidate();
+        }
+
+        /** Closing without a choice: the ring winds back in as it fades. */
+        void collapse() {
+            open.target = 0.7f;
+            invalidate();
+        }
+
+        private int pageCount() {
+            int count = 0;
+            for (String name : pageNames) {
+                count += name != null ? 1 : 0;
+            }
+            return count;
+        }
+
+        /** The page L1 (-1) or R1 (+1) would turn to, or -1. */
+        private int neighbour(int direction) {
+            int n = pageNames.length;
+            for (int s = 1; s < n; s++) {
+                int p = ((page + direction * s) % n + n) % n;
+                if (pageNames[p] != null) {
+                    return p;
+                }
+            }
+            return -1;
         }
 
         @Override
@@ -352,6 +523,9 @@ public class RadialMenuView extends FrameLayout {
             moving |= pointerAlpha.step(dt);
             moving |= centerSwap.step(dt);
             moving |= flash.step(dt);
+            moving |= pageShift.step(dt);
+            moving |= wave.step(dt);
+            moving |= armed;
             for (int i = 0; i < pops.length; i++) {
                 moving |= pops[i].step(dt);
                 if (reveal[i].target == 0f && now >= revealAt[i]) {
@@ -382,16 +556,21 @@ public class RadialMenuView extends FrameLayout {
             float step = 360f / n;
             float gap = 2.4f;
             int alpha = (int) (255 * Math.min(1f, Math.max(0f, o * 1.4f)));
+            // The ring twists open like a dial, and a turned page swings in from its side
+            float twist = (1f - o) * -16f + pageShift.value * 24f;
+            float pageFade = 1f - Math.min(1f, Math.abs(pageShift.value)) * 0.6f;
+            float pulse = armed ? 0.8f + 0.2f * (float) Math.sin(android.os.SystemClock.uptimeMillis() / 95.0) : 1f;
 
             // Light behind the chosen slice
             int sel = getSelected();
+            int selColor = armed ? DANGER : accent;
             if (sel >= 0) {
-                double a = Math.toRadians(-90f + sel * step);
+                double a = Math.toRadians(-90f + sel * step + twist);
                 float gx = cx + (float) Math.cos(a) * outerR * 0.78f;
                 float gy = cy + (float) Math.sin(a) * outerR * 0.78f;
                 float gr = 150 * d * (0.6f + 0.4f * pops[sel].value);
                 glow.setShader(new RadialGradient(gx, gy, gr,
-                        PocketTheme.withAlpha(accent, (int) (0x38 * Math.min(1f, pops[sel].value) * o)), 0x00000000,
+                        PocketTheme.withAlpha(selColor, (int) (0x38 * Math.min(1f, pops[sel].value) * o * pulse)), 0x00000000,
                         Shader.TileMode.CLAMP));
                 canvas.drawCircle(gx, gy, gr, glow);
             }
@@ -404,11 +583,22 @@ public class RadialMenuView extends FrameLayout {
                 float pop = Math.max(0f, pops[i].value);
                 float ro = outerR * (0.9f + 0.1f * r) + pop * 10 * d;
                 float ri = innerR + pop * 2 * d;
-                float start = -90f + i * step - step / 2 + gap / 2;
-                float sweep = step - gap;
+                // The chosen slice widens a little and its neighbours make way
+                float startShift = 0f;
+                float endShift = 0f;
+                if (n >= 3) {
+                    float own = Math.min(1f, pop);
+                    float before = Math.min(1f, Math.max(0f, pops[(i - 1 + n) % n].value));
+                    float after = Math.min(1f, Math.max(0f, pops[(i + 1) % n].value));
+                    startShift = -1.2f * own + 2.4f * before;
+                    endShift = 1.2f * own - 2.4f * after;
+                }
+                float start = -90f + i * step - step / 2 + gap / 2 + twist + startShift;
+                float sweep = step - gap - startShift + endShift;
                 buildSlice(cx, cy, ro, ri, start, sweep);
-                int sliceAlpha = (int) (alpha * Math.min(1f, r));
+                int sliceAlpha = (int) (alpha * Math.min(1f, r) * pageFade);
                 boolean isSel = i == sel;
+                int fill = isSel ? selColor : accent;
 
                 // Glass slice: brighter at the top, a little lighter when chosen
                 slice.setShader(new LinearGradient(cx, cy - ro, cx, cy + ro,
@@ -417,9 +607,10 @@ public class RadialMenuView extends FrameLayout {
                         Shader.TileMode.CLAMP));
                 canvas.drawPath(path, slice);
                 if (pop > 0.01f) {
+                    float strength = Math.min(1f, pop) * (isSel ? pulse : 1f);
                     sliceSelected.setShader(new LinearGradient(cx, cy - ro, cx, cy + ro,
-                            PocketTheme.withAlpha(accent, (int) (0xF8 * Math.min(1f, pop) * sliceAlpha / 255f)),
-                            PocketTheme.withAlpha(darker(accent), (int) (0xEB * Math.min(1f, pop) * sliceAlpha / 255f)),
+                            PocketTheme.withAlpha(fill, (int) (0xF8 * strength * sliceAlpha / 255f)),
+                            PocketTheme.withAlpha(darker(fill), (int) (0xEB * strength * sliceAlpha / 255f)),
                             Shader.TileMode.CLAMP));
                     canvas.drawPath(path, sliceSelected);
                 }
@@ -431,12 +622,12 @@ public class RadialMenuView extends FrameLayout {
                 // Glass rim along the outer edge
                 rim.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) ((0x30 - 0x18 * Math.min(1f, pop)) * sliceAlpha / 255f)));
                 oval.set(cx - ro + 1.5f * d, cy - ro + 1.5f * d, cx + ro - 1.5f * d, cy + ro - 1.5f * d);
-                canvas.drawArc(oval, start + 2.5f, sweep - 5f, false, rim);
+                canvas.drawArc(oval, start + 2.5f, Math.max(0f, sweep - 5f), false, rim);
 
                 if (empty[i]) {
                     continue;
                 }
-                double mid = Math.toRadians(-90f + i * step);
+                double mid = Math.toRadians(start + sweep / 2f);
                 float mr = (ro + ri) / 2f;
                 float ix = cx + (float) Math.cos(mid) * mr;
                 float iy = cy + (float) Math.sin(mid) * mr;
@@ -449,11 +640,19 @@ public class RadialMenuView extends FrameLayout {
                         (ro - ri) * 0.9f, label);
             }
 
+            // The ripple of a choice, running out past the ring
+            if (wave.target == 1f && wave.value < 0.995f) {
+                float wv = Math.max(0f, wave.value);
+                wavePaint.setColor(PocketTheme.withAlpha(selColor, (int) (0xC0 * (1f - Math.min(1f, wv)))));
+                canvas.drawCircle(cx, cy, innerR + (outerR + 46 * d - innerR) * wv, wavePaint);
+            }
+
             // Pointer that glides after the stick
             hairline.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x14 * o)));
             float pr = innerR - 9 * d;
             canvas.drawCircle(cx, cy, pr, hairline);
             if (pointerAlpha.value > 0.01f) {
+                pointer.setColor(selColor);
                 pointer.setAlpha((int) (255 * Math.min(1f, pointerAlpha.value) * o));
                 oval.set(cx - pr, cy - pr, cx + pr, cy + pr);
                 canvas.drawArc(oval, pointerAngle.value - 14f, 28f, false, pointer);
@@ -470,13 +669,24 @@ public class RadialMenuView extends FrameLayout {
             int contentAlpha = (int) (255 * swap * o);
             float lift = (1f - swap) * 6 * d;
             if (sel >= 0) {
+                int fgc = armed ? blend(0xFFFFFFFF, DANGER, 0.45f) : 0xFFFFFFFF;
                 PocketIcons.draw(canvas, icons[sel], cx, cy - 20 * d + lift, 34 * d,
-                        PocketTheme.withAlpha(0xFFFFFFFF, contentAlpha), icon);
+                        PocketTheme.withAlpha(fgc, contentAlpha), icon);
                 big.setAlpha(contentAlpha);
                 drawFitted(canvas, labels[sel], cx, cy + 14 * d + lift - (big.ascent() + big.descent()) / 2, cr * 1.7f, big);
-                small.setAlpha((int) (0x8C * swap * o));
-                canvas.drawText(getContext().getString(R.string.pocket_radial_hint), cx,
-                        cy + 34 * d + lift - (small.ascent() + small.descent()) / 2, small);
+                // Underneath: the keys it presses on the PC, or how to choose; "A again" when it asks first
+                String under;
+                if (armed) {
+                    under = getContext().getString(R.string.pocket_radial_confirm);
+                }
+                else {
+                    String keys = slots != null && sel < slots.length ? slots[sel].keys() : null;
+                    under = keys != null ? keys : getContext().getString(R.string.pocket_radial_hint);
+                }
+                small.setColor(armed ? DANGER : 0xFFFFFFFF);
+                small.setAlpha((int) ((armed ? 0xFF : 0x8C) * swap * o));
+                drawFitted(canvas, under, cx, cy + 34 * d + lift - (small.ascent() + small.descent()) / 2, cr * 1.6f, small);
+                small.setColor(0x8CFFFFFF);
             }
             else {
                 big.setAlpha(contentAlpha);
@@ -484,13 +694,69 @@ public class RadialMenuView extends FrameLayout {
                 big.setTextSize(sz * 1.45f);
                 canvas.drawText(centerTop, cx, cy - 4 * d - (big.ascent() + big.descent()) / 2 - 6 * d, big);
                 big.setTextSize(sz);
+                small.setColor(0x8CFFFFFF);
                 small.setAlpha((int) (0x9E * o));
                 canvas.drawText(centerBottom, cx, cy + 18 * d - (small.ascent() + small.descent()) / 2, small);
+                if (pageCount() > 1 && page >= 0 && page < pageNames.length && pageNames[page] != null) {
+                    // Which page: its name above the time, a dot for each page below
+                    small.setColor(accent);
+                    small.setAlpha(contentAlpha);
+                    float spacing = small.getLetterSpacing();
+                    small.setLetterSpacing(0.14f);
+                    canvas.drawText(pageNames[page].toUpperCase(java.util.Locale.getDefault()), cx,
+                            cy - 33 * d - (small.ascent() + small.descent()) / 2, small);
+                    small.setLetterSpacing(spacing);
+                    small.setColor(0x8CFFFFFF);
+                    drawDots(canvas, cx, cy + 36 * d, o);
+                }
+            }
+
+            // Either side of the ring: the pages L1 and R1 turn to
+            if (pageCount() > 1) {
+                int before = neighbour(-1);
+                int after = neighbour(1);
+                if (before >= 0) {
+                    drawSide(canvas, cx - outerR - 58 * d, cy, "L1", pageNames[before], o);
+                }
+                if (after >= 0) {
+                    drawSide(canvas, cx + outerR + 58 * d, cy, "R1", pageNames[after], o);
+                }
             }
 
             if (moving) {
                 postInvalidateOnAnimation();
             }
+        }
+
+        private void drawDots(Canvas canvas, float cx, float y, float o) {
+            float spacing = 10 * d;
+            float x = cx - (pageCount() - 1) * spacing / 2f;
+            for (int p = 0; p < pageNames.length; p++) {
+                if (pageNames[p] == null) {
+                    continue;
+                }
+                boolean current = p == page;
+                dot.setColor(current ? PocketTheme.withAlpha(accent, (int) (255 * Math.min(1f, o)))
+                        : PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x47 * Math.min(1f, o))));
+                canvas.drawCircle(x, y, (current ? 3.2f : 2.2f) * d, dot);
+                x += spacing;
+            }
+        }
+
+        private void drawSide(Canvas canvas, float x, float y, String button, String name, float o) {
+            if (name == null || x < 24 * d || x > getWidth() - 24 * d) {
+                return;
+            }
+            float a = Math.min(1f, o);
+            float half = 15 * d;
+            oval.set(x - half, y - 22 * d, x + half, y - 4 * d);
+            chip.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0x66 * a)));
+            canvas.drawRoundRect(oval, 9 * d, 9 * d, chip);
+            label.setColor(PocketTheme.withAlpha(0xFFFFFFFF, (int) (0xD9 * a)));
+            canvas.drawText(button, x, y - 13 * d - (label.ascent() + label.descent()) / 2, label);
+            small.setColor(0x8CFFFFFF);
+            small.setAlpha((int) (0x8C * a));
+            canvas.drawText(name, x, y + 12 * d - (small.ascent() + small.descent()) / 2, small);
         }
 
         private void buildSlice(float cx, float cy, float ro, float ri, float start, float sweep) {
@@ -517,6 +783,9 @@ public class RadialMenuView extends FrameLayout {
             paint.setTextSize(original);
         }
     }
+
+    /** A slice that ends the game, asking once more. */
+    private static final int DANGER = 0xFFFF5A5F;
 
     private static int darker(int color) {
         int r = (int) (((color >> 16) & 0xFF) * 0.9f);

@@ -175,14 +175,18 @@ public final class PocketSounds {
             case RADIAL_TICK:
                 com.limelight.pocket.ui.PocketUi.haptic(context, com.limelight.pocket.ui.PocketUi.HAPTIC_TICK);
                 break;
-            case SELECT:
             case RADIAL_SELECT:
+                com.limelight.pocket.ui.PocketUi.haptic(context, com.limelight.pocket.ui.PocketUi.HAPTIC_CONFIRM);
+                break;
+            case RADIAL_OPEN:
+                com.limelight.pocket.ui.PocketUi.haptic(context, com.limelight.pocket.ui.PocketUi.HAPTIC_OPEN);
+                break;
+            case SELECT:
             case TOGGLE_ON:
             case TOGGLE_OFF:
                 com.limelight.pocket.ui.PocketUi.haptic(context, com.limelight.pocket.ui.PocketUi.HAPTIC_CLICK);
                 break;
             case OPEN:
-            case RADIAL_OPEN:
                 com.limelight.pocket.ui.PocketUi.haptic(context, com.limelight.pocket.ui.PocketUi.HAPTIC_HEAVY);
                 break;
             case ERROR:

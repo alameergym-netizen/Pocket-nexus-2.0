@@ -33,7 +33,7 @@ public final class PocketIcons {
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStrokeJoin(Paint.Join.ROUND);
         p.setShader(null);
-        switch (name == null ? "" : name) {
+        switch (alias(name)) {
             case "GUIDE":
                 circle(c, p, 12f, 12f, 9f, false);
                 circle(c, p, 12f, 12f, 3.4f, true);
@@ -379,6 +379,34 @@ public final class PocketIcons {
                 rect(c, p, 6f, 4.5f, 10f, 19.5f, 1.2f, true);
                 rect(c, p, 14f, 4.5f, 18f, 19.5f, 1.2f, true);
                 break;
+            case "TASK_VIEW":
+                rect(c, p, 3f, 4.5f, 11f, 12.5f, 1.8f, false);
+                rect(c, p, 13f, 4.5f, 21f, 12.5f, 1.8f, false);
+                rect(c, p, 3f, 15.5f, 21f, 19.5f, 1.6f, false);
+                break;
+            case "MINIMIZE":
+                rect(c, p, 3.5f, 4.5f, 20.5f, 19.5f, 2.5f, false);
+                c.drawLine(8f, 15f, 16f, 15f, stroke(p));
+                break;
+            case "QUICK_SAVE":
+                poly(c, p, true, false, new float[]{4f, 4f, 16.5f, 4f, 20f, 7.5f, 20f, 20f, 4f, 20f});
+                rect(c, p, 8f, 4f, 15f, 9f, 0.8f, false);
+                rect(c, p, 7.5f, 13f, 16.5f, 20f, 1f, false);
+                break;
+            case "ENTER":
+                poly(c, p, false, false, new float[]{19f, 5f, 19f, 13f, 6f, 13f});
+                poly(c, p, false, false, new float[]{9.5f, 9.5f, 6f, 13f, 9.5f, 16.5f});
+                break;
+            case "COPY":
+                rect(c, p, 8f, 8f, 20f, 20f, 2f, false);
+                poly(c, p, false, false, new float[]{16f, 8f, 16f, 4f, 4f, 4f, 4f, 16f, 8f, 16f});
+                break;
+            case "UNDO":
+                poly(c, p, false, false, new float[]{8.5f, 5f, 4.5f, 9f, 8.5f, 13f});
+                c.drawLine(4.5f, 9f, 14f, 9f, stroke(p));
+                arc(c, p, 14f, 14f, 5f, -90f, 180f);
+                c.drawLine(14f, 19f, 8f, 19f, stroke(p));
+                break;
             default:
                 circle(c, p, 12f, 12f, 1.6f, true);
                 break;
@@ -386,8 +414,26 @@ public final class PocketIcons {
         c.restore();
     }
 
+    /** Shortcuts drawn with another's icon. */
+    private static String alias(String name) {
+        if (name == null) {
+            return "";
+        }
+        switch (name) {
+            case "EXPLORER": return "FOLDER";
+            case "WIN_SETTINGS": return "GEAR";
+            case "NEXT_TRACK": return "NEXT";
+            case "PREV_TRACK": return "PREV";
+            case "PASTE": return "CLIPBOARD";
+            case "QUICK_LOAD": return "RESTART";
+            case "FULLSCREEN_F11": return "ALT_ENTER";
+            case "STEAM_OVERLAY": return "GAMEPAD";
+            default: return name;
+        }
+    }
+
     public static boolean has(String name) {
-        switch (name == null ? "" : name) {
+        switch (alias(name)) {
             case "GUIDE":
             case "GAME_BAR":
             case "RADIAL":
@@ -450,6 +496,12 @@ public final class PocketIcons {
             case "NEXT":
             case "PREV":
             case "PAUSE":
+            case "TASK_VIEW":
+            case "MINIMIZE":
+            case "QUICK_SAVE":
+            case "ENTER":
+            case "COPY":
+            case "UNDO":
                 return true;
             default:
                 return false;

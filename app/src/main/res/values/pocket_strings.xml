@@ -260,7 +260,7 @@
     <string name="pocket_act_esc">Esc</string>
     <string name="pocket_act_alttab">Switch window (Alt+Tab)</string>
     <string name="pocket_act_win">Windows key</string>
-    <string name="pocket_act_altf4">Close window (Alt+F4)</string>
+    <string name="pocket_act_altf4">Close game (Alt+F4)</string>
     <string name="pocket_act_altenter">Full screen (Alt+Enter)</string>
     <string name="pocket_act_taskmgr">Task Manager</string>
     <string name="pocket_act_desktop">Show desktop (Win+D)</string>
@@ -283,7 +283,7 @@
     <string name="pocket_short_screenshot">Screenshot</string>
     <string name="pocket_short_record">Record clip</string>
     <string name="pocket_short_desktop">Desktop</string>
-    <string name="pocket_short_altf4">Close</string>
+    <string name="pocket_short_altf4">Close game</string>
     <string name="pocket_short_altenter">Full screen</string>
     <string name="pocket_short_playpause">Play / Pause</string>
     <string name="pocket_short_volup">Volume +</string>
@@ -979,9 +979,9 @@
     <string name="pocket_art_show_moving">Moving</string>
     <string name="pocket_art_show_still">Still</string>
     <string name="pocket_radial_editor_eyebrow">EDIT</string>
-    <string name="pocket_radial_editor_how">Point at a slice with the stick or the D-pad, then press A to choose what it does. It changes here as you go.</string>
+    <string name="pocket_radial_editor_how">Point at a slice with the stick or the D-pad, then press A to choose what it does. It changes here as you go. L1 and R1 show the other pages.</string>
     <string name="pocket_radial_editor_change">Change</string>
-    <string name="pocket_radial_editor_turn">Next slice</string>
+    <string name="pocket_radial_editor_turn">Pages</string>
     <string name="pocket_radial_editor_center">Edit</string>
     <string name="pocket_radial_editor_stream">In a stream</string>
     <string name="pocket_radial_editor_everywhere">Over every game</string>
@@ -1157,4 +1157,38 @@
     <string name="pocket_kb_h_language">Language</string>
     <string name="pocket_kb_h_enter">Enter</string>
     <string name="pocket_kb_h_close">Close</string>
+
+    <!-- More shortcuts, for the radial menu and the buttons -->
+    <string name="pocket_act_taskview">Task view (Win+Tab)</string>
+    <string name="pocket_act_explorer">File Explorer (Win+E)</string>
+    <string name="pocket_act_winsettings">Windows settings (Win+I)</string>
+    <string name="pocket_act_minimize">Minimize (Win+Down)</string>
+    <string name="pocket_act_steamoverlay">Steam overlay (Shift+Tab)</string>
+    <string name="pocket_act_quicksave">Quick save (F5)</string>
+    <string name="pocket_act_quickload">Quick load (F9)</string>
+    <string name="pocket_act_f11">Full screen (F11)</string>
+    <string name="pocket_act_enter">Enter</string>
+    <string name="pocket_act_copy">Copy (Ctrl+C)</string>
+    <string name="pocket_act_paste">Paste (Ctrl+V)</string>
+    <string name="pocket_act_undo">Undo (Ctrl+Z)</string>
+    <string name="pocket_act_nexttrack">Next track</string>
+    <string name="pocket_act_prevtrack">Previous track</string>
+    <string name="pocket_short_taskview">Task view</string>
+    <string name="pocket_short_explorer">Files</string>
+    <string name="pocket_short_winsettings">Settings</string>
+    <string name="pocket_short_minimize">Minimize</string>
+    <string name="pocket_short_steamoverlay">Steam</string>
+    <string name="pocket_short_quicksave">Save</string>
+    <string name="pocket_short_quickload">Load</string>
+    <string name="pocket_short_f11">F11</string>
+    <string name="pocket_short_copy">Copy</string>
+    <string name="pocket_short_paste">Paste</string>
+    <string name="pocket_short_undo">Undo</string>
+    <string name="pocket_short_nexttrack">Next</string>
+    <string name="pocket_short_prevtrack">Previous</string>
+    <!-- The radial menu's pages, and its second press for closing the game -->
+    <string name="pocket_radial_page_quick">Quick</string>
+    <string name="pocket_radial_page_game">Game</string>
+    <string name="pocket_radial_page_media">Media</string>
+    <string name="pocket_radial_confirm">Press A again</string>
 </resources>

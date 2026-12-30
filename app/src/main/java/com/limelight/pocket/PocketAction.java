@@ -24,12 +24,26 @@ public enum PocketAction {
     ALT_ENTER("altenter", R.string.pocket_act_altenter),
     TASK_MANAGER("taskmgr", R.string.pocket_act_taskmgr),
     DESKTOP("desktop", R.string.pocket_act_desktop),
+    TASK_VIEW("taskview", R.string.pocket_act_taskview),
+    EXPLORER("explorer", R.string.pocket_act_explorer),
+    WIN_SETTINGS("winsettings", R.string.pocket_act_winsettings),
+    MINIMIZE("minimize", R.string.pocket_act_minimize),
+    STEAM_OVERLAY("steamoverlay", R.string.pocket_act_steamoverlay),
+    QUICK_SAVE("quicksave", R.string.pocket_act_quicksave),
+    QUICK_LOAD("quickload", R.string.pocket_act_quickload),
+    FULLSCREEN_F11("f11", R.string.pocket_act_f11),
+    ENTER("enter", R.string.pocket_act_enter),
+    COPY("copy", R.string.pocket_act_copy),
+    PASTE("paste", R.string.pocket_act_paste),
+    UNDO("undo", R.string.pocket_act_undo),
     SCREENSHOT("screenshot", R.string.pocket_act_screenshot),
     RECORD("record", R.string.pocket_act_record),
     PLAY_PAUSE("playpause", R.string.pocket_act_playpause),
     VOLUME_UP("volup", R.string.pocket_act_volup),
     VOLUME_DOWN("voldown", R.string.pocket_act_voldown),
     MUTE("mute", R.string.pocket_act_mute),
+    NEXT_TRACK("nexttrack", R.string.pocket_act_nexttrack),
+    PREV_TRACK("prevtrack", R.string.pocket_act_prevtrack),
     STATS("stats", R.string.pocket_act_stats),
     KEYBOARD("keyboard", R.string.pocket_act_keyboard),
     TOUCH_KEYBOARD("touchkeys", R.string.pocket_act_touch_keyboard),
@@ -113,9 +127,56 @@ public enum PocketAction {
             case ANDROID_HOME: res = R.string.pocket_short_androidhome; break;
             case DISCONNECT: res = R.string.pocket_short_disconnect; break;
             case QUIT: res = R.string.pocket_short_quit; break;
+            case TASK_VIEW: res = R.string.pocket_short_taskview; break;
+            case EXPLORER: res = R.string.pocket_short_explorer; break;
+            case WIN_SETTINGS: res = R.string.pocket_short_winsettings; break;
+            case MINIMIZE: res = R.string.pocket_short_minimize; break;
+            case STEAM_OVERLAY: res = R.string.pocket_short_steamoverlay; break;
+            case QUICK_SAVE: res = R.string.pocket_short_quicksave; break;
+            case QUICK_LOAD: res = R.string.pocket_short_quickload; break;
+            case FULLSCREEN_F11: res = R.string.pocket_short_f11; break;
+            case COPY: res = R.string.pocket_short_copy; break;
+            case PASTE: res = R.string.pocket_short_paste; break;
+            case UNDO: res = R.string.pocket_short_undo; break;
+            case NEXT_TRACK: res = R.string.pocket_short_nexttrack; break;
+            case PREV_TRACK: res = R.string.pocket_short_prevtrack; break;
             default: res = label; break;
         }
         return context.getString(res);
+    }
+
+    /** The keys it presses on the PC, as a keyboard writes them ("Alt + F4"), or null. */
+    public String keys() {
+        switch (this) {
+            case GAME_BAR: return "Win + G";
+            case ESC: return "Esc";
+            case ALT_TAB: return "Alt + Tab";
+            case WIN: return "Win";
+            case ALT_F4: return "Alt + F4";
+            case ALT_ENTER: return "Alt + Enter";
+            case TASK_MANAGER: return "Ctrl + Shift + Esc";
+            case DESKTOP: return "Win + D";
+            case SCREENSHOT: return "Win + Alt + PrtSc";
+            case RECORD: return "Win + Alt + G";
+            case TASK_VIEW: return "Win + Tab";
+            case EXPLORER: return "Win + E";
+            case WIN_SETTINGS: return "Win + I";
+            case MINIMIZE: return "Win + \u2193";
+            case STEAM_OVERLAY: return "Shift + Tab";
+            case QUICK_SAVE: return "F5";
+            case QUICK_LOAD: return "F9";
+            case FULLSCREEN_F11: return "F11";
+            case ENTER: return "Enter";
+            case COPY: return "Ctrl + C";
+            case PASTE: return "Ctrl + V";
+            case UNDO: return "Ctrl + Z";
+            default: return null;
+        }
+    }
+
+    /** Ends the game, with no way back: the radial menu asks once more before it does it. */
+    public boolean asksFirst() {
+        return this == ALT_F4 || this == QUIT;
     }
 
     /** Actions offered for a button gesture. */

@@ -132,6 +132,14 @@ public final class PocketUi {
     public static final int HAPTIC_CLICK = 1;
     public static final int HAPTIC_HEAVY = 2;
     public static final int HAPTIC_DOUBLE = 3;
+    /** Two light taps: a page turned. */
+    public static final int HAPTIC_PAGE = 4;
+    /** A firm press and a lighter release: a choice made. */
+    public static final int HAPTIC_CONFIRM = 5;
+    /** Two strong knocks: careful, this one asks first. */
+    public static final int HAPTIC_WARN = 6;
+    /** A short swell: something opening under the thumb. */
+    public static final int HAPTIC_OPEN = 7;
     private static long lastHaptic;
 
     /**
@@ -153,6 +161,10 @@ public final class PocketUi {
             try {
                 Vibrator vibrator = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
                 if (vibrator == null || !vibrator.hasVibrator()) {
+                    return;
+                }
+                if (kind >= HAPTIC_PAGE) {
+                    pattern(vibrator, kind, strength);
                     return;
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && strength != 2 && vibrator.hasAmplitudeControl()) {
@@ -181,6 +193,48 @@ public final class PocketUi {
             } catch (RuntimeException ignored) {
             }
         });
+    }
+
+    /** The richer feels, as waveforms where the motor can vary its strength (else the nearest one). */
+    private static void pattern(Vibrator vibrator, int kind, int strength) {
+        long[] timings;
+        int[] amps;
+        switch (kind) {
+            case HAPTIC_PAGE:
+                timings = new long[]{0, 6, 38, 9};
+                amps = new int[]{0, 70, 0, 120};
+                break;
+            case HAPTIC_CONFIRM:
+                timings = new long[]{0, 14, 46, 7};
+                amps = new int[]{0, 170, 0, 60};
+                break;
+            case HAPTIC_WARN:
+                timings = new long[]{0, 18, 60, 18};
+                amps = new int[]{0, 190, 0, 190};
+                break;
+            default:
+                timings = new long[]{0, 10, 10, 14};
+                amps = new int[]{0, 60, 120, 180};
+                break;
+        }
+        float scale = strength == 1 ? 0.55f : strength == 3 ? 1.35f : 1f;
+        for (int i = 0; i < amps.length; i++) {
+            if (amps[i] > 0) {
+                amps[i] = Math.max(1, Math.min(255, Math.round(amps[i] * scale)));
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl()) {
+            vibrator.vibrate(VibrationEffect.createWaveform(timings, amps, -1));
+        }
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            int effect = kind == HAPTIC_PAGE ? VibrationEffect.EFFECT_TICK
+                    : kind == HAPTIC_WARN ? VibrationEffect.EFFECT_DOUBLE_CLICK
+                    : kind == HAPTIC_OPEN ? VibrationEffect.EFFECT_HEAVY_CLICK : VibrationEffect.EFFECT_CLICK;
+            vibrator.vibrate(VibrationEffect.createPredefined(effect));
+        }
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createOneShot(kind == HAPTIC_PAGE ? 8 : 18, kind == HAPTIC_PAGE ? 60 : 140));
+        }
     }
 
     @SuppressWarnings("unused")

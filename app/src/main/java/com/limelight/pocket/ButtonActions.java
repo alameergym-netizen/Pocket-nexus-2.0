@@ -25,6 +25,8 @@ public final class ButtonActions {
     public static final int GESTURE_HOLD = 2;
 
     public static final int RADIAL_SLOTS = 8;
+    /** The radial menu has pages of eight slices; L1 / R1 turn them. */
+    public static final int RADIAL_PAGES = 3;
 
     private static final String[] BUTTON_KEYS = {"back", "home", "menu", "m2"};
     private static final String[] GESTURE_KEYS = {"tap", "double", "hold"};
@@ -50,6 +52,24 @@ public final class ButtonActions {
             // The PC keyboard you tap on the screen (Esc, Ctrl, Alt, F-keys...)
             PocketAction.TOUCH_KEYBOARD,
             PocketAction.KEYBOARD,
+            // Page 2, the game: close it from the top, full screen right, the Steam overlay below
+            PocketAction.ALT_F4,
+            PocketAction.QUICK_SAVE,
+            PocketAction.ALT_ENTER,
+            PocketAction.QUICK_LOAD,
+            PocketAction.STEAM_OVERLAY,
+            PocketAction.ENTER,
+            PocketAction.TASK_VIEW,
+            PocketAction.EXPLORER,
+            // Page 3, media and the PC: play / pause on top, tracks left and right, volume between
+            PocketAction.PLAY_PAUSE,
+            PocketAction.VOLUME_UP,
+            PocketAction.NEXT_TRACK,
+            PocketAction.VOLUME_DOWN,
+            PocketAction.MUTE,
+            PocketAction.RECORD,
+            PocketAction.PREV_TRACK,
+            PocketAction.DESKTOP,
     };
 
     public static int buttonLabel(int button) {
@@ -90,12 +110,61 @@ public final class ButtonActions {
     }
 
     public static PocketAction getRadial(Context context, int slot) {
+        if (slot < 0 || slot >= RADIAL_DEFAULTS.length) {
+            return PocketAction.NONE;
+        }
         return PocketAction.fromId(PocketPrefs.prefs(context).getString("pocket_radial_" + slot, null),
                 RADIAL_DEFAULTS[slot]);
     }
 
     public static void setRadial(Context context, int slot, PocketAction action) {
         PocketPrefs.prefs(context).edit().putString("pocket_radial_" + slot, action.id).apply();
+    }
+
+    /** What a slice does unless it was changed (page by page: slot 8 is page 2's top). */
+    static PocketAction defaultRadial(int slot) {
+        return slot >= 0 && slot < RADIAL_DEFAULTS.length ? RADIAL_DEFAULTS[slot] : PocketAction.NONE;
+    }
+
+    /** One page of the radial menu: its eight slices. */
+    public static PocketAction[] radialPage(Context context, int page) {
+        PocketAction[] out = new PocketAction[RADIAL_SLOTS];
+        for (int i = 0; i < RADIAL_SLOTS; i++) {
+            out[i] = getRadial(context, page * RADIAL_SLOTS + i);
+        }
+        return out;
+    }
+
+    /** Which pages have something on them (the first always counts). */
+    public static boolean[] radialPagesUsed(Context context) {
+        boolean[] used = new boolean[RADIAL_PAGES];
+        used[0] = true;
+        for (int p = 1; p < RADIAL_PAGES; p++) {
+            for (PocketAction a : radialPage(context, p)) {
+                used[p] |= a != PocketAction.NONE;
+            }
+        }
+        return used;
+    }
+
+    /** The page L1 (-1) or R1 (+1) turns to, round the pages, past empty ones; from if none. */
+    public static int nextRadialPage(int from, int direction, boolean[] used) {
+        int n = used.length;
+        for (int step = 1; step < n; step++) {
+            int p = ((from + direction * step) % n + n) % n;
+            if (used[p]) {
+                return p;
+            }
+        }
+        return from;
+    }
+
+    public static int radialPageName(int page) {
+        switch (page) {
+            case 1: return R.string.pocket_radial_page_game;
+            case 2: return R.string.pocket_radial_page_media;
+            default: return R.string.pocket_radial_page_quick;
+        }
     }
 
     // ---- On the home screens (not streaming) ------------------------------------------------

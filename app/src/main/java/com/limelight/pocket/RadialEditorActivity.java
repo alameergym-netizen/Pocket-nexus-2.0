@@ -38,6 +38,8 @@ public class RadialEditorActivity extends ConsoleActivity {
     private boolean global;
     private RadialMenuView ring;
     private int lastSlot = -1;
+    /** The page being edited (L1 / R1 turn it). */
+    private int page;
 
     @Override
     protected boolean allowsAutoResume() {
@@ -103,11 +105,11 @@ public class RadialEditorActivity extends ConsoleActivity {
     }
 
     private String icon(int slot) {
-        return ButtonActions.getRadial(this, slot).name();
+        return ButtonActions.getRadial(this, page * ButtonActions.RADIAL_SLOTS + slot).name();
     }
 
     private String label(int slot) {
-        PocketAction a = ButtonActions.getRadial(this, slot);
+        PocketAction a = ButtonActions.getRadial(this, page * ButtonActions.RADIAL_SLOTS + slot);
         return a == PocketAction.NONE ? getString(R.string.pocket_radial_empty_slot) : a.shortLabel(this);
     }
 
@@ -122,6 +124,7 @@ public class RadialEditorActivity extends ConsoleActivity {
         }
         ring.showItems(icons, labels, getString(R.string.pocket_radial_editor_center),
                 getString(global ? R.string.pocket_radial_editor_everywhere : R.string.pocket_radial_editor_stream));
+        ring.setPages(pageNames(), page);
         if (lastSlot >= 0) {
             final int s = lastSlot;
             ring.post(() -> ring.onDirection(s * 8 / n));
@@ -136,18 +139,41 @@ public class RadialEditorActivity extends ConsoleActivity {
             return;
         }
         lastSlot = slot;
+        final int index = page * ButtonActions.RADIAL_SLOTS + slot;
         List<StreamMenuView.Item> items = new ArrayList<>();
         {
-            PocketAction now = ButtonActions.getRadial(this, slot);
+            PocketAction now = ButtonActions.getRadial(this, index);
             for (final PocketAction a : PocketAction.forRadial()) {
                 items.add(StreamMenuView.Item.action((a == now ? "✓  " : "") + getString(a.label), () -> {
-                    ButtonActions.setRadial(this, slot, a);
+                    ButtonActions.setRadial(this, index, a);
                     picked();
                 }).withIcon(a.name()));
             }
         }
         PocketSounds.play(this, PocketSounds.OPEN);
         showConsolePanel(label(slot), getString(R.string.pocket_radial_editor_pick), null, items);
+    }
+
+    /** Every page by name (here even an empty one, to fill it). */
+    private String[] pageNames() {
+        String[] names = new String[ButtonActions.RADIAL_PAGES];
+        for (int p = 0; p < names.length; p++) {
+            names[p] = getString(ButtonActions.radialPageName(p));
+        }
+        return names;
+    }
+
+    /** L1 / R1: the page before or after. */
+    private void turn(int direction) {
+        int n = ButtonActions.RADIAL_PAGES;
+        page = ((page + direction) % n + n) % n;
+        String[] icons = new String[slots()];
+        String[] labels = new String[slots()];
+        for (int i = 0; i < icons.length; i++) {
+            icons[i] = icon(i);
+            labels[i] = label(i);
+        }
+        ring.turnPageItems(icons, labels, page, direction);
     }
 
     private void picked() {
@@ -186,12 +212,12 @@ public class RadialEditorActivity extends ConsoleActivity {
                 return true;
             case KeyEvent.KEYCODE_BUTTON_L1:
                 if (first) {
-                    ring.rotate(-1);
+                    turn(-1);
                 }
                 return true;
             case KeyEvent.KEYCODE_BUTTON_R1:
                 if (first) {
-                    ring.rotate(1);
+                    turn(1);
                 }
                 return true;
             case KeyEvent.KEYCODE_BUTTON_A:
