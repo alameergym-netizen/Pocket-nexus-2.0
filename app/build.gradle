@@ -199,6 +199,10 @@ android {
         // Robolectric's runtime Maven resolver is separate from Gradle's resolver.
         // Use the canonical Maven Central endpoint; retain all unit tests.
         unitTests.all {
+            // CI's log names each test as it starts: the last one is where a stuck run stands
+            if (System.getenv('CI')) {
+                testLogging { events 'started', 'failed' }
+            }
             systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
             // CI resolves pinned framework jars ahead of the test JVM, avoiding runtime 429s.
             def frameworkDir = System.getenv('NEXUS_ROBOLECTRIC_DIR')

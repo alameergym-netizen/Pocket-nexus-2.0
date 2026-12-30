@@ -80,6 +80,9 @@ jobs:
         shell: bash
         run: |
           export NEXUS_ROBOLECTRIC_DIR="$RUNNER_TEMP/nexus-robolectric"
+          # (they take a minute; tests that never end say where they stand, and are ended)
+          python3 .github/tests/say_where.py 8 horizon-tests.log &
+          trap "kill $! 2>/dev/null || true" EXIT
           set -o pipefail
           ./gradlew --no-daemon --stacktrace testNonRoot_gameDebugUnitTest --tests 'com.limelight.pocket.*' --tests 'com.limelight.binding.audio.HorizonStreamEqualizerTest' --tests 'com.limelight.binding.audio.HorizonAudioOutputTest' --tests 'com.limelight.binding.input.ControllerSourceOwnershipTest' --tests 'com.limelight.binding.input.MouseModeSpeedTest' 2>&1 | tee horizon-tests.log
       - name: Show build and test errors on the run page
@@ -158,6 +161,8 @@ jobs:
           NATIVE=app/src/testNonRoot_gameDebug/jniLibs
           mkdir -p "$NATIVE"
           gcc -shared -fPIC -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -o "$NATIVE/libmoonlight-core.so" .github/tests/look_native.c
+          python3 .github/tests/say_where.py 14 horizon-build.log &
+          trap "kill $! 2>/dev/null || true" EXIT
           set -o pipefail
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace testNonRoot_gameDebugUnitTest --tests 'com.limelight.look.LookShots' 2>&1 | tee horizon-build.log
