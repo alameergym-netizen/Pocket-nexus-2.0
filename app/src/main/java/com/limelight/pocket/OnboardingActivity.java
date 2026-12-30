@@ -745,8 +745,9 @@ public class OnboardingActivity extends ConsoleActivity {
         accent.refresh(false);
 
         final String[] backdropValues = {PocketPrefs.BACKDROP_AMBIENT, PocketPrefs.BACKDROP_ART, PocketPrefs.BACKDROP_GLOW,
-                PocketPrefs.BACKDROP_BLACK};
+                PocketPrefs.BACKDROP_WAVES, PocketPrefs.BACKDROP_STARS, PocketPrefs.BACKDROP_BLACK};
         String[] backdropLabels = {getString(R.string.pocket_backdrop_ambient), getString(R.string.pocket_backdrop_art), getString(R.string.pocket_backdrop_glow),
+                getString(R.string.pocket_backdrop_waves), getString(R.string.pocket_backdrop_stars),
                 getString(R.string.pocket_backdrop_black)};
         addChoice(getString(R.string.pocket_set_backdrop), null, new Option(backdropLabels,
                 () -> indexOf(backdropValues, PocketPrefs.backdrop(this)),

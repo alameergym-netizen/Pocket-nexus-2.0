@@ -219,6 +219,13 @@ public final class PocketPrefs {
         return prefs(context).getBoolean(KEY_BATTERY_ALERTS, true);
     }
 
+    public static final String KEY_BREAK_REMINDER = "pocket_break_minutes";
+
+    /** Minutes of play between break reminders (0 = none, the default). */
+    public static int breakReminderMinutes(Context context) {
+        return prefs(context).getInt(KEY_BREAK_REMINDER, 0);
+    }
+
     // ---- Toggles ------------------------------------------------------------------------
 
     public static boolean homeAsGuide(Context context) {
@@ -403,6 +410,10 @@ public final class PocketPrefs {
     public static final String BACKDROP_AMBIENT = "ambient";
     public static final String BACKDROP_ART = "art";
     public static final String BACKDROP_BLACK = "black";
+    /** Ribbons of light flowing across the screen, in the focused game's colours. */
+    public static final String BACKDROP_WAVES = "waves";
+    /** A field of stars that twinkle and drift, and now and then one that falls. */
+    public static final String BACKDROP_STARS = "stars";
 
     /** Pick the game up again by itself after the screen was off or the app was left. */
     public static boolean seamlessResume(Context context) {

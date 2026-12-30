@@ -2978,6 +2978,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     private int pocketSessionBattery = -1;
+    /** When pocketSessionBattery was read (elapsedRealtime), for the battery's time left. */
+    private long pocketSessionBatteryAt;
+    /** Break reminders shown this session. */
+    private int pocketBreaksShown;
     private float pocketFpsSum;
     private int pocketFpsSamples;
 
@@ -3136,6 +3140,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         int used = pocketSessionBattery >= 0 && pct >= 0 ? pocketSessionBattery - pct : 0;
         tiles.add(new String[]{pct >= 0 ? pct + "%" : none,
                 charging ? getString(R.string.pocket_sm_tile_charging)
+                        : used > 0 && pocketBatteryMinutesLeft(pct) > 0
+                        ? getString(R.string.pocket_sm_tile_battery_left,
+                                com.limelight.pocket.SessionSummary.duration(this, pocketBatteryMinutesLeft(pct) * 60L))
                         : used > 0 ? getString(R.string.pocket_sm_tile_battery_used, used)
                         : getString(R.string.pocket_sm_tile_battery)});
         return tiles;
@@ -3864,6 +3871,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         pocketStatsHandler.postDelayed(pocketStatsSampler, 1000);
         pocketStartGyro();
         pocketSessionBattery = pocketBatteryPercent();
+        pocketSessionBatteryAt = android.os.SystemClock.elapsedRealtime();
         pocketFpsSum = 0;
         pocketFpsSamples = 0;
         // The handheld's own notifications, over the game (if allowed and switched on)
@@ -3939,6 +3947,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (pocketSessionStartMs > 0) {
             long secs = (android.os.SystemClock.elapsedRealtime() - pocketSessionStartMs) / 1000;
             PocketPrefs.addPlaytime(this, pocketPcUuid(), appId, secs);
+            com.limelight.pocket.PlayLog.add(this, getIntent().getStringExtra(EXTRA_APP_NAME), secs);
             pocketSessionStartMs = 0;
         }
     }
@@ -4203,9 +4212,36 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 return;
             }
             checkPocketBattery();
+            pocketCheckBreak();
             timerHandler.postDelayed(this, 30000);
         }
     };
+
+    /** The break reminder: a quiet note each time another stretch of play is done (off by default). */
+    private void pocketCheckBreak() {
+        int minutes = PocketPrefs.breakReminderMinutes(this);
+        if (minutes <= 0 || pocketSessionStartMs <= 0) {
+            return;
+        }
+        long played = android.os.SystemClock.elapsedRealtime() - pocketSessionStartMs;
+        int due = (int) (played / (minutes * 60000L));
+        if (due > pocketBreaksShown) {
+            pocketBreaksShown = due;
+            showPocketNotice(getString(R.string.pocket_break_title,
+                            com.limelight.pocket.SessionSummary.duration(this, (long) due * minutes * 60)),
+                    getString(R.string.pocket_break_msg), StreamNotice.INFO, true, 6500);
+            com.limelight.pocket.ui.PocketUi.haptic(this, com.limelight.pocket.ui.PocketUi.HAPTIC_DOUBLE);
+        }
+    }
+
+    /** Minutes the battery should last at this session's pace, or -1 while that can't be told. */
+    private int pocketBatteryMinutesLeft(int pct) {
+        if (pocketSessionBatteryAt <= 0) {
+            return -1;
+        }
+        return com.limelight.pocket.BatteryEstimate.minutesLeft(pocketSessionBattery, pct,
+                android.os.SystemClock.elapsedRealtime() - pocketSessionBatteryAt);
+    }
 
     // ---- Gyro aim ------------------------------------------------------------------------
 
@@ -4274,10 +4310,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             pocketLastBatteryAlert = step;
             if (step <= 15 && pocketActionToast != null) {
                 // The sign is a battery filled to the level: amber, then orange, then red
-                pocketActionToast.setBattery(getString(R.string.pocket_notice_battery, pct),
-                        getString(step == 5 ? R.string.pocket_notice_battery_5
-                                : step == 10 ? R.string.pocket_notice_battery_10 : R.string.pocket_notice_battery_15),
-                        pct);
+                String advice = getString(step == 5 ? R.string.pocket_notice_battery_5
+                        : step == 10 ? R.string.pocket_notice_battery_10 : R.string.pocket_notice_battery_15);
+                int left = pocketBatteryMinutesLeft(pct);
+                if (left > 0) {
+                    // At this session's pace
+                    advice = getString(R.string.pocket_notice_battery_left,
+                            com.limelight.pocket.SessionSummary.duration(this, left * 60L)) + "  \u00b7  " + advice;
+                }
+                pocketActionToast.setBattery(getString(R.string.pocket_notice_battery, pct), advice, pct);
                 presentPocketNotice(step == 5 ? 6500 : 4500);
                 com.limelight.pocket.ui.PocketUi.haptic(this, step == 15
                         ? com.limelight.pocket.ui.PocketUi.HAPTIC_DOUBLE : com.limelight.pocket.ui.PocketUi.HAPTIC_WARN);
@@ -6543,6 +6584,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                     HorizonStreamObserver.instance().setBackground(horizonStreamTicket, true);
                 }
                 pocketSessionStartMs = android.os.SystemClock.elapsedRealtime();
+                pocketBreaksShown = 0;
                 pocketLastBatteryAlert = 101;
                 timerHandler.removeCallbacks(pocketBatteryWatch);
                 timerHandler.postDelayed(pocketBatteryWatch, 5000);

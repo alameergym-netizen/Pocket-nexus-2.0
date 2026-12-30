@@ -55,13 +55,30 @@ public final class SessionSummary {
         return endedAt > 0 && now - endedAt < FRESH_MS && seconds >= MIN_SECONDS;
     }
 
+    /** "1 h 12 min", "2 h", "25 min". */
+    public static String duration(Context c, long secs) {
+        long h = secs / 3600;
+        long m = (secs % 3600) / 60;
+        if (h > 0) {
+            return m > 0 ? c.getString(R.string.pocket_playtime_hm, h, m) : c.getString(R.string.pocket_playtime_h, h);
+        }
+        return c.getString(R.string.pocket_playtime_m, Math.max(1, m));
+    }
+
+    /** The same, short (for charts and tiles): "1h 05m", "2h", "25m". */
+    public static String shortDuration(Context c, long secs) {
+        long h = secs / 3600;
+        long m = (secs % 3600) / 60;
+        if (h > 0) {
+            return m > 0 ? c.getString(R.string.pocket_play_short_hm, h, m) : c.getString(R.string.pocket_play_short_h, h);
+        }
+        return c.getString(R.string.pocket_play_short_m, secs > 0 ? Math.max(1, m) : 0);
+    }
+
     /** "1 h 12 min", "58 FPS on average", "Battery −23 %": what there is to say, in order. */
     static List<String> parts(Context c, long secs, int fps, int battery) {
         List<String> out = new ArrayList<>();
-        long h = secs / 3600;
-        long m = Math.max(1, (secs % 3600) / 60);
-        out.add(h > 0 ? c.getString(R.string.pocket_playtime_hm, h, (secs % 3600) / 60)
-                : c.getString(R.string.pocket_playtime_m, m));
+        out.add(duration(c, secs));
         if (fps > 0) {
             out.add(c.getString(R.string.pocket_session_fps, fps));
         }

@@ -24,7 +24,8 @@ public class HorizonLookInventoryTest {
         }
         assertEquals(layouts, Arrays.asList(HorizonLook.LAYOUTS));
         assertEquals(Arrays.asList(PocketPrefs.BACKDROP_GLOW, PocketPrefs.BACKDROP_AMBIENT,
-                PocketPrefs.BACKDROP_ART, PocketPrefs.BACKDROP_BLACK), Arrays.asList(HorizonLook.BACKDROPS));
+                PocketPrefs.BACKDROP_ART, PocketPrefs.BACKDROP_BLACK, PocketPrefs.BACKDROP_WAVES,
+                PocketPrefs.BACKDROP_STARS), Arrays.asList(HorizonLook.BACKDROPS));
         assertEquals(Arrays.asList(PocketPrefs.MATERIAL_FROST, PocketPrefs.MATERIAL_GLASS),
                 Arrays.asList(HorizonLook.MATERIALS));
         assertEquals(Arrays.asList(PocketPrefs.FOCUS_RING_ZOOM, PocketPrefs.FOCUS_RING, PocketPrefs.FOCUS_ZOOM),
@@ -42,7 +43,8 @@ public class HorizonLookInventoryTest {
                 R.string.pocket_theme_grid, R.string.pocket_theme_minimal, R.string.pocket_theme_deck,
                 R.string.horizon_theme_signature, R.string.horizon_theme_horizon, R.string.horizon_theme_atmosphere,
                 R.string.horizon_theme_cinema, R.string.horizon_theme_pure, R.string.horizon_theme_legacy,
-                R.string.horizon_theme_titanium};
+                R.string.horizon_theme_titanium, R.string.pocket_theme_tide, R.string.pocket_theme_nebula,
+                R.string.pocket_theme_sunset};
         assertEquals(expected.length, PocketTheme.THEMES.length);
         for (int i = 0; i < expected.length; i++) {
             assertEquals("preset " + i, expected[i], PocketTheme.THEMES[i].name);

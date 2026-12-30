@@ -569,6 +569,23 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addToggle(getString(R.string.pocket_set_battery_alerts), getString(R.string.pocket_set_battery_alerts_sub),
                 () -> PocketPrefs.batteryAlerts(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_BATTERY_ALERTS, value).apply());
+        final int[] breakValues = {0, 30, 60, 90, 120};
+        final String[] breakLabels = new String[breakValues.length];
+        breakLabels[0] = getString(R.string.pocket_break_off);
+        for (int i = 1; i < breakValues.length; i++) {
+            breakLabels[i] = SessionSummary.duration(this, breakValues[i] * 60L);
+        }
+        addChoice(getString(R.string.pocket_set_break), getString(R.string.pocket_set_break_sub), breakLabels,
+                () -> {
+                    int current = PocketPrefs.breakReminderMinutes(this);
+                    for (int i = 0; i < breakValues.length; i++) {
+                        if (breakValues[i] == current) {
+                            return i;
+                        }
+                    }
+                    return 0;
+                },
+                index -> prefs().edit().putInt(PocketPrefs.KEY_BREAK_REMINDER, breakValues[index]).apply(), null);
         addToggle(getString(R.string.pocket_set_resume), getString(R.string.pocket_set_resume_sub),
                 () -> PocketPrefs.seamlessResume(this),
                 value -> prefs().edit().putBoolean(PocketPrefs.KEY_SEAMLESS_RESUME, value).apply());
@@ -1272,8 +1289,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     rowsContainer.postDelayed(this::recreate, 250);
                 }, null);
         final String[] backdropValues = {PocketPrefs.BACKDROP_AMBIENT, PocketPrefs.BACKDROP_ART, PocketPrefs.BACKDROP_GLOW,
-                PocketPrefs.BACKDROP_BLACK};
+                PocketPrefs.BACKDROP_WAVES, PocketPrefs.BACKDROP_STARS, PocketPrefs.BACKDROP_BLACK};
         final String[] backdropLabels = {getString(R.string.pocket_backdrop_ambient), getString(R.string.pocket_backdrop_art), getString(R.string.pocket_backdrop_glow),
+                getString(R.string.pocket_backdrop_waves), getString(R.string.pocket_backdrop_stars),
                 getString(R.string.pocket_backdrop_black)};
         addChoice(getString(R.string.pocket_set_backdrop), getString(R.string.pocket_set_backdrop_sub), backdropLabels,
                 () -> indexOf(backdropValues, PocketPrefs.backdrop(this)),
@@ -1571,6 +1589,15 @@ public class QuickSettingsActivity extends ConsoleActivity {
                         : getString(R.string.pocket_upd_this, Updater.current()),
                 this::checkUpdate);
 
+        addHeader(R.string.pocket_play_header, "CHART");
+        addAction(getString(R.string.pocket_play_title), getString(R.string.pocket_play_sub),
+                () -> {
+                    long week = PlayLog.weekTotal(this);
+                    return week > 0 ? getString(R.string.pocket_play_value_week, SessionSummary.shortDuration(this, week))
+                            : getString(R.string.pocket_play_none_week);
+                },
+                () -> startActivity(new Intent(this, PlayStatsActivity.class)));
+
         addHeader(R.string.pocket_header_device, "INFO");
         addAction(getString(R.string.pocket_info_title), getString(R.string.pocket_set_handheld_sub),
                 () -> com.limelight.pocket.device.DeviceInfoPanel.chipLabel(),
@@ -1715,7 +1742,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_set_adaptive, "PULSE", R.string.pocket_set_perf, "STATS",
                     R.string.pocket_set_modern_hud, "CHART", R.string.pocket_notif_show, "BELL",
                     R.string.pocket_notif_access, "LOCK", R.string.pocket_notif_text, "EYE",
-                    R.string.pocket_set_battery_alerts, "BATTERY", R.string.pocket_set_resume, "RESTART",
+                    R.string.pocket_set_battery_alerts, "BATTERY", R.string.pocket_set_break, "TIMER",
+                    R.string.pocket_play_title, "CHART", R.string.pocket_set_resume, "RESTART",
                     R.string.pocket_set_mic, "MIC", R.string.horizon_dsp_title, "MUSIC",
                     R.string.horizon_eq_title, "SLIDERS", R.string.horizon_audio_title, "VOLUME_UP",
                     R.string.pocket_set_auto_battery, "BATTERY", R.string.horizon_power_stream_limit, "THERMO",

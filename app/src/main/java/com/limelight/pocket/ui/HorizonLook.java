@@ -18,7 +18,7 @@ public final class HorizonLook {
     private static final int MAX_LINES = 32;
 
     // Mirrors PocketPrefs and Layouts; HorizonLookInventoryTest keeps them in step.
-    static final String[] BACKDROPS = {"glow", "ambient", "art", "black"};
+    static final String[] BACKDROPS = {"glow", "ambient", "art", "black", "waves", "stars"};
     static final String[] MATERIALS = {"frost", "glass"};
     static final String[] SOUNDS = {"glass", "soft", "crisp", "retro", "pop", "aurora", "crystal", "tactile"};
     static final String[] LAYOUTS = {"tiles", "covers", "wide", "grid_covers", "grid_tiles", "grid_wide",

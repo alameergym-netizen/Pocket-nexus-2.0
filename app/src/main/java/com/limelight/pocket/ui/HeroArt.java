@@ -213,7 +213,8 @@ public final class HeroArt {
             return;
         }
         String style = PocketPrefs.backdrop(root.getContext());
-        boolean gameLight = PocketPrefs.BACKDROP_AMBIENT.equals(style) || PocketPrefs.BACKDROP_ART.equals(style);
+        boolean gameLight = PocketPrefs.BACKDROP_AMBIENT.equals(style) || PocketPrefs.BACKDROP_ART.equals(style)
+                || PocketPrefs.BACKDROP_WAVES.equals(style);
         boolean color = PocketPrefs.colorBackgroundArt(root.getContext());
         aurora.tint(!gameLight || !color || art == null || isPlaceholder(art) ? 0 : vibrantColor(art));
     }

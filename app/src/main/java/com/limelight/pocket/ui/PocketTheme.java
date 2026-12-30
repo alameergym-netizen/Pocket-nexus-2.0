@@ -96,6 +96,13 @@ public final class PocketTheme {
                     false, "retro", "grid_covers", PocketPrefs.FOCUS_RING),
             new Preset(R.string.horizon_theme_titanium, 0xFFB8C4CE, PocketPrefs.BACKDROP_BLACK,
                     true, "tactile", "list", PocketPrefs.FOCUS_RING),
+            // Living looks: light that moves behind the library
+            // Tide: cool blue ribbons of light, in the focused game's colours
+            new Preset(R.string.pocket_theme_tide, 0xFF7FC8FF, PocketPrefs.BACKDROP_WAVES, true, "crystal"),
+            // Nebula: violet, under a field of stars
+            new Preset(R.string.pocket_theme_nebula, 0xFFB89CFF, PocketPrefs.BACKDROP_STARS, true, "aurora"),
+            // Sunset: warm coral ribbons, soft sounds
+            new Preset(R.string.pocket_theme_sunset, 0xFFFFA27A, PocketPrefs.BACKDROP_WAVES, true, "soft"),
     };
 
     /** Which theme the current settings match, or -1 when they've been mixed by hand. */
