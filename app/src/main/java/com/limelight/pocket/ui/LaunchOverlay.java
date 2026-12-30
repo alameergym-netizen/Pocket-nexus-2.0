@@ -141,6 +141,25 @@ public class LaunchOverlay extends FrameLayout {
     private float imageAlpha = 1f;
     private ObjectAnimator kenBurns;
     private final List<ValueAnimator> running = new ArrayList<>();
+    /** A tip at the foot, a new one every few seconds (like a console's loading screen). */
+    private final TextView tip;
+    private final String[] tips;
+    private int tipAt;
+    private final Runnable nextTip = new Runnable() {
+        @Override
+        public void run() {
+            if (tips.length < 2 || !isAttachedToWindow()) {
+                return;
+            }
+            tipAt = (tipAt + 1) % tips.length;
+            lastTip = tipAt;
+            PocketMotion.swapText(tip, tipText(tipAt), 1);
+            postDelayed(this, TIP_MS);
+        }
+    };
+    static final long TIP_MS = 6500;
+    /** The tip shown last (the stream's own copy of a cover carries on with the same one). */
+    private static int lastTip = -1;
 
     public LaunchOverlay(Context context, String title, String detail, ConsoleActivity.Hint... hintItems) {
         super(context);
@@ -287,6 +306,20 @@ public class LaunchOverlay extends FrameLayout {
         status.setPadding(0, dp(6), 0, 0);
         column.addView(status);
 
+        tips = context.getResources().getStringArray(com.limelight.R.array.pocket_launch_tips);
+        boolean afterCover = SystemClock.uptimeMillis() - coverAt < 8000 && lastTip >= 0 && lastTip < tips.length;
+        tipAt = afterCover ? lastTip : tips.length > 0 ? new Random().nextInt(tips.length) : 0;
+        lastTip = tipAt;
+        tip = text(11.5f, 0x8CFFFFFF, false);
+        tip.setMaxWidth(dp(520));
+        tip.setMaxLines(2);
+        tip.setText(tipText(tipAt));
+        LayoutParams tipLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        tipLp.setMarginStart(dp(48));
+        tipLp.bottomMargin = dp(22);
+        addView(tip, tipLp);
+
         LinearLayout hints = new LinearLayout(context);
         hints.setOrientation(LinearLayout.HORIZONTAL);
         hints.setGravity(Gravity.CENTER_VERTICAL);
@@ -300,6 +333,22 @@ public class LaunchOverlay extends FrameLayout {
 
     private int dp(float v) {
         return Math.round(v * d);
+    }
+
+    /** "TIP  Hold Back..." : the word small and lit, the tip after it. */
+    private CharSequence tipText(int i) {
+        if (tips.length == 0) {
+            return "";
+        }
+        String label = getContext().getString(com.limelight.R.string.pocket_launch_tip);
+        android.text.SpannableString out = new android.text.SpannableString(label + "   " + tips[i]);
+        out.setSpan(new android.text.style.ForegroundColorSpan(0xCCFFFFFF), 0, label.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        out.setSpan(new android.text.style.RelativeSizeSpan(0.82f), 0, label.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        out.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, label.length(),
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return out;
     }
 
     private TextView text(float sp, int color, boolean medium) {
@@ -343,6 +392,10 @@ public class LaunchOverlay extends FrameLayout {
         }
         drift();
         sheen(carriesOn ? 500 : 1300);
+        if (!carriesOn) {
+            focusIn(tip, 900, 700, 0);
+        }
+        postDelayed(nextTip, TIP_MS);
     }
 
     /** The art settles slowly from `from` to its resting size. */
@@ -454,6 +507,7 @@ public class LaunchOverlay extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(nextTip);
         for (ValueAnimator a : running) {
             a.cancel();
         }

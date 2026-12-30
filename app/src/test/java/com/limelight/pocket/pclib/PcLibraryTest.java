@@ -134,6 +134,20 @@ public class PcLibraryTest {
     }
 
     @Test
+    public void searchFindsGamesByAnyPartOfTheirName() {
+        List<PcGame> games = new ArrayList<>();
+        games.add(new PcGame(PcGame.STEAM, "1", "ELDEN RING\u2122", PcGame.INSTALLED));
+        games.add(new PcGame(PcGame.STEAM, "2", "Hollow Knight", PcGame.INSTALLED));
+        games.add(new PcGame(PcGame.GOG, "3", "The Witcher 3: Wild Hunt", PcGame.INSTALLED));
+        assertEquals(1, PcGame.search(games, "elden").size());
+        assertEquals("Hollow Knight", PcGame.search(games, "  KNIGHT ").get(0).name);
+        assertEquals(1, PcGame.search(games, "witcher wild").size());
+        assertEquals(0, PcGame.search(games, "witcher knight").size());
+        assertEquals(3, PcGame.search(games, "").size());
+        assertEquals(3, PcGame.search(games, null).size());
+    }
+
+    @Test
     public void aHiddenGameLeavesEveryRowButHidden() {
         List<PcGame> games = new ArrayList<>();
         PcGame keep = new PcGame(PcGame.STEAM, "1", "Alpha", PcGame.INSTALLED);

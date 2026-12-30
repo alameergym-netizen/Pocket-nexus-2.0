@@ -311,6 +311,36 @@ public final class PcGame {
         return filter(games, filter, java.util.Collections.<String>emptySet());
     }
 
+    /** The games whose names hold every word typed (case, accents and signs don't matter). */
+    public static List<PcGame> search(List<PcGame> games, String query) {
+        String[] words = query == null ? new String[0] : query.trim().split("\\s+");
+        List<String> want = new ArrayList<>();
+        for (String w : words) {
+            String n = normalize(w);
+            if (!n.isEmpty()) {
+                want.add(n);
+            }
+        }
+        if (want.isEmpty()) {
+            return games;
+        }
+        List<PcGame> out = new ArrayList<>();
+        for (PcGame g : games) {
+            String name = normalize(g.name);
+            boolean all = true;
+            for (String w : want) {
+                if (!name.contains(w)) {
+                    all = false;
+                    break;
+                }
+            }
+            if (all) {
+                out.add(g);
+            }
+        }
+        return out;
+    }
+
     /** The row for a filter: hidden games (by key) only under Hidden, and never anywhere else. */
     public static List<PcGame> filter(List<PcGame> games, int filter, java.util.Set<String> hidden) {
         List<PcGame> out = new ArrayList<>();

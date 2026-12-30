@@ -813,6 +813,22 @@
     <string name="pocket_pclib_filter_steam">Steam</string>
     <string name="pocket_pclib_filter_other">Epic, GOG and PC apps</string>
     <string name="pocket_pclib_filter_hidden">Hidden</string>
+    <string name="pocket_pclib_hint_search">Search</string>
+    <string name="pocket_pclib_search_title">Find a game</string>
+    <string name="pocket_pclib_search_help">Part of its name is enough. Leave it empty to see every game again</string>
+    <string name="pocket_pclib_search_hint">Game name</string>
+    <string name="pocket_pclib_search_none">No game called \u201c%1$s\u201d here. X searches again</string>
+    <string name="pocket_launch_tip">TIP</string>
+    <string-array name="pocket_launch_tips">
+        <item>Hold Back while playing for the radial menu, and let go on what you want</item>
+        <item>L1 and R1 turn the radial menu\'s pages</item>
+        <item>Close game in the radial menu sends Alt+F4 to the PC</item>
+        <item>The keyboard moves where you want it: the right stick, or a finger on its top. R3 brings it back</item>
+        <item>Y on a game: pin it to Home, hide it, or put it on the handheld\'s home screen</item>
+        <item>R1 on the start screen opens the PC\'s own games: Steam, Epic, GOG</item>
+        <item>Settings, Controls, Gyro: aim with the handheld itself</item>
+        <item>The stream menu shows FPS, ping and decode time as live graphs</item>
+    </string-array>
     <string name="pocket_pclib_none_hidden">Nothing is hidden. Hide a game from its options (Y) and it waits here</string>
     <string name="pocket_pclib_hide">Hide this game</string>
     <string name="pocket_pclib_unhide">Show it again</string>

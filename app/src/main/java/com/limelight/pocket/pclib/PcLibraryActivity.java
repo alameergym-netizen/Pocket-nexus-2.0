@@ -84,6 +84,8 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     private final GamesAdapter adapter = new GamesAdapter();
     private List<PcGame> all = new ArrayList<>();
     private int filter = PcGame.FILTER_ALL;
+    /** What was typed in the search (X), "" for none. */
+    private String query = "";
     private int status = -1;
     private String statusDetail = "";
     private boolean loaded;
@@ -179,6 +181,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         setHints(hintA(this, R.string.pocket_hint_play),
                 hintStart(this, R.string.pocket_hint_quick_play),
                 hintY(this, R.string.pocket_hint_options),
+                hintX(this, R.string.pocket_pclib_hint_search),
                 new Hint("L2 R2", 0xFFFFFFFF, getString(R.string.pocket_pclib_hint_filter)),
                 hintSelect(this, R.string.pocket_layout_hint));
 
@@ -301,7 +304,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         }
         all = games;
         String keep = focusKey;
-        List<PcGame> shown = PcGame.filter(all, filter, HiddenGames.get(this, uuid));
+        List<PcGame> shown = PcGame.search(PcGame.filter(all, filter, HiddenGames.get(this, uuid)), query);
         adapter.set(shown);
         updateSection();
         if (shown.isEmpty()) {
@@ -328,6 +331,9 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     }
 
     private String emptyMessage() {
+        if (!query.isEmpty()) {
+            return getString(R.string.pocket_pclib_search_none, query);
+        }
         if (filter == PcGame.FILTER_HIDDEN) {
             return getString(R.string.pocket_pclib_none_hidden);
         }
@@ -395,6 +401,9 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             return;
         }
         String label = getString(filterLabel(filter)) + "  ·  " + adapter.getCount();
+        if (!query.isEmpty()) {
+            label += "  ·  \u201c" + query + "\u201d";
+        }
         if (showingCachedLibrary) {
             label += "  ·  " + getString(R.string.horizon_library_cached);
         }
@@ -787,6 +796,24 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         PocketSounds.play(this, PocketSounds.OPEN);
         items.add(StreamMenuView.Item.action(getString(R.string.horizon_pc_diagnostics), this::showHostDiagnostics));
         showConsolePanel(shownName(g), g.storeLabel(), null, items);
+    }
+
+    /** X: find a game by name (an empty search shows them all again). */
+    @Override
+    protected boolean onButtonX() {
+        PocketSounds.play(this, PocketSounds.OPEN);
+        com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_pclib_search_title),
+                getString(R.string.pocket_pclib_search_help), query, getString(R.string.pocket_pclib_search_hint), text -> {
+                    query = text != null ? text.trim() : "";
+                    heroPos = -1;
+                    heroKey = null;
+                    show(all);
+                    TextView section = findViewById(R.id.pocketSectionTitle);
+                    if (section != null) {
+                        PocketMotion.bump(section);
+                    }
+                });
+        return true;
     }
 
     /** L1 / R1: the tabs at the top (L1: back to the PC's Apps). */
