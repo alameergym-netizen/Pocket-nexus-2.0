@@ -237,6 +237,15 @@ public class RadialMenuView extends FrameLayout {
         return armed && getSelected() >= 0;
     }
 
+    /** A slice chosen that stays open (volume): it flashes and clicks, and the ring stays up. */
+    public void pulse() {
+        if (!showing || getSelected() < 0) {
+            return;
+        }
+        PocketSounds.play(getContext(), PocketSounds.RADIAL_SELECT);
+        ring.flash();
+    }
+
     /** Stick position in -1..1 (y down positive). */
     public void onStick(float x, float y) {
         if (!showing || icons.length == 0) {
@@ -681,7 +690,9 @@ public class RadialMenuView extends FrameLayout {
                 }
                 else {
                     String keys = slots != null && sel < slots.length ? slots[sel].keys() : null;
-                    under = keys != null ? keys : getContext().getString(R.string.pocket_radial_hint);
+                    boolean again = slots != null && sel < slots.length && slots[sel].repeats();
+                    under = keys != null ? keys : getContext().getString(again
+                            ? R.string.pocket_radial_repeat : R.string.pocket_radial_hint);
                 }
                 small.setColor(armed ? DANGER : 0xFFFFFFFF);
                 small.setAlpha((int) ((armed ? 0xFF : 0x8C) * swap * o));

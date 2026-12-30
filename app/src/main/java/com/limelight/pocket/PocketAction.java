@@ -72,7 +72,40 @@ public enum PocketAction {
     MACRO_1("macro1", R.string.pocket_act_macro_1),
     MACRO_2("macro2", R.string.pocket_act_macro_2),
     MACRO_3("macro3", R.string.pocket_act_macro_3),
-    MACRO_4("macro4", R.string.pocket_act_macro_4);
+    MACRO_4("macro4", R.string.pocket_act_macro_4),
+    // Shortcuts put together in Settings (keys held + a key)
+    CUSTOM_1("custom1", R.string.pocket_act_custom_1),
+    CUSTOM_2("custom2", R.string.pocket_act_custom_2),
+    CUSTOM_3("custom3", R.string.pocket_act_custom_3),
+    CUSTOM_4("custom4", R.string.pocket_act_custom_4);
+
+    /** Which of the shortcuts people put together (0..3) this action sends, or -1. */
+    public int customSlot() {
+        switch (this) {
+            case CUSTOM_1: return 0;
+            case CUSTOM_2: return 1;
+            case CUSTOM_3: return 2;
+            case CUSTOM_4: return 3;
+            default: return -1;
+        }
+    }
+
+    /** A slice that stays open when chosen with A, to press it again (volume, tracks, undo). */
+    public boolean repeats() {
+        return this == VOLUME_UP || this == VOLUME_DOWN || this == NEXT_TRACK || this == PREV_TRACK
+                || this == UNDO;
+    }
+
+    /** Its name in a list of actions: a shortcut someone made says its keys too. */
+    public String listLabel(Context context) {
+        int slot = customSlot();
+        if (slot < 0) {
+            return context.getString(label);
+        }
+        String keys = CustomShortcuts.describe(CustomShortcuts.keys(context, slot));
+        return context.getString(R.string.pocket_shortcut_list, context.getString(label),
+                keys.isEmpty() ? context.getString(R.string.pocket_shortcut_empty) : keys);
+    }
 
     /** Which macro slot (0..3) this action plays, or -1. */
     public int macroSlot() {
@@ -106,6 +139,10 @@ public enum PocketAction {
 
     /** Short label for the radial menu (falls back to the full label). */
     public String shortLabel(Context context) {
+        if (customSlot() >= 0) {
+            String keys = CustomShortcuts.describe(CustomShortcuts.keys(context, customSlot()));
+            return keys.isEmpty() ? context.getString(label) : keys.replace(" + ", "+");
+        }
         int res;
         switch (this) {
             case GUIDE: res = R.string.pocket_short_guide; break;

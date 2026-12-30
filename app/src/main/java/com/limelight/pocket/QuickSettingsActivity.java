@@ -730,6 +730,18 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     () -> macroOptions(slot));
         }
 
+        // Shortcuts put together here (keys held + a key), for a radial slice or a button
+        addHeader(R.string.pocket_header_shortcuts);
+        for (int i = 0; i < CustomShortcuts.COUNT; i++) {
+            final int n = i;
+            addAction(getString(R.string.pocket_shortcut_n, n + 1), getString(R.string.pocket_shortcut_sub),
+                    () -> {
+                        String keys = CustomShortcuts.describe(CustomShortcuts.keys(this, n));
+                        return keys.isEmpty() ? getString(R.string.pocket_shortcut_empty) : keys;
+                    },
+                    () -> CustomShortcuts.build(this, n, this::refreshRows));
+        }
+
         addHeader(R.string.pocket_header_radial);
         // The ring itself, edited on screen (point at a slice, A picks what it does)
         addAction(getString(R.string.pocket_radial_edit), getString(R.string.pocket_radial_edit_stream_sub),
@@ -1016,7 +1028,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                             final ActionPicked picked) {
         List<com.limelight.pocket.ui.StreamMenuView.Item> items = new ArrayList<>();
         for (final PocketAction a : actions) {
-            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action((a == current ? "\u2713  " : "") + getString(a.label), () -> {
+            items.add(com.limelight.pocket.ui.StreamMenuView.Item.action((a == current ? "\u2713  " : "") + a.listLabel(this), () -> {
                 picked.picked(a);
                 hideConsolePanel();
                 PocketSounds.play(this, PocketSounds.TOGGLE_ON);

@@ -392,6 +392,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private int radialHeldBy = -1;
     /** The radial menu's page on screen (L1 / R1 turn it). */
     private int radialPage;
+    /** A slice was pressed again and again with A this time (volume): letting go just closes. */
+    private boolean radialRepeated;
     private final java.util.HashSet<Integer> radialConsumedKeys = new java.util.HashSet<>();
     private String pocketBackKey = PocketPrefs.KEY_AUTO;
     private String pocketHomeKey = PocketPrefs.KEY_AUTO;
@@ -2654,7 +2656,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             @Override
             public void releaseRadialHeld(int button) {
                 if (radialMenu != null && radialMenu.isShowing() && radialHeldBy == button) {
-                    chooseRadial();
+                    chooseRadial(false);
                 }
             }
         };
@@ -4190,6 +4192,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 if (action.macroSlot() >= 0) {
                     playPocketMacro(action.macroSlot());
                 }
+                else if (action.customSlot() >= 0) {
+                    short[] keys = com.limelight.pocket.CustomShortcuts.keys(this, action.customSlot());
+                    if (keys.length > 0) {
+                        sendKeys(keys);
+                    }
+                }
                 else if (com.limelight.pocket.PadMapping.isPad(action) && controllerHandler != null) {
                     // A tap of that controller button (or pair) on the PC
                     for (int bit : com.limelight.pocket.PadMapping.changed(0, com.limelight.pocket.PadMapping.flags(action))) {
@@ -4212,6 +4220,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         // It always opens on its first page, so a flick lands where it always has
         radialPage = 0;
+        radialRepeated = false;
         PocketAction[] slots = ButtonActions.radialPage(this, radialPage);
         String time = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date());
         String battery = "";
@@ -4436,14 +4445,30 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         radialMenu.turnPage(ButtonActions.radialPage(this, next), next, direction);
     }
 
-    /** The slice the player chose: done, unless it ends the game and hasn't asked yet. */
-    private void chooseRadial() {
+    /**
+     * The slice the player chose (with A, or by letting go of the held button): done, unless it
+     * ends the game and hasn't asked yet, or it is one to press again (volume) and A chose it.
+     */
+    private void chooseRadial(boolean byA) {
         PocketAction chosen = radialMenu.getSelectedAction();
         if (chosen != null && chosen.asksFirst() && !radialMenu.isArmed()) {
             // Stays open, no longer held: A again does it, B (or another slice) cancels
             radialHeldBy = -1;
             radialMenu.arm();
             return;
+        }
+        if (chosen != null && chosen.repeats()) {
+            if (byA) {
+                // Stays open: A again for more, B (or letting go) closes
+                radialRepeated = true;
+                radialMenu.pulse();
+                performPocketAction(chosen, -1, true);
+                return;
+            }
+            if (radialRepeated) {
+                closeRadial(false);
+                return;
+            }
         }
         closeRadial(chosen != null);
         if (chosen != null) {
@@ -4469,7 +4494,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 case KeyEvent.KEYCODE_BUTTON_A:
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER:
-                    chooseRadial();
+                    chooseRadial(true);
                     break;
                 case KeyEvent.KEYCODE_BUTTON_B:
                 case KeyEvent.KEYCODE_ESCAPE:

@@ -428,6 +428,11 @@ public final class PocketIcons {
             case "QUICK_LOAD": return "RESTART";
             case "FULLSCREEN_F11": return "ALT_ENTER";
             case "STEAM_OVERLAY": return "GAMEPAD";
+            case "CUSTOM_1":
+            case "CUSTOM_2":
+            case "CUSTOM_3":
+            case "CUSTOM_4":
+                return "KEYBOARD";
             default: return name;
         }
     }

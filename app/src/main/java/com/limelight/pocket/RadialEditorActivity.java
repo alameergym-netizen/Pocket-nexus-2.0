@@ -144,7 +144,17 @@ public class RadialEditorActivity extends ConsoleActivity {
         {
             PocketAction now = ButtonActions.getRadial(this, index);
             for (final PocketAction a : PocketAction.forRadial()) {
-                items.add(StreamMenuView.Item.action((a == now ? "✓  " : "") + getString(a.label), () -> {
+                items.add(StreamMenuView.Item.action((a == now ? "✓  " : "") + a.listLabel(this), () -> {
+                    if (a.customSlot() >= 0 && CustomShortcuts.keys(this, a.customSlot()).length == 0) {
+                        // Not put together yet: the keys first, then it goes on the slice
+                        ring.postDelayed(() -> CustomShortcuts.build(this, a.customSlot(), () -> {
+                            if (CustomShortcuts.keys(this, a.customSlot()).length > 0) {
+                                ButtonActions.setRadial(this, index, a);
+                            }
+                            picked();
+                        }), 280);
+                        return;
+                    }
                     ButtonActions.setRadial(this, index, a);
                     picked();
                 }).withIcon(a.name()));

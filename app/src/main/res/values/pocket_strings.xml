@@ -1191,4 +1191,19 @@
     <string name="pocket_radial_page_game">Game</string>
     <string name="pocket_radial_page_media">Media</string>
     <string name="pocket_radial_confirm">Press A again</string>
+    <string name="pocket_radial_repeat">A repeats · B closes</string>
+    <!-- Shortcuts people put together: keys held and a key pressed -->
+    <string name="pocket_act_custom_1">Shortcut 1</string>
+    <string name="pocket_act_custom_2">Shortcut 2</string>
+    <string name="pocket_act_custom_3">Shortcut 3</string>
+    <string name="pocket_act_custom_4">Shortcut 4</string>
+    <string name="pocket_header_shortcuts">Your shortcuts</string>
+    <string name="pocket_shortcut_n">Shortcut %1$d</string>
+    <string name="pocket_shortcut_sub">Keys to hold and a key to press, for a radial slice or a button</string>
+    <string name="pocket_shortcut_empty">Not set</string>
+    <string name="pocket_shortcut_list">%1$s · %2$s</string>
+    <string name="pocket_shortcut_pick_held">First the keys to hold, then the key to press</string>
+    <string name="pocket_shortcut_pick_key">The key to press</string>
+    <string name="pocket_shortcut_no_held">No keys held</string>
+    <string name="pocket_shortcut_clear">Clear this shortcut</string>
 </resources>
