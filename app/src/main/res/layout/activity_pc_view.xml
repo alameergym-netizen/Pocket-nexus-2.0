@@ -176,32 +176,36 @@
             android:paddingTop="8dp"
             android:paddingEnd="28dp">
 
-            <TextView
-                android:id="@+id/pocketSectionTitle"
+            <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="@font/inter_medium"
-                android:shadowColor="#80000000"
-                android:shadowRadius="8"
-                android:text="@string/pocket_my_pcs"
-                android:textColor="#E0FFFFFF"
-                android:textSize="11sp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/horizonConnectSummary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:paddingStart="11dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="11dp"
-                android:paddingBottom="6dp"
-                android:tag="glass_panel"
-                android:fontFamily="@font/inter_medium"
-                android:textColor="#FFFFFFFF"
-                android:textSize="11sp"
-                android:ellipsize="end"
-                android:maxLines="2" />
+                <TextView
+                    android:id="@+id/pocketSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/inter_medium"
+                    android:shadowColor="#80000000"
+                    android:shadowRadius="8"
+                    android:text="@string/pocket_my_pcs"
+                    android:textColor="#E0FFFFFF"
+                    android:textSize="11sp" />
+
+                <!-- How many are on, how many wait to be paired: a dot each, only what there is -->
+                <TextView
+                    android:id="@+id/horizonConnectSummary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:fontFamily="@font/inter_medium"
+                    android:maxLines="1"
+                    android:shadowColor="#80000000"
+                    android:shadowRadius="8"
+                    android:textColor="#B8FFFFFF"
+                    android:textSize="11sp" />
+            </LinearLayout>
 
             <!-- A game's logo (when there is one) takes the place of its name. Both sit in a
                  box of one fixed height, so moving between a PC (its name) and a game (its

@@ -117,6 +117,9 @@ public final class HeroArt {
             return bitmap;
         }
         PLACEHOLDER.put(hardware, placeholder);
+        if (PlaceholderArt.isMade(bitmap)) {
+            PlaceholderArt.alsoMade(hardware);
+        }
         VIBRANT.put(hardware, vibrant);
         Float luma = LUMA.get(bitmap);
         if (luma != null) {
@@ -231,29 +234,29 @@ public final class HeroArt {
      * A game's card art: its cover, or for a plain grey placeholder (Desktop and the like) a
      * designed cover with its name. Null when there is no art on disk yet.
      */
-    public static Bitmap loadCard(Context context, String pcUuid, int appId, String name) {
-        // Wide or icon cards: their own art when there is some (a background makes a fine wide card)
-        String style = LibraryLayout.cardStyle(context);
-        if (LibraryLayout.STYLE_WIDE.equals(style)) {
-            Bitmap w = styled(context, pcUuid, appId, com.limelight.pocket.PocketArt.WIDE, 520);
-            if (w == null) {
-                w = styled(context, pcUuid, appId, com.limelight.pocket.PocketArt.HERO, 520);
-            }
-            if (w != null) {
-                return w;
-            }
-        }
-        else if (LibraryLayout.STYLE_ICON.equals(style)) {
-            Bitmap i = styled(context, pcUuid, appId, com.limelight.pocket.PocketArt.ICON, 256);
-            if (i != null) {
-                return i;
-            }
+    private static Bitmap loadCard(Context context, LibraryLayout.Card card, String pcUuid, int appId, String name) {
+        Bitmap own = shaped(context, card.style, pcUuid, appId);
+        if (own != null) {
+            return own;
         }
         Bitmap b = load(context, pcUuid, appId);
         if (b != null && !ownCover(context, pcUuid, appId) && isPlaceholder(b)) {
-            return PlaceholderArt.render(name, 300);
+            return PlaceholderArt.forCard(card, name);
         }
         return b;
+    }
+
+    /**
+     * Wide or icon cards: their own art when there is some (a background makes a fine wide card).
+     * Null for covers. Blocking.
+     */
+    public static Bitmap shaped(Context context, String style, String pcUuid, int appId) {
+        if (LibraryLayout.STYLE_WIDE.equals(style)) {
+            Bitmap w = styled(context, pcUuid, appId, com.limelight.pocket.PocketArt.WIDE, 520);
+            return w != null ? w : styled(context, pcUuid, appId, com.limelight.pocket.PocketArt.HERO, 520);
+        }
+        return LibraryLayout.STYLE_ICON.equals(style)
+                ? styled(context, pcUuid, appId, com.limelight.pocket.PocketArt.ICON, 256) : null;
     }
 
     /**
@@ -289,7 +292,7 @@ public final class HeroArt {
         }
         Bitmap b = CACHE.get(file.getPath() + "@" + file.lastModified());
         if (b != null && !ownCover(context, pcUuid, appId) && isPlaceholder(b)) {
-            return PlaceholderArt.render(name, 300);
+            return PlaceholderArt.forCard(context, name);
         }
         return b;
     }
@@ -332,8 +335,9 @@ public final class HeroArt {
     public static void loadCardAsync(Context context, final String pcUuid, final int appId, final String name,
                                      final Callback callback) {
         final Context app = context.getApplicationContext();
+        final LibraryLayout.Card card = LibraryLayout.card(context);
         LOADER.execute(() -> {
-            final Bitmap b = loadCard(app, pcUuid, appId, name);
+            final Bitmap b = loadCard(app, card, pcUuid, appId, name);
             MAIN.post(() -> callback.onArt(b));
         });
     }

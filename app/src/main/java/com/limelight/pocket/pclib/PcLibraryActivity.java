@@ -730,9 +730,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
         TextView subtitle = findViewById(R.id.pocketHeroSubtitle);
         if (subtitle != null) {
-            String size = PcGame.sizeLabel(g.sizeMb);
-            String kind = kindLabel(g);
-            String sub = g.storeLabel() + (kind.isEmpty() ? "" : "  ·  " + kind) + (size.isEmpty() ? "" : "  ·  " + size);
+            String sub = aboutLine(g);
             if (pane != null && !g.isInstalled() && !g.isBusy()) {
                 sub += "  ·  " + getString(R.string.pocket_pclib_filter_not_installed);
             }
@@ -1440,6 +1438,21 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         }
     }
 
+    /** "Steam · 7.8 GB". */
+    private String aboutLine(PcGame g) {
+        String size = PcGame.sizeLabel(g.sizeMb);
+        String kind = kindLabel(g);
+        return g.storeLabel() + (kind.isEmpty() ? "" : "  \u00b7  " + kind) + (size.isEmpty() ? "" : "  \u00b7  " + size);
+    }
+
+    /** What the list says about a game beside its name: where it's from, and its hours or where it stands. */
+    private void sayAbout(View card, PcGame g) {
+        boolean away = !g.isInstalled() && !g.isBusy();
+        String end = g.isBusy() ? getString(R.string.pocket_pclib_installing, Math.max(0, g.progress))
+                : away ? getString(R.string.pocket_pclib_filter_not_installed) : PcGame.playtimeLabel(minutesPlayed(g));
+        LibraryLayout.say(card, aboutLine(g), end, away || g.isBusy() ? "DOWNLOAD" : "TIMER", g.isBusy());
+    }
+
     /** "Tool", "App", "Demo" (nothing for games). */
     private String kindLabel(PcGame g) {
         if (PcGame.KIND_TOOL.equals(g.kind)) {
@@ -1682,6 +1695,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             }
             text.setText(shownName(g));
             card.setContentDescription(shownName(g));
+            sayAbout(card, g);
             badge(card, g);
             // Not on the PC: the cover is dimmed and grey
             boolean onPc = g.isInstalled() || g.isBusy();
@@ -1750,10 +1764,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
         /** A game with no cover anywhere: one made from its name, in the shape of the cards. */
         private Bitmap madeCover(PcGame g) {
-            float w = LibraryLayout.cardWidthDp(PcLibraryActivity.this);
-            float h = LibraryLayout.cardHeightDp(PcLibraryActivity.this);
-            // (an icon of the list has its name beside it)
-            return PlaceholderArt.render(shownName(g), 300, Math.round(300 * h / w), w >= 80f);
+            return PlaceholderArt.forCard(PcLibraryActivity.this, shownName(g));
         }
 
         private void setCover(PcGame g, ImageView image, TextView text, Bitmap bitmap) {
@@ -1777,10 +1788,12 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         private void badge(View card, PcGame g) {
             ViewGroup mask = card.findViewById(R.id.grid_mask);
             float d = getResources().getDisplayMetrics().density;
-            CardTag.apply(mask, mixedStores ? g.storeLabel() : "", CardTag.colorFor(g.storeLabel()), null);
+            // (in the list the words beside the icon say both)
+            boolean line = LibraryLayout.isList(PcLibraryActivity.this);
+            CardTag.apply(mask, mixedStores && !line ? g.storeLabel() : "", CardTag.colorFor(g.storeLabel()), null);
 
             ImageView corner = card.findViewById(R.id.grid_overlay);
-            boolean away = !g.isInstalled() && !g.isBusy();
+            boolean away = !g.isInstalled() && !g.isBusy() && !line;
             if (corner != null && away) {
                 int side = Math.round((LibraryLayout.cardWidthDp(PcLibraryActivity.this) < 80f ? 18 : 24) * d);
                 ViewGroup.LayoutParams lp = corner.getLayoutParams();

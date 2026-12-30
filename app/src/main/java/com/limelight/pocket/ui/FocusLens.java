@@ -173,6 +173,9 @@ public class FocusLens extends RecyclerView.ItemDecoration {
 
         View focused = parent.getFocusedChild();
         boolean rowFocused = focused != null && parent.hasFocus();
+        // (a list's lines light up themselves: nothing dims round them and no ring is drawn)
+        boolean lines = parent.getLayoutManager() instanceof GlideGrid
+                && ((GlideGrid) parent.getLayoutManager()).getSpanCount() == 1;
 
         // The other cards dim gently while the row has focus
         for (int i = 0; i < parent.getChildCount(); i++) {
@@ -182,7 +185,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
                 dv = new float[]{0f};
                 dims.put(child, dv);
             }
-            float target = rowFocused && child != focused ? 1f : 0f;
+            float target = rowFocused && child != focused && !lines ? 1f : 0f;
             if (!anim) {
                 dv[0] = target;
             }
@@ -271,7 +274,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
         }
 
         // A sheen sweeps over the card once you rest on it
-        if (rowFocused && anim) {
+        if (rowFocused && anim && !lines) {
             long t = SystemClock.uptimeMillis();
             if (sheenStart < 0 && !sheenDone && t - focusChangedAt > 280) {
                 sheenStart = t;
@@ -301,7 +304,7 @@ public class FocusLens extends RecyclerView.ItemDecoration {
         }
 
         boolean breathing = false;
-        if (host.showRing()) {
+        if (host.showRing() && !lines) {
             // Its exact size all the way (a stretch that followed its speed read as a wobble)
             float lw = w.value;
             float lh = h.value;

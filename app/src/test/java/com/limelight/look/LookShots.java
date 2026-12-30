@@ -9,6 +9,7 @@ import android.view.PixelCopy;
 import android.view.View;
 import android.view.Window;
 
+import com.limelight.pocket.ui.PocketFonts;
 import com.limelight.pocket.ui.PocketTheme;
 
 import org.junit.Assume;
@@ -23,6 +24,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.PrintWriter;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.robolectric.Shadows.shadowOf;
@@ -46,6 +48,8 @@ public class LookShots {
         // Drawn the way the device's GPU path does it (blur, shadows), not by the simple canvas
         System.setProperty("robolectric.pixelCopyRenderMode", "hardware");
         Application app = RuntimeEnvironment.getApplication();
+        PocketFonts.init(app); // (what the app does when it starts)
+        Scenes.explain = true;
         Scenes.giveArt(app);
         List<Scenes.Scene> all = new ArrayList<>(Scenes.games());
         all.addAll(Scenes.library());
@@ -69,6 +73,9 @@ public class LookShots {
         String name = scene.name + more;
         try {
             Window w = scene.open(kit);
+            if (DRAWN_TO_MOVE.contains(scene.name)) {
+                settle(kit, w.getDecorView());
+            }
             try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
                 picture(w).compress(Bitmap.CompressFormat.PNG, 100, out);
             }
@@ -79,6 +86,25 @@ public class LookShots {
             }
         } finally {
             kit.close();
+        }
+    }
+
+    /** What only moves on while it is being drawn (its springs step with every frame). */
+    private static final List<String> DRAWN_TO_MOVE = Arrays.asList("stream_menu", "radial", "keyboard",
+            "keyboard_arabic", "notice", "resume", "radial_editor");
+
+    /** A few small frames, so it is where it comes to rest. */
+    private static void settle(Scenes.Kit kit, View all) {
+        Bitmap small = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(small);
+        c.scale(320f / Math.max(1, all.getWidth()), 180f / Math.max(1, all.getHeight()));
+        for (int i = 0; i < 24; i++) {
+            try {
+                all.draw(c);
+            } catch (RuntimeException e) {
+                return; // (a picture kept on the GPU can't be drawn here)
+            }
+            kit.run(16);
         }
     }
 

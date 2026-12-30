@@ -111,8 +111,8 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
             return 1f;
         }
         String style = PocketPrefs.focusStyle(list.getContext());
-        if (PocketPrefs.FOCUS_RING.equals(style)) {
-            return 1f;
+        if (PocketPrefs.FOCUS_RING.equals(style) || LibraryLayout.isList(list.getContext())) {
+            return 1f; // (a line of the list lights up instead)
         }
         float grown = PocketPrefs.FOCUS_ZOOM.equals(style) ? 1.13f : 1.10f;
         // (in a grid the cards stand closer: it grows into the gap, not over its neighbours)
@@ -367,7 +367,9 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
             return;
         }
         final float base = frame.getScaleX();
-        frame.animate().setStartDelay(0).scaleX(base * 0.95f).scaleY(base * 0.95f).setDuration(70)
+        // (a line of the list is wide: the same push moves its ends much further)
+        final float in = base * (LibraryLayout.isList(frame.getContext()) ? 0.985f : 0.95f);
+        frame.animate().setStartDelay(0).scaleX(in).scaleY(in).setDuration(70)
                 .setInterpolator(PocketUi.EASE)
                 .withEndAction(() -> frame.animate().scaleX(base).scaleY(base).setDuration(360)
                         .setInterpolator(Spring.POP).start())
@@ -386,7 +388,7 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
 
         // The focused card draws above its neighbours while it grows
         float d = frame.getResources().getDisplayMetrics().density;
-        float z = focused ? 6 * d : 0f;
+        float z = focused && !LibraryLayout.isList(frame.getContext()) ? 6 * d : 0f;
         // The card that takes the focus ends exactly in its place: the lens lands where the card
         // belongs, so nothing an interrupted entrance or step-aside left may stay on it
         if (focused && content != null && content.getTranslationX() != 0f) {

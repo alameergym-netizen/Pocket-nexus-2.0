@@ -1,6 +1,7 @@
 package com.limelight.look;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.ComponentName;
@@ -187,6 +188,9 @@ public final class Scenes {
     private Scenes() {
     }
 
+    /** Set by the picture maker: a scene that didn't get where it was going says why. */
+    static boolean explain;
+
     private static void prefs(Context c, boolean animations) {
         PocketPrefs.prefs(c).edit()
                 .putBoolean(PocketPrefs.KEY_FIRST_RUN_DONE, true)
@@ -204,6 +208,7 @@ public final class Scenes {
         s.add(new Scene("themes", false, 600, kit -> kit.start(ThemesActivity.class, null).getWindow()));
         s.add(new Scene("themes_other", false, 700, kit -> {
             Activity a = kit.start(ThemesActivity.class, null);
+            View first = a.getCurrentFocus();
             for (int i = 0; i < 4; i++) {
                 View on = a.getCurrentFocus();
                 View next = on != null ? on.focusSearch(View.FOCUS_RIGHT) : null;
@@ -211,6 +216,11 @@ public final class Scenes {
                     next.requestFocus();
                 }
                 kit.run(64);
+            }
+            if (explain && (first == null || a.getCurrentFocus() == first)) {
+                throw new IllegalStateException("The focus stayed on " + first + ", to its right is "
+                        + (first != null ? first.focusSearch(View.FOCUS_RIGHT) : null) + ", touch mode "
+                        + a.getWindow().getDecorView().isInTouchMode());
             }
             return a.getWindow();
         }));
@@ -260,11 +270,17 @@ public final class Scenes {
             ((CarouselAdapter.Listener) a).onItemOptions(0, ((ViewGroup) list.getChildAt(0)).getChildAt(0));
             return a.getWindow();
         }));
-        s.add(new Scene("window", false, 400, kit -> {
+        s.add(new Scene("games_helper", false, 500, kit -> {
             Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, false);
             press(a, a.getString(R.string.pocket_pclib_more_help));
-            kit.run(100);
-            return ShadowDialog.getLatestDialog().getWindow();
+            return a.getWindow();
+        }));
+        s.add(new Scene("window", false, 400, kit -> {
+            Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, true);
+            Dialog d = new AlertDialog.Builder(a).setTitle(R.string.pocket_set_rp6).setMessage(R.string.pocket_rp6_confirm)
+                    .setPositiveButton(R.string.pocket_apply, null).setNegativeButton(android.R.string.cancel, null).create();
+            ConsoleActivity.showImmersive(d);
+            return d.getWindow();
         }));
         s.add(new Scene("search_box", false, 400, kit -> {
             Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, true);
@@ -279,9 +295,16 @@ public final class Scenes {
     /** What needs the service that knows the PCs, or art on the disk. */
     public static List<Scene> library() {
         List<Scene> s = new ArrayList<>();
-        s.add(new Scene("your_pcs", false, 900, Scenes::pcs));
+        s.add(new Scene("your_pcs", false, 900, kit -> pcs(kit).getWindow()));
+        s.add(new Scene("pc_options", false, 600, kit -> {
+            Activity a = pcs(kit);
+            RecyclerView row = a.findViewById(R.id.pocketPcCarousel);
+            ((CarouselAdapter.Listener) a).onItemOptions(0, ((ViewGroup) row.getChildAt(0)).getChildAt(0));
+            return a.getWindow();
+        }));
         s.add(new Scene("library_shelf", false, 900, kit -> apps(kit, LibraryLayout.MODE_CAROUSEL, LibraryLayout.STYLE_COVER)));
         s.add(new Scene("library_grid", false, 900, kit -> apps(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER)));
+        s.add(new Scene("library_list", false, 900, kit -> apps(kit, LibraryLayout.MODE_XMB, LibraryLayout.STYLE_ICON)));
         s.add(new Scene("art_picker", false, 500, kit -> kit.start(ArtPickerActivity.class,
                 new Intent(kit.app, ArtPickerActivity.class).putExtra(ArtPickerActivity.EXTRA_UUID, PC)
                         .putExtra(ArtPickerActivity.EXTRA_APP_ID, 3).putExtra(ArtPickerActivity.EXTRA_NAME, GAME)).getWindow()));
@@ -417,7 +440,7 @@ public final class Scenes {
                 new ComponentName(kit.app, ComputerManagerService.class), binder);
     }
 
-    private static Window pcs(Kit kit) throws Exception {
+    private static Activity pcs(Kit kit) throws Exception {
         connect(kit, pc(PC, "DESKTOP", true), pc("99999999-2222-3333-4444-555555555555", "Living room", false));
         kit.app.getSharedPreferences("GlPreferences", 0).edit().putString("Renderer", "Adreno")
                 .putString("Fingerprint", Build.FINGERPRINT).commit();
@@ -426,7 +449,7 @@ public final class Scenes {
             Thread.sleep(20);
             kit.run(32);
         }
-        return a.getWindow();
+        return a;
     }
 
     private static Window apps(Kit kit, String mode, String style) throws Exception {

@@ -135,15 +135,18 @@ public final class GhostCards extends View {
         int save = canvas.save();
         canvas.clipRect(0, 0, w, h);
         if (list) {
-            // Lines: an icon, and a name beside it
-            float pitch = cardH + 2 * room;
-            float x = 18 * d + room;
-            float top = h / 2f - cardH / 2f;
-            for (int i = -3; i <= 3; i++) {
-                float y = top + i * pitch;
-                card(canvas, x, y, cardW, cardH, r);
-                float long_ = (i & 1) == 0 ? 170 * d : 120 * d;
-                card(canvas, x + cardW * 1.13f + 16 * d, y + cardH / 2f - 6 * d, long_, 12 * d, 6 * d);
+            // Lines: a box as wide as the games' space, with an icon and a few words in it
+            float tall = cardH + 2 * room;
+            float pitch = tall + LibraryLayout.LINE_GAP_DP * d;
+            float x = LibraryLayout.LINES_START_DP * d;
+            float wide = w - x - LibraryLayout.LINES_END_DP * d;
+            float words = x + room + cardW + LibraryLayout.LINE_WORDS_DP * d;
+            float y = LibraryLayout.LINES_TOP_DP * d;
+            for (int i = 0; y < h; i++, y += pitch) {
+                card(canvas, x, y, wide, tall, LibraryLayout.LINE_RADIUS_DP * d);
+                card(canvas, x + room, y + room, cardW, cardH, LibraryLayout.LINE_ICON_RADIUS_DP * d);
+                card(canvas, words, y + tall / 2f - 13 * d, (i & 1) == 0 ? 170 * d : 120 * d, 11 * d, 5.5f * d);
+                card(canvas, words, y + tall / 2f + 5 * d, 84 * d, 8 * d, 4 * d);
             }
         }
         else if (grid) {

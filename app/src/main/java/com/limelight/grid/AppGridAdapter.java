@@ -206,11 +206,35 @@ public class AppGridAdapter extends GenericGridAdapter<AppView.AppObject> {
             gridMask.setBackgroundColor(0x00000000);
         }
 
+        if (com.limelight.pocket.ui.LibraryLayout.isList(context)) {
+            // In the list the words say what a mark on the cover says elsewhere
+            overlayView.setVisibility(View.GONE);
+            sayAbout(parentView, obj);
+        }
+
         if (obj.isHidden) {
             parentView.setAlpha(0.40f);
         }
         else {
             parentView.setAlpha(1.0f);
         }
+    }
+
+    /** Artemis Pocket: beside a game's name in the list: when it was played last, and for how long. */
+    private void sayAbout(View card, AppView.AppObject obj) {
+        int id = obj.app.getAppId();
+        long last = com.limelight.pocket.PocketPrefs.getLastPlayed(context, computer.uuid, id);
+        CharSequence about = last <= 0 ? context.getString(R.string.pocket_ready_to_play)
+                : android.text.format.DateUtils.getRelativeTimeSpanString(last, System.currentTimeMillis(),
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                        android.text.format.DateUtils.FORMAT_ABBREV_RELATIVE
+                                | android.text.format.DateUtils.FORMAT_ABBREV_MONTH);
+        if (obj.isRunning) {
+            com.limelight.pocket.ui.LibraryLayout.say(card, about, context.getString(R.string.pocket_line_playing), "PLAY", true);
+            return;
+        }
+        long minutes = com.limelight.pocket.PocketPrefs.getPlaytime(context, computer.uuid, id) / 60;
+        com.limelight.pocket.ui.LibraryLayout.say(card, about,
+                com.limelight.pocket.pclib.PcGame.playtimeLabel((int) Math.min(Integer.MAX_VALUE, minutes)), "TIMER", false);
     }
 }

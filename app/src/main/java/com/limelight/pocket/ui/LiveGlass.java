@@ -186,7 +186,13 @@ public final class LiveGlass {
         boolean moved() {
             int[] src = backdrop.sourceLocation();
             host.getLocationInWindow(at);
-            return at[0] - src[0] != lastDx || at[1] - src[1] != lastDy;
+            int dx = at[0] - src[0];
+            int dy = at[1] - src[1];
+            boolean moved = dx != lastDx || dy != lastDy;
+            // (told once per move, whether it is drawn there or not)
+            lastDx = dx;
+            lastDy = dy;
+            return moved;
         }
 
         /** Draws what's behind the box, blurred; false when there is nothing to draw (yet). */
@@ -218,7 +224,19 @@ public final class LiveGlass {
         GlassDrawable glass = new GlassDrawable(host, backdrop, style);
         host.setBackground(glass);
         host.setClipToOutline(!fades(style));
-        if (backdrop != null && !backdrop.hosts.contains(host)) {
+        follow(host, backdrop, glass);
+    }
+
+    /** The backdrop tells this glass when what is behind it moved. */
+    private static void follow(View host, Backdrop backdrop, GlassDrawable glass) {
+        if (backdrop == null) {
+            return;
+        }
+        int at = backdrop.hosts.indexOf(host);
+        if (at >= 0) {
+            backdrop.glasses.set(at, glass);
+        }
+        else {
             backdrop.hosts.add(host);
             backdrop.glasses.add(glass);
         }
@@ -246,10 +264,12 @@ public final class LiveGlass {
         host.setBackground(face);
     }
 
-    /** A small button in a bar: a quiet box that wears the look's selection when it has the focus. */
-    public static void dressButton(View button, Skin skin) {
+    /** A small button in a bar: a pill of the bar's glass, that wears the look's selection when it has the focus. */
+    public static void dressButton(View button, Skin skin, Backdrop backdrop) {
         android.content.res.ColorStateList words = skin.buttonText();
-        button.setBackground(skin.buttonFace(button.getContext(), 100));
+        GlassDrawable glass = new GlassDrawable(button, backdrop, STYLE_PILL).cutToShape();
+        button.setBackground(skin.buttonFace(button.getContext(), 100, glass));
+        follow(button, backdrop, glass);
         if (button instanceof android.widget.TextView) {
             ((android.widget.TextView) button).setTextColor(words);
         }
@@ -282,7 +302,7 @@ public final class LiveGlass {
             }
         }
         else if ("glass_button".equals(tag)) {
-            dressButton(root, backdrop != null ? backdrop.skin : Skin.of(root.getContext()));
+            dressButton(root, backdrop != null ? backdrop.skin : Skin.of(root.getContext()), backdrop);
         }
         if (root instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) root;
@@ -371,7 +391,20 @@ public final class LiveGlass {
             host.getLocationInWindow(hostLoc);
             int dx = hostLoc[0] - src[0];
             int dy = hostLoc[1] - src[1];
-            return dx != lastDx || dy != lastDy;
+            boolean moved = dx != lastDx || dy != lastDy;
+            // (told once per move: a button's glass isn't drawn while the button is lit)
+            lastDx = dx;
+            lastDy = dy;
+            return moved;
+        }
+
+        /** Set for a face of a button: the button is clipped to the face on show, which may be another. */
+        private android.graphics.Path window;
+
+        /** Cuts itself to its rounding, instead of leaving that to the view it is behind. */
+        GlassDrawable cutToShape() {
+            window = new android.graphics.Path();
+            return this;
         }
 
         @Override
@@ -390,6 +423,10 @@ public final class LiveGlass {
                 return;
             }
             radius = style == STYLE_PILL ? h / 2f : Math.min(skin.corner(18) * d, h / 2f);
+            if (window != null) {
+                window.rewind();
+                window.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW);
+            }
             float inset = rim.getStrokeWidth() / 2f;
             rimRect.set(rect.left + inset, rect.top + inset, rect.right - inset, rect.bottom - inset);
             boolean live = backdrop != null && supported();
@@ -454,13 +491,16 @@ public final class LiveGlass {
                 canvas.restoreToCount(layer);
                 return;
             }
-            if (backdrop != null && backdrop.ready && !backdrop.failed && supported()
+            if (alpha > 0 && backdrop != null && backdrop.ready && !backdrop.failed && supported()
                     && canvas.isHardwareAccelerated()) {
                 int[] src = backdrop.sourceLocation();
                 host.getLocationInWindow(hostLoc);
                 lastDx = hostLoc[0] - src[0];
                 lastDy = hostLoc[1] - src[1];
-                int save = canvas.save();
+                int save = alpha < 255 ? canvas.saveLayerAlpha(rect, alpha) : canvas.save();
+                if (window != null) {
+                    canvas.clipPath(window);
+                }
                 canvas.translate(-lastDx, -lastDy);
                 canvas.scale(1f / SCALE, 1f / SCALE);
                 Api31.draw(canvas, backdrop.node);

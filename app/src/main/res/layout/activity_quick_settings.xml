@@ -46,47 +46,59 @@
                 android:focusable="false"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingEnd="13dp" />
+                android:paddingEnd="13dp"
+                android:tag="glass" />
 
             <Space
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
 
-            <!-- Status without a frame, like every other screen -->
-            <TextView
-                android:id="@+id/pocketLinkChip"
+            <!-- The connection, the battery and the time, in a pill of glass like every other screen's -->
+            <LinearLayout
+                android:id="@+id/pocketStatusPill"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/inter_medium"
+                android:layout_height="26dp"
                 android:gravity="center_vertical"
-                android:shadowColor="#99000000"
-                android:shadowRadius="8"
-                android:textColor="@color/pocket_text"
-                android:textSize="11sp" />
+                android:orientation="horizontal"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:tag="glass">
 
-            <TextView
-                android:id="@+id/pocketBattery"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:fontFamily="@font/inter_medium"
-                android:shadowColor="#99000000"
-                android:shadowRadius="8"
-                android:textColor="@color/pocket_text"
-                android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/pocketLinkChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/inter_medium"
+                    android:gravity="center_vertical"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="8"
+                    android:textColor="@color/pocket_text"
+                    android:textSize="11sp" />
 
-            <TextView
-                android:id="@+id/pocketClock"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:fontFamily="@font/inter_semibold"
-                android:letterSpacing="-0.01"
-                android:shadowColor="#99000000"
-                android:shadowRadius="8"
-                android:textColor="@color/pocket_text"
-                android:textSize="12.5sp" />
+                <TextView
+                    android:id="@+id/pocketBattery"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:fontFamily="@font/inter_medium"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="8"
+                    android:textColor="@color/pocket_text"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/pocketClock"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:fontFamily="@font/inter_semibold"
+                    android:letterSpacing="-0.01"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="8"
+                    android:textColor="@color/pocket_text"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -96,15 +108,17 @@
             android:layout_weight="1"
             android:orientation="horizontal"
             android:clipChildren="false"
-            android:paddingStart="16dp"
+            android:paddingStart="6dp"
             android:paddingTop="8dp"
             android:paddingEnd="16dp">
 
-            <!-- The categories: they share the height, so all of them always show -->
+            <!-- The categories: they share the height, so all of them always show (the light round the
+                 one you are on needs a little of the edge) -->
             <com.limelight.pocket.ui.RailLayout
                 android:id="@+id/pocketTabs"
                 android:layout_width="152dp"
                 android:layout_height="match_parent"
+                android:layout_marginStart="10dp"
                 android:layout_marginBottom="4dp"
                 android:clipChildren="false"
                 android:clipToPadding="false" />

@@ -6,6 +6,12 @@
     <item name="pocket_layouts_on" type="id" />
     <item name="pocket_grid_card" type="id" />
     <item name="pocketGamePane" type="id" />
+    <!-- What a line of the games' list says beside the name (LibraryLayout.say) -->
+    <item name="pocket_line" type="id" />
+    <item name="pocket_line_about" type="id" />
+    <item name="pocket_line_end" type="id" />
+    <item name="pocket_line_icon" type="id" />
+    <item name="pocket_line_lit" type="id" />
     <item name="homeMeta" type="id" />
     <item name="homeTileName" type="id" />
 </resources>

@@ -312,7 +312,7 @@
                     android:descendantFocusability="afterDescendants"
                     android:overScrollMode="never"
                     android:paddingStart="16dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="6dp"
                     android:paddingEnd="90dp"
                     android:paddingBottom="14dp" />
 

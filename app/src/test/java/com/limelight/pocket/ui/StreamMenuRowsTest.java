@@ -12,6 +12,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
+import com.limelight.R;
+import com.limelight.pocket.ConsoleActivity;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -111,5 +114,19 @@ public class StreamMenuRowsTest {
         assertNotNull(find(menu, "The game keeps running behind the menu"));
         menu.setAsideNote(null);
         assertNull(find(menu, "The game keeps running behind the menu"));
+    }
+
+    /** "Change" stands at the foot only while left and right change something. */
+    @Test
+    public void theFootSaysChangeOnlyWhereSomethingChanges() {
+        Application app = RuntimeEnvironment.getApplication();
+        StreamMenuView menu = new StreamMenuView(app);
+        ConsoleActivity.Hint change = ConsoleActivity.hintSides(app, R.string.pocket_hint_change);
+        String word = app.getString(R.string.pocket_hint_change);
+        menu.show("Skyline Drift", null, null, Collections.singletonList(
+                StreamMenuView.Item.value("Volume", "70%", direction -> "75%")), change);
+        assertTrue(((View) find(menu, word).getParent()).getVisibility() == View.VISIBLE);
+        menu.push("Shortcuts", Collections.singletonList(StreamMenuView.Item.action("Alt + F4", () -> { })));
+        assertEquals(View.GONE, ((View) find(menu, word).getParent()).getVisibility());
     }
 }

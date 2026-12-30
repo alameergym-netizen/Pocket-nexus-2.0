@@ -3,7 +3,7 @@ package com.limelight.pocket.ui;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.util.TypedValue;
+import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -11,6 +11,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
+import androidx.cardview.widget.CardView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.limelight.R;
@@ -22,9 +24,9 @@ import java.util.List;
 
 /**
  * How the libraries are laid out: a carousel under the hero (the default), a grid of covers
- * (like a console's library page) or a list (XMB, the cross media bar of the handhelds of old:
- * an icon and a name per line, the one you're on in the middle), both beside a pane that tells
- * about the game (see {@link GamePane}); and the cards' shape: covers, wide capsules
+ * (like a console's library page) or a list (a line per game: its icon, its name, where it is
+ * from and how long it was played), both beside a pane that tells about the game (see
+ * {@link GamePane}); and the cards' shape: covers, wide capsules
  * (SteamGridDB's 920x430) or square icons (SteamGridDB's icons).
  */
 public final class LibraryLayout {
@@ -40,10 +42,25 @@ public final class LibraryLayout {
     public static final String STYLE_ICON = "icon";
     public static final String[] STYLES = {STYLE_COVER, STYLE_WIDE, STYLE_ICON};
 
-    private static final String LABEL_TAG = "pocket_xmb_label";
+    private static Activity activityOf(Context c) {
+        for (Context x = c; x instanceof ContextWrapper; x = ((ContextWrapper) x).getBaseContext()) {
+            if (x instanceof Activity) {
+                return (Activity) x;
+            }
+        }
+        return null;
+    }
 
     public static String viewMode(Context c) {
-        return PocketPrefs.viewMode(c);
+        Activity a = activityOf(c);
+        // Only a library lays its games out the way that was chosen: the start screen's rows (the
+        // PCs, the pinned games) are always shelves
+        return a != null && !isApplied(a) ? MODE_CAROUSEL : PocketPrefs.viewMode(c);
+    }
+
+    /** A line per game (in a library that shows them so). */
+    public static boolean isList(Context c) {
+        return MODE_XMB.equals(viewMode(c));
     }
 
     public static String cardStyle(Context c) {
@@ -60,10 +77,23 @@ public final class LibraryLayout {
     /** Empty room round each card in a grid (dp): where the chosen one grows and its ring sits. */
     private static final float GRID_ROOM_DP = 6f;
 
+    /** A line of the list (dp): its icon, the room round it in the line's box, the box's corners. */
+    private static final float LINE_ICON_DP = 44f;
+    private static final float LINE_ROOM_DP = 7f;
+    static final float LINE_RADIUS_DP = 14f;
+    static final float LINE_ICON_RADIUS_DP = 10f;
+    /** From the icon to the words, and from one line to the next (dp). */
+    static final float LINE_WORDS_DP = 13f;
+    static final float LINE_GAP_DP = 5f;
+    /** Where the lines begin and end across the screen, and the first one's top (dp). */
+    static final float LINES_START_DP = 18f;
+    static final float LINES_END_DP = 8f;
+    static final float LINES_TOP_DP = 8f;
+
     /** The same for every layout: a shelf's neighbours step aside, a list has names beside it. */
     static float framePaddingDp(Context c) {
         String mode = viewMode(c);
-        return MODE_GRID.equals(mode) ? GRID_ROOM_DP : MODE_XMB.equals(mode) ? 9f : 14f;
+        return MODE_GRID.equals(mode) ? GRID_ROOM_DP : MODE_XMB.equals(mode) ? LINE_ROOM_DP : 14f;
     }
 
     /** A card's width over its height. */
@@ -73,13 +103,9 @@ public final class LibraryLayout {
 
     /** A card's width in this screen's grid (dp): its columns share the space evenly. 0: no grid yet. */
     private static float gridCard(Context c) {
-        for (Context x = c; x instanceof ContextWrapper; x = ((ContextWrapper) x).getBaseContext()) {
-            if (x instanceof Activity) {
-                Object w = ((Activity) x).getWindow().getDecorView().getTag(R.id.pocket_grid_card);
-                return w instanceof Float ? (Float) w : 0f;
-            }
-        }
-        return 0f;
+        Activity a = activityOf(c);
+        Object w = a != null ? a.getWindow().getDecorView().getTag(R.id.pocket_grid_card) : null;
+        return w instanceof Float ? (Float) w : 0f;
     }
 
     public static float cardWidthDp(Context c) {
@@ -92,11 +118,36 @@ public final class LibraryLayout {
         if (STYLE_WIDE.equals(style)) {
             return 214f;
         }
-        return STYLE_ICON.equals(style) ? (MODE_XMB.equals(mode) ? 64f : 112f) : 108f;
+        return STYLE_ICON.equals(style) ? (MODE_XMB.equals(mode) ? LINE_ICON_DP : 112f) : 108f;
     }
 
     public static float cardHeightDp(Context c) {
         return cardWidthDp(c) / shape(cardStyle(c));
+    }
+
+    /** What a screen's cards look like: asked on the main thread, for the art that is loaded on others. */
+    public static final class Card {
+        public final String style;
+        final float width;
+        final float height;
+        /** Big enough to have the game's name on a cover made for it (an icon in the list has it beside it). */
+        final boolean named;
+
+        private Card(Context c) {
+            style = cardStyle(c);
+            width = cardWidthDp(c);
+            height = cardHeightDp(c);
+            named = width >= 80f;
+        }
+
+        /** The same for cards that show the same pictures. */
+        public String key() {
+            return style + (named ? "" : "-");
+        }
+    }
+
+    public static Card card(Context c) {
+        return new Card(c);
     }
 
     /** Gives a game card (app_grid_item) the size of the chosen style. PC cards are left alone. */
@@ -108,8 +159,22 @@ public final class LibraryLayout {
         float d = c.getResources().getDisplayMetrics().density;
         int w = Math.round(cardWidthDp(c) * d);
         int h = Math.round(cardHeightDp(c) * d);
+        String mode = viewMode(c);
         // In the grid the card sits in the middle of its column (not at its start)
-        int gravity = MODE_GRID.equals(viewMode(c)) ? Gravity.CENTER_HORIZONTAL : FrameLayout.LayoutParams.UNSPECIFIED_GRAVITY;
+        int gravity = MODE_GRID.equals(mode) ? Gravity.CENTER_HORIZONTAL
+                : MODE_XMB.equals(mode) ? Gravity.CENTER_VERTICAL | Gravity.START
+                : FrameLayout.LayoutParams.UNSPECIFIED_GRAVITY;
+        if (MODE_XMB.equals(mode)) {
+            // An icon's corners, not a cover's
+            View art = card.findViewWithTag("glow_target");
+            if (art instanceof CardView) {
+                ((CardView) art).setRadius(LINE_ICON_RADIUS_DP * d);
+            }
+            View edge = card.findViewWithTag("focus_ring");
+            if (edge != null) {
+                edge.setVisibility(View.GONE);
+            }
+        }
         if (lp == null) {
             FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(w, h);
             flp.gravity = gravity;
@@ -127,9 +192,9 @@ public final class LibraryLayout {
     }
 
     /**
-     * The card's frame in the list: as wide as its column in the grid (so the card centres in
-     * it), and scaled around the card itself in the list (not around the card and its name), so
-     * the focus ring stays exactly on the card.
+     * The card's frame: as wide as its column in the grid (so the card centres in it) and as the
+     * games' space in the list, where it is the line itself: a quiet box that wears the look's
+     * selection while you are on it, like a line of any menu.
      */
     public static void frame(View frame, View card) {
         if (!(frame instanceof FrameLayout) || card == null || card.findViewById(R.id.grid_mask) == null) {
@@ -138,62 +203,56 @@ public final class LibraryLayout {
         Context c = frame.getContext();
         String mode = viewMode(c);
         ViewGroup.LayoutParams lp = frame.getLayoutParams();
-        int want = MODE_GRID.equals(mode) ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        int want = MODE_CAROUSEL.equals(mode) ? ViewGroup.LayoutParams.WRAP_CONTENT : ViewGroup.LayoutParams.MATCH_PARENT;
         if (lp != null && lp.width != want) {
             lp.width = want;
             frame.setLayoutParams(lp);
         }
-        if (MODE_XMB.equals(mode)) {
-            float d = c.getResources().getDisplayMetrics().density;
-            frame.setPivotX(frame.getPaddingLeft() + cardWidthDp(c) * d / 2f);
-            frame.setPivotY(frame.getPaddingTop() + cardHeightDp(c) * d / 2f);
+        if (MODE_XMB.equals(mode) && frame.getTag(R.id.pocket_line) == null) {
+            frame.setTag(R.id.pocket_line, Boolean.TRUE);
+            frame.setBackground(Skin.of(c).rowFace(c, LINE_RADIUS_DP, true));
         }
     }
 
-    /** The list's name next to a card (XMB), or none. Called for every bound card. */
+    /**
+     * What the list says about a card's game beside its name. about: under the name; end: at the
+     * line's end, after icon (a PocketIcons name), in the look's own colour when lit.
+     */
+    public static void say(View card, CharSequence about, CharSequence end, String icon, boolean lit) {
+        card.setTag(R.id.pocket_line_about, about);
+        card.setTag(R.id.pocket_line_end, end);
+        card.setTag(R.id.pocket_line_icon, icon);
+        card.setTag(R.id.pocket_line_lit, lit);
+    }
+
+    /** The words beside an icon in the list, or none. Called for every bound card. */
     public static void label(View frame, View card) {
         if (!(frame instanceof FrameLayout)) {
             return;
         }
         FrameLayout f = (FrameLayout) frame;
-        TextView label = f.findViewWithTag(LABEL_TAG);
+        RowWords words = f.findViewWithTag(RowWords.TAG);
         Context c = frame.getContext();
-        if (!MODE_XMB.equals(viewMode(c)) || card == null || card.findViewById(R.id.grid_mask) == null) {
-            if (label != null) {
-                f.removeView(label);
+        if (!isList(c) || card == null || card.findViewById(R.id.grid_mask) == null) {
+            if (words != null) {
+                f.removeView(words);
             }
             return;
         }
-        float d = c.getResources().getDisplayMetrics().density;
-        if (label == null) {
-            label = new TextView(c);
-            label.setTag(LABEL_TAG);
-            label.setTypeface(PocketFonts.semibold());
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            label.setLetterSpacing(-0.01f);
-            label.setTextColor(0xFFFFFFFF);
-            label.setShadowLayer(8 * d, 0, 0, 0x99000000);
-            label.setMaxLines(1);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            // Next to the card, past the room its focus ring and zoom take
-            // (as wide as the list leaves it)
-            float room = ((View) f.getParent()) != null && ((View) f.getParent()).getWidth() > 0
-                    ? ((View) f.getParent()).getWidth() / d - 150f : 300f;
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Math.round(Math.max(160f, Math.min(380f, room)) * d),
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.START);
-            lp.setMarginStart(Math.round(f.getPaddingLeft() + (cardWidthDp(c) * 1.13f + 16) * d));
-            f.addView(label, lp);
+        if (words == null) {
+            words = new RowWords(c);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL);
+            lp.setMarginStart(Math.round((LINE_ICON_DP + LINE_WORDS_DP) * c.getResources().getDisplayMetrics().density));
+            f.addView(words, lp);
         }
         CharSequence name = card.getContentDescription();
         if (name == null || name.length() == 0) {
             TextView t = card.findViewById(R.id.grid_text);
             name = t != null ? t.getText() : "";
         }
-        label.setText(name);
-        // The frame itself grows around the card: the name only brightens
-        label.setAlpha(frame.hasFocus() ? 1f : 0.55f);
-        label.setScaleX(1f);
-        label.setScaleY(1f);
+        words.say(name, card.getTag(R.id.pocket_line_about), card.getTag(R.id.pocket_line_end),
+                card.getTag(R.id.pocket_line_icon), Boolean.TRUE.equals(card.getTag(R.id.pocket_line_lit)));
     }
 
     /** True when this screen's library is laid out by apply() (SELECT switches its layout). */
@@ -248,9 +307,16 @@ public final class LibraryLayout {
         }
         float wide = a.getResources().getDisplayMetrics().widthPixels / d - beside;
         if (MODE_XMB.equals(mode)) {
-            // Room above and below, so the first and the last can stand in the middle too
-            int room = Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.27f);
-            list.setPadding(Math.round(18 * d), room, Math.round(12 * d), room);
+            final int half = Math.round(LINE_GAP_DP / 2f * d);
+            list.addItemDecoration(new RecyclerView.ItemDecoration() {
+                @Override
+                public void getItemOffsets(@NonNull Rect out, @NonNull View line, @NonNull RecyclerView parent,
+                                           @NonNull RecyclerView.State state) {
+                    out.set(0, half, 0, half);
+                }
+            });
+            list.setPaddingRelative(Math.round(LINES_START_DP * d), Math.round(LINES_TOP_DP * d) - half,
+                    Math.round((pane != null ? LINES_END_DP : LINES_START_DP) * d), Math.round(10 * d));
             list.setLayoutManager(new GlideGrid(a, 1));
             return;
         }

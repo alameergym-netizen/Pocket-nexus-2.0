@@ -341,6 +341,10 @@ public class LaunchOverlay extends FrameLayout {
         tip = text(11.5f, 0x8CFFFFFF, false);
         tip.setMaxWidth(dp(520));
         tip.setMaxLines(2);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            // Two lines of the same length, never one word alone on the second
+            tip.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        }
         tip.setText(tipText(tipAt));
         LayoutParams tipLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM | Gravity.START);

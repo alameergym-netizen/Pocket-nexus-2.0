@@ -1165,7 +1165,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             consolePanel = new StreamMenuView(this);
             consolePanel.setConfirmLabel(getString(R.string.pocket_sm_confirm));
             // Options sit at the right, like a console's options menu over its home screen
-            consolePanel.setPlacement(true, 336);
+            consolePanel.setPlacement(true, 368);
             // The screen behind is blurred while the panel is open: it shows through the glass
             consolePanel.setOverBlur(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S);
             consolePanel.setListener(() -> {
@@ -1748,8 +1748,9 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         TextView battery = findViewById(R.id.pocketBattery);
         if (battery != null && batteryPct >= 0) {
             battery.setText(batteryPct + "%");
-            int color = ContextCompat.getColor(this,
-                    batteryPct <= 15 && !charging ? R.color.pocket_off : R.color.pocket_text);
+            // Nearly empty: red, not fainter
+            int color = batteryPct <= 15 && !charging ? com.limelight.pocket.ui.Skin.BAD
+                    : ContextCompat.getColor(this, R.color.pocket_text);
             battery.setTextColor(color);
             // A drawn battery next to the number (fill to the level, a bolt while charging)
             com.limelight.pocket.ui.BatteryGlyph glyph;

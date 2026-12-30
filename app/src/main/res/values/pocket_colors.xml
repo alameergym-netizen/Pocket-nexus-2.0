@@ -13,8 +13,6 @@
     <color name="pocket_text">#FFFFFF</color>
     <color name="pocket_text_dim">#A3FFFFFF</color>
     <color name="pocket_text_faint">#5CFFFFFF</color>
-    <color name="pocket_ok">#FFFFFF</color>
-    <color name="pocket_warn">#99FFFFFF</color>
     <color name="pocket_off">#4DFFFFFF</color>
     <color name="pocket_btn_a">#FFFFFF</color>
     <color name="pocket_btn_b">#FFFFFF</color>

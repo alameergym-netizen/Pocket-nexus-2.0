@@ -270,7 +270,9 @@ public final class GamePane extends FrameLayout {
 
     /** How long and when it was played (null: not known). */
     public void facts(String howLong, String when) {
-        facts.setVisibility(VISIBLE);
+        // (never played: nothing to tell)
+        boolean known = howLong != null && !howLong.isEmpty() || when != null && !when.isEmpty();
+        facts.setVisibility(known ? VISIBLE : INVISIBLE);
         set(played, howLong);
         set(last, when);
     }

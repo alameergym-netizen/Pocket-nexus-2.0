@@ -464,9 +464,12 @@ final class BootScene extends View {
                 continue;
             }
             float r = (0.8f + 0.55f * s) * d;
-            halo.setStrokeWidth(r * 7.5f);
-            halo.setAlpha(alpha(0.17f * light));
-            canvas.drawPoints(dots, 0, n, halo);
+            // (three rounds, fainter the wider: one looked like a flat disc)
+            for (int round = 0; round < 3; round++) {
+                halo.setStrokeWidth(r * (round == 0 ? 9.5f : round == 1 ? 6.2f : 3.6f));
+                halo.setAlpha(alpha((round == 0 ? 0.045f : round == 1 ? 0.07f : 0.11f) * light));
+                canvas.drawPoints(dots, 0, n, halo);
+            }
             core.setStrokeWidth(r * 1.9f);
             core.setAlpha(alpha(light));
             canvas.drawPoints(dots, 0, n, core);

@@ -846,6 +846,7 @@ public class StreamMenuView extends FrameLayout {
     private void render(int direction) {
         Page page = page();
         fitCard(page);
+        showChangeHint(page);
         if (page.content != null) {
             pageTitleView.setText(page.title != null ? "‹  " + page.title : "");
             pageTitleView.setVisibility(page.title != null ? VISIBLE : GONE);
@@ -871,6 +872,8 @@ public class StreamMenuView extends FrameLayout {
         for (Item item : page.items) {
             item.armed = false;
         }
+        // Every option with its picture, wherever the rows were made
+        pictures = page.columns == 1 && MenuIcons.dress(getContext(), page.items);
         pageTitleView.setText(page.title != null ? "‹  " + page.title : "");
         pageTitleView.setVisibility(page.title != null ? VISIBLE : GONE);
 
@@ -915,6 +918,22 @@ public class StreamMenuView extends FrameLayout {
         }
     }
 
+    /** The page has pictures in front of its rows: one without keeps its words in line. */
+    private boolean pictures;
+
+    /** "Change" stands at the foot only on a page where left and right change something. */
+    private void showChangeHint(Page page) {
+        View key = hints.findViewWithTag("hint:\u25c0\u25b6");
+        if (key == null || !(key.getParent() instanceof View)) {
+            return;
+        }
+        boolean steps = false;
+        for (Item item : page.items) {
+            steps |= item.stepper != null;
+        }
+        ((View) key.getParent()).setVisibility(steps ? VISIBLE : GONE);
+    }
+
     private View buildHeader(Item item) {
         TextView h = text(10f, skin.faint, true);
         h.setTypeface(PocketFonts.semibold());
@@ -929,8 +948,9 @@ public class StreamMenuView extends FrameLayout {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(44));
-        row.setPadding(dp(item.icon != null ? 13 : 18), dp(6), dp(14), dp(6));
+        boolean note = item.isNote();
+        row.setMinimumHeight(dp(42));
+        row.setPaddingRelative(dp(item.icon != null ? 13 : pictures && !note ? 55 : 18), dp(6), dp(14), dp(6));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(2);
@@ -960,7 +980,6 @@ public class StreamMenuView extends FrameLayout {
             row.addView(views.icon, ilp);
         }
 
-        boolean note = item.isNote();
         views.title = text(note ? 12f : 14f, 0xFFFFFFFF, !note);
         views.title.setText(item.title);
         if (note) {
@@ -970,7 +989,8 @@ public class StreamMenuView extends FrameLayout {
             views.title.setAlpha(0.8f);
         }
         else {
-            views.title.setSingleLine(true);
+            // (a long one takes a second line rather than being cut)
+            views.title.setMaxLines(2);
         }
         views.title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(views.title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

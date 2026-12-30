@@ -230,7 +230,6 @@ public class QuickSettingsActivity extends ConsoleActivity {
             tab.setCompoundDrawablesRelative(icon, null, null, null);
         }
         ViewGroup search = findViewById(R.id.pocketSearch);
-        search.setBackground(skin.tileFace(this, 100));
         fillHintBar(this, search, hintX(this, R.string.pocket_find_setting));
         hintsFor = -1;
         rowsContainer.invalidate();

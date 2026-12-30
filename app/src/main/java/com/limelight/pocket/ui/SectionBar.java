@@ -17,7 +17,8 @@ import com.limelight.pocket.ConsoleActivity;
  * and the controller button that opens it.
  */
 public final class SectionBar {
-    static final String TAG = "pocket_action";
+    /** (what LiveGlass dresses as a button of the bar's glass, and again when the look changes) */
+    static final String TAG = "glass_button";
 
     private SectionBar() {}
 
@@ -41,7 +42,6 @@ public final class SectionBar {
         action.setOrientation(LinearLayout.HORIZONTAL);
         action.setGravity(Gravity.CENTER_VERTICAL);
         action.setPaddingRelative(Math.round(11 * d), 0, Math.round(9 * d), 0);
-        action.setBackground(skin.buttonFace(activity, 100));
         ImageView picture = new ImageView(activity);
         picture.setImageDrawable(PocketIcons.drawable(icon, Math.round(16 * d), skin.accent));
         action.addView(picture, new LinearLayout.LayoutParams(Math.round(16 * d), Math.round(16 * d)));
@@ -67,5 +67,11 @@ public final class SectionBar {
         lp.gravity = Gravity.CENTER_VERTICAL;
         lp.setMarginStart(Math.round(10 * d));
         row.addView(action, row.indexOfChild(pill) + 1, lp);
+        if (activity instanceof ConsoleActivity) {
+            ((ConsoleActivity) activity).wearGlass(action);
+        }
+        else {
+            LiveGlass.attachTagged(action, null);
+        }
     }
 }

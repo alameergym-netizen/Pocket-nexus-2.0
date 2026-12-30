@@ -1,5 +1,6 @@
 package com.limelight.grid.assets;
 
+import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
@@ -148,11 +149,18 @@ public class CachedAppAssetLoader {
         private final boolean diskOnly;
 
         private LoaderTuple tuple;
+        // Artemis Pocket: what the screen's cards look like
+        private final Context app;
+        private final com.limelight.pocket.ui.LibraryLayout.Card card;
+        /** A cover made from the name, for as long as there is no picture (or if there is none). */
+        private Bitmap standIn;
 
         public LoaderTask(ImageView imageView, TextView textView, boolean diskOnly) {
             this.imageViewRef = new WeakReference<>(imageView);
             this.textViewRef = new WeakReference<>(textView);
             this.diskOnly = diskOnly;
+            this.app = imageView.getContext().getApplicationContext();
+            this.card = com.limelight.pocket.ui.LibraryLayout.card(imageView.getContext());
         }
 
         @Override
@@ -164,12 +172,18 @@ public class CachedAppAssetLoader {
                 return null;
             }
 
-            ScaledBitmap bmp = diskLoader.loadBitmapFromCache(tuple, (int) scalingDivider);
+            // Artemis Pocket: an icon or a wide card has its own art, when there is some
+            final String uuid = tuple.computer.uuid;
+            final int appId = tuple.app.getAppId();
+            Bitmap own = com.limelight.pocket.ui.HeroArt.shaped(app, card.style, uuid, appId);
+            ScaledBitmap bmp = own != null ? new ScaledBitmap(own.getWidth(), own.getHeight(), own)
+                    : diskLoader.loadBitmapFromCache(tuple, (int) scalingDivider);
             if (bmp == null) {
                 if (!diskOnly) {
                     // Try to load the asset from the network
                     bmp = doNetworkAssetLoad(tuple, this);
                 } else {
+                    standIn = com.limelight.pocket.ui.PlaceholderArt.forCard(card, tuple.app.getAppName());
                     // Report progress to display the placeholder and spin
                     // off the network-capable task
                     publishProgress();
@@ -178,18 +192,20 @@ public class CachedAppAssetLoader {
 
             // Artemis Pocket: a plain grey placeholder (Desktop and the like) becomes a designed
             // cover with the app's name
-            if (bmp != null && bmp.bitmap != null && com.limelight.pocket.ui.HeroArt.isPlaceholder(bmp.bitmap)) {
-                Bitmap designed = com.limelight.pocket.ui.PlaceholderArt.render(tuple.app.getAppName(), 300);
+            // (never one that was found or picked for it, even when that is black and white)
+            if (own == null && bmp != null && bmp.bitmap != null && com.limelight.pocket.ui.HeroArt.isPlaceholder(bmp.bitmap)
+                    && !com.limelight.pocket.ui.HeroArt.ownCover(app, uuid, appId)) {
+                Bitmap designed = com.limelight.pocket.ui.PlaceholderArt.forCard(card, tuple.app.getAppName());
                 bmp = new ScaledBitmap(designed.getWidth(), designed.getHeight(),
                         com.limelight.pocket.ui.HeroArt.prepare(designed, false));
             }
-            else if (bmp != null && bmp.bitmap != null) {
+            else if (own == null && bmp != null && bmp.bitmap != null) {
                 // Colours worked out and uploaded to the GPU here, not while the row is moving
                 bmp.bitmap = com.limelight.pocket.ui.HeroArt.prepare(bmp.bitmap, true);
             }
 
-            // Cache the bitmap
-            if (bmp != null) {
+            // Cache the bitmap (not one for cards of a shape that isn't on the screen any more)
+            if (bmp != null && card.key().equals(inMemory)) {
                 memoryLoader.populateCache(tuple, bmp);
             }
 
@@ -210,11 +226,12 @@ public class CachedAppAssetLoader {
                 // Set off another loader task on the network executor. This time our AsyncDrawable
                 // will use the app image placeholder bitmap, rather than an empty bitmap.
                 LoaderTask task = new LoaderTask(imageView, textView, false);
-                AsyncDrawable asyncDrawable = new AsyncDrawable(imageView.getResources(), noAppImageBitmap, task);
+                AsyncDrawable asyncDrawable = new AsyncDrawable(imageView.getResources(),
+                        standIn != null ? standIn : noAppImageBitmap, task);
                 imageView.setImageDrawable(asyncDrawable);
                 imageView.startAnimation(AnimationUtils.loadAnimation(imageView.getContext(), R.anim.boxart_fadein));
                 imageView.setVisibility(View.VISIBLE);
-                textView.setVisibility(View.VISIBLE);
+                textView.setVisibility(standIn != null ? View.GONE : View.VISIBLE);
                 task.executeOnExecutor(networkExecutor, tuple);
             }
         }
@@ -343,8 +360,17 @@ public class CachedAppAssetLoader {
                 (bitmap.originalWidth == 628 && bitmap.originalHeight == 888); // GFE 3.0
     }
 
+    /** Artemis Pocket: the kind of cards whose pictures the memory holds (it is one for every screen). */
+    private static volatile String inMemory = "";
+
     public boolean populateImageView(NvApp app, ImageView imgView, TextView textView) {
         LoaderTuple tuple = new LoaderTuple(computer, app);
+
+        String kind = com.limelight.pocket.ui.LibraryLayout.card(imgView.getContext()).key();
+        if (!kind.equals(inMemory)) {
+            memoryLoader.clearCache();
+            inMemory = kind;
+        }
 
         // If there's already a task in progress for this view,
         // cancel it. If the task is already loading the same image,

@@ -1,5 +1,6 @@
 package com.limelight.pocket.ui;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -13,7 +14,10 @@ import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.LruCache;
 
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * Cover art for apps that only have a plain grey placeholder (Desktop, Steam Big Picture, tools):
@@ -22,7 +26,7 @@ import java.util.Locale;
  */
 public final class PlaceholderArt {
 
-    private static final LruCache<String, Bitmap> CACHE = new LruCache<>(16);
+    private static final LruCache<String, Bitmap> CACHE = new LruCache<>(24);
 
     private PlaceholderArt() {
     }
@@ -36,6 +40,27 @@ public final class PlaceholderArt {
             return "gamepad";
         }
         return "letter";
+    }
+
+    /** The one for a game's card, in the shape this screen's cards have. */
+    public static Bitmap forCard(Context c, String name) {
+        return forCard(LibraryLayout.card(c), name);
+    }
+
+    public static Bitmap forCard(LibraryLayout.Card card, String name) {
+        return render(name, 300, Math.round(300 * card.height / card.width), card.named);
+    }
+
+    private static final Map<Bitmap, Boolean> MADE = Collections.synchronizedMap(new WeakHashMap<Bitmap, Boolean>());
+
+    /** Made here: it stands in for a cover that hasn't been found (yet). */
+    public static boolean isMade(Bitmap bitmap) {
+        return bitmap != null && MADE.containsKey(bitmap);
+    }
+
+    /** The same picture in another bitmap (moved to the GPU). */
+    static void alsoMade(Bitmap copy) {
+        MADE.put(copy, Boolean.TRUE);
     }
 
     /** A cover, 2:3. */
@@ -126,6 +151,7 @@ public final class PlaceholderArt {
                     u * 0.01f, u * 0.01f, rule);
         }
 
+        MADE.put(bitmap, Boolean.TRUE);
         synchronized (CACHE) {
             CACHE.put(key, bitmap);
         }

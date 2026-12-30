@@ -7,8 +7,6 @@ import android.widget.ProgressBar;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
-import androidx.core.content.ContextCompat;
-
 import com.limelight.PcView;
 import com.limelight.R;
 import com.limelight.nvstream.http.ComputerDetails;
@@ -19,6 +17,9 @@ import java.util.Collections;
 import java.util.Comparator;
 
 public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
+    /** Artemis Pocket: the dot of a PC that is off, and of one that hasn't answered yet. */
+    public static final int DOT_OFFLINE = 0x73FFFFFF;
+    public static final int DOT_UNKNOWN = 0x40FFFFFF;
 
     public PcGridAdapter(Context context, PreferenceConfiguration prefs) {
         super(context, getLayoutIdForPreferences(prefs));
@@ -113,15 +114,15 @@ public class PcGridAdapter extends GenericGridAdapter<PcView.ComputerObject> {
             int color;
             if (obj.details.state == ComputerDetails.State.ONLINE) {
                 color = obj.details.pairState == PairingManager.PairState.PAIRED ?
-                        R.color.pocket_ok : R.color.pocket_warn;
+                        com.limelight.pocket.ui.Skin.GOOD : com.limelight.pocket.ui.Skin.WARN;
             }
             else if (obj.details.state == ComputerDetails.State.OFFLINE) {
-                color = R.color.pocket_off;
+                color = DOT_OFFLINE;
             }
             else {
-                color = R.color.pocket_text_faint;
+                color = DOT_UNKNOWN;
             }
-            dotView.setColorFilter(ContextCompat.getColor(context, color));
+            dotView.setColorFilter(color);
         }
         txtView.setAlpha(1.0f);
 

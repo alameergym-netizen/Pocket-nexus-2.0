@@ -1472,7 +1472,8 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             return false;
         }
         Bitmap b = ((BitmapDrawable) art.getDrawable()).getBitmap();
-        return b != null && b.getWidth() > 1 && com.limelight.pocket.ui.HeroArt.isPlaceholder(b);
+        return b != null && b.getWidth() > 1 && (com.limelight.pocket.ui.HeroArt.isPlaceholder(b)
+                || com.limelight.pocket.ui.PlaceholderArt.isMade(b));
     }
 
     /** New art arrived or was chosen: cards reload theirs and the hero updates. */

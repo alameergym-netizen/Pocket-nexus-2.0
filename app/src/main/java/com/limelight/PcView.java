@@ -1318,13 +1318,13 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                 && (computer.details.runningGameId == 0 || computer.details.runningGameId == lastId)
                 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             boolean resume = computer.details.runningGameId == lastId;
-            extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action("\u25B6  " + getString(
+            extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(
                     resume ? R.string.pocket_quick_resume : R.string.pocket_quick_play, lastName), () -> {
                 hideConsolePanel();
                 com.limelight.utils.ServerHelper.doStart(this,
                         new com.limelight.nvstream.http.NvApp(lastName, null, lastId, false), computer.details,
                         managerBinder, com.limelight.preferences.PreferenceConfiguration.readPreferences(this).useVirtualDisplay);
-            }));
+            }).withIcon("PLAY"));
         }
         if (computer.details.state == ComputerDetails.State.ONLINE) {
             extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_nettest),
@@ -1552,6 +1552,28 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         return false;
     }
 
+    /** "● 1 online   ● 1 offline": only what there is, each with the colour its card's dot has. */
+    private CharSequence pocketCounts(int... counts) {
+        int[] words = {R.string.pocket_count_online, R.string.pocket_count_pairing, R.string.pocket_count_offline,
+                R.string.pocket_count_unknown};
+        int[] colors = {com.limelight.pocket.ui.Skin.GOOD, com.limelight.pocket.ui.Skin.WARN, PcGridAdapter.DOT_OFFLINE,
+                PcGridAdapter.DOT_UNKNOWN};
+        android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder();
+        for (int i = 0; i < words.length; i++) {
+            if (counts[i] == 0) {
+                continue;
+            }
+            if (line.length() > 0) {
+                line.append("     ");
+            }
+            int at = line.length();
+            line.append("\u25CF  ").append(getString(words[i], counts[i]));
+            line.setSpan(new android.text.style.ForegroundColorSpan(colors[i]), at, at + 1,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return line;
+    }
+
     private void updateHero(int position) {
         TextView title = findViewById(R.id.pocketHeroTitle);
         TextView subtitle = findViewById(R.id.pocketHeroSubtitle);
@@ -1572,7 +1594,10 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             }
         }
         TextView summary = findViewById(R.id.horizonConnectSummary);
-        if (summary != null) summary.setText(getString(R.string.horizon_connect_counts, ready, pairing, offline, unknown));
+        if (summary != null) {
+            summary.setText(pocketCounts(ready, pairing, offline, unknown));
+            summary.setVisibility(pocketPinCarousel != null && pocketPinCarousel.hasFocus() ? View.GONE : View.VISIBLE);
+        }
         if (count == 0) {
             title.setText(R.string.horizon_connect_title);
             subtitle.setText(R.string.pocket_hero_no_pc);
@@ -2084,6 +2109,10 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
         if (section != null) {
             section.setText(R.string.pocket_pins_title);
+        }
+        View counts = findViewById(R.id.horizonConnectSummary);
+        if (counts != null) {
+            counts.setVisibility(View.GONE); // (they are about the PCs)
         }
         com.limelight.pocket.ui.PocketMotion.swapText(title, entry.app.getAppName(), dir);
         // Its logo in place of its name, like the library

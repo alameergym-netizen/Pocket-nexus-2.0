@@ -625,10 +625,15 @@ public final class Skin {
 
     /** A button: a quiet box that wears the selection when focused. */
     public Drawable buttonFace(Context c, float radiusDp) {
+        return buttonFace(c, radiusDp, tileFace(c, radiusDp));
+    }
+
+    /** The same with another face for when it isn't lit (a pill of glass). */
+    public Drawable buttonFace(Context c, float radiusDp, Drawable idle) {
         StateListDrawable s = new StateListDrawable();
         s.addState(new int[]{android.R.attr.state_focused}, strongSelection(c, radiusDp));
         s.addState(new int[]{android.R.attr.state_pressed}, strongSelection(c, radiusDp));
-        s.addState(new int[]{}, tileFace(c, radiusDp));
+        s.addState(new int[]{}, idle);
         s.setEnterFadeDuration(120);
         s.setExitFadeDuration(180);
         return s;
