@@ -272,9 +272,11 @@ public class ArtPickerActivity extends ConsoleActivity {
         status = screen.text(13, skin.soft, null);
         status.setGravity(Gravity.CENTER);
         status.setLineSpacing(dp(3), 1f);
-        status.setPadding(dp(40), 0, dp(40), 0);
-        body.addView(status, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        status.setPadding(dp(24), dp(16), dp(24), dp(17));
+        status.setMaxWidth(dp(520));
+        status.setTag("glass_panel");
+        body.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         hintBar = screen.addHints();
 
@@ -336,6 +338,8 @@ public class ArtPickerActivity extends ConsoleActivity {
 
     private void setStatus(CharSequence text) {
         status.setText(text);
+        // (steps read down one edge, a sentence stands in the middle)
+        status.setGravity(text != null && text.toString().indexOf('\n') >= 0 ? Gravity.START : Gravity.CENTER);
         status.setVisibility(text == null || text.length() == 0 ? View.GONE : View.VISIBLE);
     }
 

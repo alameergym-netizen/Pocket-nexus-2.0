@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -87,24 +88,29 @@ public class RadialEditorActivity extends ConsoleActivity {
         eyebrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         eyebrow.setTextColor(screen.skin.accent);
         head.addView(eyebrow);
-        TextView title = new TextView(this);
+        final TextView title = new TextView(this);
         title.setText(global ? R.string.pocket_header_everywhere_radial : R.string.pocket_header_radial);
         title.setTypeface(PocketFonts.display());
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         title.setTextColor(0xFFFFFFFF);
         head.addView(title);
-        TextView how = new TextView(this);
+        final TextView how = new TextView(this);
         how.setText(R.string.pocket_radial_editor_how);
         how.setTypeface(PocketFonts.medium());
         how.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
         how.setTextColor(screen.skin.soft);
-        how.setMaxWidth(Math.round(300 * d));
+        how.setVisibility(View.INVISIBLE);
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         hl.topMargin = Math.round(8 * d);
         head.addView(how, hl);
         screen.main.addView(head, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START));
+        ring.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+            if (r - l != oldR - oldL || b - t != oldB - oldT) {
+                v.post(() -> besideTheRing(title, how));
+            }
+        });
 
         hints = ConsoleScreen.hintBar(this);
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -117,6 +123,40 @@ public class RadialEditorActivity extends ConsoleActivity {
                 hintB(this, R.string.pocket_hint_back));
         setContentView(screen.root);
         show();
+    }
+
+    /** The words stand beside the ring, never on it: each as wide as the room there is at its foot. */
+    private void besideTheRing(TextView title, TextView how) {
+        if (ring.getWidth() <= 0 || ring.getHeight() <= 0) {
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density;
+        float top = head.getTop() + title.getTop();
+        float foot = fit(title, top, 1, 3, 90 * d);
+        // (no room for how it works on a square screen: the buttons at the foot say it)
+        how.setVisibility(foot > 0 && fit(how, foot + 8 * d, 2, 6, 110 * d) > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    /** Gives a text the room beside the ring from top on, in as few lines as it takes; its foot, or -1. */
+    private float fit(TextView text, float top, int fewest, int most, float narrowest) {
+        float d = getResources().getDisplayMetrics().density;
+        float r = ring.ringRadius() + 12 * d;
+        for (int lines = fewest; lines <= most; lines++) {
+            float foot = top + lines * text.getLineHeight();
+            float dy = Math.abs(ring.getHeight() / 2f - foot);
+            float edge = ring.getWidth() / 2f - (dy < r ? (float) Math.sqrt(r * r - dy * dy) : 0f);
+            int room = Math.round(edge - head.getPaddingStart());
+            if (room < narrowest) {
+                break;
+            }
+            text.setMaxWidth(room);
+            text.measure(View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (text.getLineCount() <= lines) {
+                return top + text.getMeasuredHeight();
+            }
+        }
+        return -1;
     }
 
     /** The ring opens by itself: the words and the hints around it arrive. */

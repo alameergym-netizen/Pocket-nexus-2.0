@@ -305,7 +305,19 @@ public class CarouselAdapter extends RecyclerView.Adapter<CarouselAdapter.Holder
                     if (!regained) {
                         PocketUi.tick(frame.getContext());
                     }
-                    listener.onItemFocused(pos, frame.getChildAt(0));
+                    if (frame.isInLayout()) {
+                        // The list found its focus in the middle of a layout: words changed now
+                        // would keep the size they had before (the game's name stayed empty)
+                        frame.post(() -> {
+                            int at = holder.getBindingAdapterPosition();
+                            if (frame.hasFocus() && at != RecyclerView.NO_POSITION) {
+                                listener.onItemFocused(at, frame.getChildAt(0));
+                            }
+                        });
+                    }
+                    else {
+                        listener.onItemFocused(pos, frame.getChildAt(0));
+                    }
                 }
             }
             if (!hasFocus && list != null) {

@@ -1158,28 +1158,37 @@ public final class KeyboardView extends View {
         }
         String bs = before.toString().replace('\n', ' ');
         String as = after.toString().replace('\n', ' ');
+        // Arabic starts at the other end, with the cursor to the left of what is written
+        String all = bs + as;
+        boolean rtl = all.trim().isEmpty() ? "ar".equals(lang)
+                : android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(all, 0, all.length());
+        float from = rtl ? tx + room : tx;
+        float way = rtl ? -1f : 1f;
+        small.setTextAlign(rtl ? Paint.Align.RIGHT : Paint.Align.LEFT);
         if (bs.isEmpty() && as.isEmpty() && placeholder.length() > 0) {
             small.setColor(skin.faint);
             String ph = TextUtils.ellipsize(placeholder, small, Math.max(0f, room - 6 * d), TextUtils.TruncateAt.END).toString();
-            c.drawText(ph, tx + 6 * d, base, small);
+            c.drawText(ph, from + way * 6 * d, base, small);
         }
         // Keep the cursor in view: as much of what's before it as fits in two thirds
         small.setColor(0xFFFFFFFF);
         String shownB = TextUtils.ellipsize(bs, small, room * 0.7f, TextUtils.TruncateAt.START).toString();
         float bW = small.measureText(shownB);
-        c.drawText(shownB, tx, base, small);
-        float cx = tx + bW + 2 * d;
+        c.drawText(shownB, from, base, small);
+        float cx = from + way * (bW + 2 * d);
         cursorX = cx;
         // The cursor: solid while typing, blinking after
         long since = now - lastTyped;
         boolean on = since < 500 || (since / 530) % 2 == 0;
         if (on) {
+            float far = cx + way * 2.2f * d;
             paint.setColor(skin.accent);
-            c.drawRoundRect(new RectF(cx, cy - 9 * d, cx + 2.2f * d, cy + 9 * d), d, d, paint);
+            c.drawRoundRect(new RectF(Math.min(cx, far), cy - 9 * d, Math.max(cx, far), cy + 9 * d), d, d, paint);
         }
         small.setColor(0x99FFFFFF);
         String shownA = TextUtils.ellipsize(as, small, Math.max(0, room - bW - 8 * d), TextUtils.TruncateAt.END).toString();
-        c.drawText(shownA, cx + 6 * d, base, small);
+        c.drawText(shownA, cx + way * 6 * d, base, small);
+        small.setTextAlign(Paint.Align.LEFT);
     }
 
     private static int withAlpha(int color, int alpha) {

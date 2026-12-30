@@ -104,9 +104,21 @@ public final class CardTag {
         tag.setVisibility(View.VISIBLE);
         // A small card (the grid, icons, the list) has no room for words: just the dot
         boolean compact = LibraryLayout.cardWidthDp(host.getContext()) < 100f;
-        if (compact) {
-            tag.setPadding(Math.round(4 * d), Math.round(4 * d), Math.round(4 * d), Math.round(4 * d));
+        boolean onlyDot = compact && (state == null || state.isEmpty());
+        int side = onlyDot ? Math.round(14 * d) : ViewGroup.LayoutParams.WRAP_CONTENT;
+        ViewGroup.LayoutParams size = tag.getLayoutParams();
+        if (size.width != side) {
+            size.width = side;
+            size.height = side;
+            tag.setLayoutParams(size);
+        }
+        if (onlyDot) {
+            tag.setPaddingRelative(Math.round(4.25f * d), 0, 0, 0);
             tag.setCompoundDrawablePadding(0);
+        }
+        else if (compact) {
+            tag.setPadding(Math.round(5 * d), Math.round(3 * d), Math.round(6 * d), Math.round(3 * d));
+            tag.setCompoundDrawablePadding(Math.round(3 * d));
         }
         else {
             tag.setPadding(Math.round(6 * d), Math.round(2.5f * d), Math.round(7 * d), Math.round(2.5f * d));
@@ -115,9 +127,9 @@ public final class CardTag {
         GradientDrawable dotShape = new GradientDrawable();
         dotShape.setShape(GradientDrawable.OVAL);
         dotShape.setColor(dot);
-        int size = Math.round(5.5f * d);
-        dotShape.setSize(size, size);
-        dotShape.setBounds(0, 0, size, size);
+        int dotSize = Math.round(5.5f * d);
+        dotShape.setSize(dotSize, dotSize);
+        dotShape.setBounds(0, 0, dotSize, dotSize);
         tag.setCompoundDrawablesRelative(dotShape, null, null, null);
         String text = state != null && !state.isEmpty() ? label + "  " + state : label;
         tag.setText(compact ? (state != null && !state.isEmpty() ? state : "") : text);

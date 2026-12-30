@@ -73,17 +73,10 @@ public final class PocketUi {
      */
     public static android.graphics.drawable.Drawable playFace(float d) {
         android.graphics.drawable.GradientDrawable body = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFFFFFFF, 0xFFF4F4F7, 0xFFE4E4EA});
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFFFFFFF, 0xFFF7F7FA, 0xFFE4E4EA});
         body.setCornerRadius(PLAY_RADIUS_DP * d);
         body.setStroke(Math.max(1, Math.round(0.75f * d)), 0x1F000000);
-        android.graphics.drawable.GradientDrawable shine = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x99FFFFFF, 0x00FFFFFF});
-        shine.setCornerRadius(PLAY_RADIUS_DP * d);
-        android.graphics.drawable.LayerDrawable face = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{body, shine});
-        int in = Math.max(1, Math.round(1.5f * d));
-        face.setLayerInset(1, in, in, in, Math.round(14 * d));
-        return face;
+        return body;
     }
 
     /** The corner of Play and the hero's buttons (dp): a capsule. */

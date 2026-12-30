@@ -271,7 +271,7 @@ public class StreamMenuView extends FrameLayout {
         panel.setOrientation(LinearLayout.VERTICAL);
         // The look's glass over it: its surface, a fine frost, light on the rim, a thread of colour
         panel.setBackground(skin.panelFace(context, RADIUS_DP, true, true));
-        panel.setPadding(dp(16), dp(20), dp(14), dp(12));
+        panel.setPadding(dp(16), dp(17), dp(14), dp(12));
         card.addView(panel, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         titleView = text(18f, 0xFFFFFFFF, true);
@@ -324,7 +324,7 @@ public class StreamMenuView extends FrameLayout {
                 new int[]{Skin.withAlpha(skin.accent, 0x80), Skin.withAlpha(skin.accent2, 0x3D), 0x0FFFFFFF}));
         LinearLayout.LayoutParams ruleLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 Math.max(1, Math.round(0.8f * d)));
-        ruleLp.setMargins(dp(6), dp(14), dp(4), dp(8));
+        ruleLp.setMargins(dp(6), dp(11), dp(4), dp(7));
         panel.addView(rule, ruleLp);
 
         pageTitleView = text(10.5f, skin.soft, true);
@@ -336,6 +336,9 @@ public class StreamMenuView extends FrameLayout {
 
         scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(false);
+        // More below (or above): the rows melt into the glass there instead of being cut
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(26));
         scroll.setFocusable(false);
         scroll.setOverScrollMode(OVER_SCROLL_NEVER);
         scroll.setClipToPadding(false);
@@ -418,10 +421,11 @@ public class StreamMenuView extends FrameLayout {
             statTiles.removeAllViews();
             for (int i = 0; i < tiles.size(); i++) {
                 LinearLayout tile = new LinearLayout(getContext());
-                tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setPadding(dp(10), dp(7), dp(6), dp(7));
+                tile.setOrientation(LinearLayout.HORIZONTAL);
+                tile.setGravity(Gravity.CENTER_VERTICAL);
+                tile.setPadding(dp(10), dp(6), dp(6), dp(6));
                 tile.setBackground(skin.tileFace(getContext(), 12));
-                TextView value = text(15.5f, 0xFFFFFFFF, false);
+                TextView value = text(14f, 0xFFFFFFFF, false);
                 value.setTypeface(PocketFonts.bold());
                 value.setSingleLine(true);
                 value.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -429,8 +433,8 @@ public class StreamMenuView extends FrameLayout {
                 TextView label = text(10f, skin.soft, true);
                 label.setSingleLine(true);
                 label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                label.setPadding(0, dp(1), 0, 0);
-                tile.addView(label);
+                label.setPaddingRelative(dp(5), 0, 0, 0);
+                tile.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 lp.setMarginStart(i > 0 ? dp(6) : 0);
                 statTiles.addView(tile, lp);
@@ -483,10 +487,15 @@ public class StreamMenuView extends FrameLayout {
             }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(10);
-            lp.setMarginEnd(dp(6));
+            // Set like the numbers under it, clear of the words above
+            lp.topMargin = dp(10);
+            lp.setMarginStart(dp(4));
+            lp.setMarginEnd(dp(2));
             panel.addView(view, panel.indexOfChild(statsView) + 1, lp);
         }
+        LinearLayout.LayoutParams under = (LinearLayout.LayoutParams) statTiles.getLayoutParams();
+        under.topMargin = dp(view != null ? 7 : 12);
+        statTiles.setLayoutParams(under);
     }
 
     public void setConfirmLabel(String label) {

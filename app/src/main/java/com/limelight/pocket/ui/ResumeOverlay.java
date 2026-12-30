@@ -49,6 +49,7 @@ public class ResumeOverlay extends FrameLayout {
 
         caption = text(10.5f, skin.soft, true);
         caption.setAllCaps(true);
+        caption.setGravity(Gravity.CENTER);
         caption.setLetterSpacing(0.24f);
         column.addView(caption);
 

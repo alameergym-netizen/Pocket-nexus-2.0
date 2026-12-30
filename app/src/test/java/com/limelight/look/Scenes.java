@@ -24,6 +24,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.limelight.AppView;
 import com.limelight.PcView;
@@ -49,6 +50,7 @@ import com.limelight.pocket.pclib.PcGame;
 import com.limelight.pocket.pclib.PcLibrary;
 import com.limelight.pocket.pclib.PcLibraryActivity;
 import com.limelight.pocket.ui.BootOverlay;
+import com.limelight.pocket.ui.CarouselAdapter;
 import com.limelight.pocket.ui.LaunchOverlay;
 import com.limelight.pocket.ui.LibraryLayout;
 import com.limelight.pocket.ui.PerfGraphView;
@@ -126,6 +128,7 @@ public final class Scenes {
     /** The screens a scene opened (closed again when it is over). */
     public static final class Kit {
         public final Application app;
+        private static final long STEP_MS = 32;
         private final List<ActivityController<?>> open = new ArrayList<>();
 
         public Kit(Application app) {
@@ -133,6 +136,13 @@ public final class Scenes {
             // One frame every 16 ms of the clock: animations that never end don't hold the test up
             ShadowChoreographer.setPaused(true);
             ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+            // Held in the hands, with buttons: the focus shows
+            InstrumentationRegistry.getInstrumentation().setInTouchMode(false);
+            // Made-up games have nothing to ask the internet for (this PC itself is still reached)
+            for (String scheme : new String[]{"http", "https"}) {
+                System.setProperty(scheme + ".proxyHost", "127.0.0.1");
+                System.setProperty(scheme + ".proxyPort", "9");
+            }
         }
 
         <T extends Activity> T start(Class<T> type, Intent intent) {
@@ -143,8 +153,11 @@ public final class Scenes {
             return c.get();
         }
 
+        /** Lets the time pass in small steps: what moves is drawn all the way, as on a device. */
         public void run(long ms) {
-            shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS);
+            for (long t = 0; t < ms; t += STEP_MS) {
+                shadowOf(Looper.getMainLooper()).idleFor(Math.min(STEP_MS, ms - t), TimeUnit.MILLISECONDS);
+            }
         }
 
         /** Runs until something another thread is doing is there (three seconds at the most). */
@@ -164,6 +177,10 @@ public final class Scenes {
             }
             open.clear();
             run(32);
+            for (String scheme : new String[]{"http", "https"}) {
+                System.clearProperty(scheme + ".proxyHost");
+                System.clearProperty(scheme + ".proxyPort");
+            }
         }
     }
 
@@ -185,6 +202,18 @@ public final class Scenes {
     public static List<Scene> screens() {
         List<Scene> s = new ArrayList<>();
         s.add(new Scene("themes", false, 600, kit -> kit.start(ThemesActivity.class, null).getWindow()));
+        s.add(new Scene("themes_other", false, 700, kit -> {
+            Activity a = kit.start(ThemesActivity.class, null);
+            for (int i = 0; i < 4; i++) {
+                View on = a.getCurrentFocus();
+                View next = on != null ? on.focusSearch(View.FOCUS_RIGHT) : null;
+                if (next != null) {
+                    next.requestFocus();
+                }
+                kit.run(64);
+            }
+            return a.getWindow();
+        }));
         s.add(new Scene("settings_picture", false, 400, kit -> settings(kit, 0)));
         s.add(new Scene("settings_buttons", false, 400, kit -> settings(kit, 3)));
         s.add(new Scene("settings_look", false, 400, kit -> settings(kit, 6)));
@@ -225,6 +254,18 @@ public final class Scenes {
         s.add(new Scene("games_list", false, 600, kit -> games(kit, LibraryLayout.MODE_XMB, LibraryLayout.STYLE_ICON, true).getWindow()));
         s.add(new Scene("games_shelf", false, 600, kit -> games(kit, LibraryLayout.MODE_CAROUSEL, LibraryLayout.STYLE_COVER, true).getWindow()));
         s.add(new Scene("games_none", false, 600, kit -> games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, false).getWindow()));
+        s.add(new Scene("games_options", false, 500, kit -> {
+            Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, true);
+            RecyclerView list = a.findViewById(R.id.pocketAppCarousel);
+            ((CarouselAdapter.Listener) a).onItemOptions(0, ((ViewGroup) list.getChildAt(0)).getChildAt(0));
+            return a.getWindow();
+        }));
+        s.add(new Scene("window", false, 400, kit -> {
+            Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, false);
+            press(a, a.getString(R.string.pocket_pclib_more_help));
+            kit.run(100);
+            return ShadowDialog.getLatestDialog().getWindow();
+        }));
         s.add(new Scene("search_box", false, 400, kit -> {
             Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, true);
             TextPrompt.show(a, "Find a game", "Part of its name is enough", "", "Name", text -> { });
@@ -248,6 +289,19 @@ public final class Scenes {
     }
 
     // ---- The screens --------------------------------------------------------------------------
+
+    /** Presses the button that says this. */
+    private static void press(Activity a, String words) {
+        ArrayList<View> found = new ArrayList<>();
+        a.getWindow().getDecorView().findViewsWithText(found, words, View.FIND_VIEWS_WITH_TEXT);
+        for (View v : found) {
+            if (v.isClickable() && v.isShown()) {
+                v.performClick();
+                return;
+            }
+        }
+        throw new IllegalStateException("No button says " + words);
+    }
 
     private static Window settings(Kit kit, int tab) {
         Activity a = kit.start(QuickSettingsActivity.class, null);

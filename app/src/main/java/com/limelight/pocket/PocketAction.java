@@ -154,6 +154,7 @@ public enum PocketAction {
             case RECORD: res = R.string.pocket_short_record; break;
             case DESKTOP: res = R.string.pocket_short_desktop; break;
             case ALT_F4: res = R.string.pocket_short_altf4; break;
+            case ALT_TAB: res = R.string.pocket_short_alttab; break;
             case ALT_ENTER: res = R.string.pocket_short_altenter; break;
             case PLAY_PAUSE: res = R.string.pocket_short_playpause; break;
             case VOLUME_UP: res = R.string.pocket_short_volup; break;

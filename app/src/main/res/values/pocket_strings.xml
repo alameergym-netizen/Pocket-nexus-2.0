@@ -1128,7 +1128,7 @@
     <string name="pocket_art_show_moving">Moving</string>
     <string name="pocket_art_show_still">Still</string>
     <string name="pocket_radial_editor_eyebrow">EDIT</string>
-    <string name="pocket_radial_editor_how">Point at a slice with the stick or the D-pad, then press A to choose what it does. It changes here as you go. L1 and R1 show the other pages.</string>
+    <string name="pocket_radial_editor_how">Point at a slice, then press A to choose what it does.</string>
     <string name="pocket_radial_editor_change">Change</string>
     <string name="pocket_radial_editor_turn">Pages</string>
     <string name="pocket_radial_editor_center">Edit</string>
@@ -1518,4 +1518,6 @@
     <string name="pocket_pclib_more_help">More help</string>
     <string name="pocket_pclib_link_title">Link this handheld to the PC</string>
     <string name="pocket_pclib_no_helper_body">Start PocketNexus-PC.bat on the PC. Over Wi-Fi it needs its firewall rule (it asks once).</string>
+    <string name="pocket_short_alttab">Switch window</string>
+    <string name="pocket_fold_set">%1$d of %2$d set</string>
 </resources>

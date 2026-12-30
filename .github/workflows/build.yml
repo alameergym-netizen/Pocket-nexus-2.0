@@ -154,6 +154,10 @@ jobs:
           export NEXUS_ROBOLECTRIC_DIR="$RUNNER_TEMP/nexus-robolectric"
           export POCKET_LOOK_DIR="$RUNNER_TEMP/look"
           mkdir -p "$POCKET_LOOK_DIR"
+          # The screens load the streaming library: an empty one for this machine stands in
+          NATIVE=app/src/testNonRoot_gameDebug/jniLibs
+          mkdir -p "$NATIVE"
+          gcc -shared -fPIC -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -o "$NATIVE/libmoonlight-core.so" .github/tests/look_native.c
           set -o pipefail
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace testNonRoot_gameDebugUnitTest --tests 'com.limelight.look.LookShots' 2>&1 | tee horizon-build.log

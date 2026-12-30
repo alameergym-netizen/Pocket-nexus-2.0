@@ -141,6 +141,11 @@ public class RadialMenuView extends FrameLayout {
         open(null, iconNames, texts, none, centerTop, centerBottom);
     }
 
+    /** How far the open ring reaches from the middle of this view, its outer line included (px). */
+    public float ringRadius() {
+        return ring.outerRadius() + 12 * getResources().getDisplayMetrics().density;
+    }
+
     private void open(PocketAction[] slots, String[] iconNames, String[] texts, boolean[] none,
                       String centerTop, String centerBottom) {
         this.slots = slots;
@@ -1134,6 +1139,12 @@ public class RadialMenuView extends FrameLayout {
                 return;
             }
             float width = paint.measureText(text);
+            int aside = text.indexOf(" (");
+            if (width > maxWidth && aside > 0) {
+                // "Name (keys)": the name alone, in its full size, before anything shrinks
+                text = text.substring(0, aside);
+                width = paint.measureText(text);
+            }
             if (width <= maxWidth || width == 0) {
                 canvas.drawText(text, x, baseline, paint);
                 return;

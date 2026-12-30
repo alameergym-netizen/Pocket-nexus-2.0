@@ -453,6 +453,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
         showHelp(null);
         build(index);
         rowsScroll.scrollTo(0, 0);
+        showDetails();
         if (animate && PocketPrefs.animationsEnabled(this) && from != index) {
             // The new rows come in from the side of the tab you moved to
             float dy = index > from ? 16 : -16;
@@ -1339,7 +1340,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> PocketPrefs.describeButtonKey(this, PocketPrefs.getBackKey(this), R.string.pocket_key_auto_back),
                 () -> startCapture(CAPTURE_BACK));
         addGestureRows(ButtonActions.BUTTON_BACK);
-        endFold();
+        endFold(() -> whatItDoes(ButtonActions.BUTTON_BACK));
         beginFold(getString(R.string.pocket_header_home), "HOME");
         addAction(getString(R.string.pocket_set_which_home), getString(R.string.pocket_set_which_sub),
                 () -> PocketPrefs.describeButtonKey(this, PocketPrefs.getHomeKey(this), R.string.pocket_key_auto_home),
@@ -1348,7 +1349,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> getString(isAccessibilityServiceEnabled(this) ? R.string.pocket_service_on : R.string.pocket_service_off),
                 this::showAccessibilityPrompt);
         addGestureRows(ButtonActions.BUTTON_HOME);
-        endFold();
+        endFold(() -> whatItDoes(ButtonActions.BUTTON_HOME));
         beginFold(getString(R.string.pocket_s2_m1), "QUICK_MENU");
         addAction(getString(R.string.pocket_set_hotkey), getString(R.string.pocket_set_hotkey_sub),
                 () -> {
@@ -1358,7 +1359,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> startCapture(CAPTURE_MENU));
         addGestureRows(ButtonActions.BUTTON_MENU);
         addLauncherRow(ButtonActions.BUTTON_MENU);
-        endFold();
+        endFold(() -> whatItDoes(ButtonActions.BUTTON_MENU));
         beginFold(getString(R.string.pocket_header_m2), "STAR");
         addAction(getString(R.string.pocket_set_m2_key), getString(R.string.pocket_set_m2_key_sub),
                 () -> {
@@ -1368,7 +1369,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> startCapture(CAPTURE_M2));
         addGestureRows(ButtonActions.BUTTON_M2);
         addLauncherRow(ButtonActions.BUTTON_M2);
-        endFold();
+        endFold(() -> whatItDoes(ButtonActions.BUTTON_M2));
 
         addHeader(R.string.pocket_header_radial, "RADIAL");
         // The ring itself, edited on screen (point at a slice, A picks what it does)
@@ -1505,7 +1506,13 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     },
                     () -> macroOptions(slot));
         }
-        endFold();
+        endFold(() -> {
+            int set = 0;
+            for (int i = 0; i < ButtonActions.MACRO_SLOTS; i++) {
+                set += ButtonActions.getMacro(this, i) != null ? 1 : 0;
+            }
+            return getString(R.string.pocket_fold_set, set, ButtonActions.MACRO_SLOTS);
+        });
         beginFold(getString(R.string.pocket_header_shortcuts), "ALT_TAB");
         for (int i = 0; i < CustomShortcuts.COUNT; i++) {
             final int n = i;
@@ -1516,7 +1523,13 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     },
                     () -> CustomShortcuts.build(this, n, this::refreshRows));
         }
-        endFold();
+        endFold(() -> {
+            int set = 0;
+            for (int i = 0; i < CustomShortcuts.COUNT; i++) {
+                set += CustomShortcuts.describe(CustomShortcuts.keys(this, i)).isEmpty() ? 0 : 1;
+            }
+            return getString(R.string.pocket_fold_set, set, CustomShortcuts.COUNT);
+        });
 
         addHeader(R.string.pocket_header_advanced, "SLIDERS");
         beginFold(getString(R.string.pocket_section_all_keys), "SLIDERS");
@@ -2508,7 +2521,23 @@ public class QuickSettingsActivity extends ConsoleActivity {
         sectionIcon = icon;
     }
 
+    /** What pressing a button does, and holding it. */
+    private String whatItDoes(int button) {
+        PocketAction tap = ButtonActions.get(this, button, ButtonActions.GESTURE_TAP);
+        PocketAction hold = ButtonActions.get(this, button, ButtonActions.GESTURE_HOLD);
+        if (tap == PocketAction.NONE && hold == PocketAction.NONE) {
+            return getString(R.string.pocket_not_set);
+        }
+        return tap == PocketAction.NONE ? hold.shortLabel(this) : hold == PocketAction.NONE || hold == tap
+                ? tap.shortLabel(this) : tap.shortLabel(this) + "  \u00b7  " + hold.shortLabel(this);
+    }
+
     private void endFold() {
+        endFold(null);
+    }
+
+    /** says: how what is inside is set, in a word or two (null: how many settings there are). */
+    private void endFold(final TextGetter says) {
         if (foldStart < 0) {
             return;
         }
@@ -2526,7 +2555,10 @@ public class QuickSettingsActivity extends ConsoleActivity {
             }
         }
         final String key = foldKey;
-        r.value.setText(String.valueOf(inside.size()));
+        final Runnable tell = () -> r.value.setText(says != null ? says.get()
+                : getResources().getQuantityString(R.plurals.pocket_find_count, inside.size(), inside.size()));
+        tell.run();
+        rowRefreshers.add(tell);
         final Runnable apply = () -> {
             boolean open = Boolean.TRUE.equals(openFolds.get(key));
             for (View kid : kids) {

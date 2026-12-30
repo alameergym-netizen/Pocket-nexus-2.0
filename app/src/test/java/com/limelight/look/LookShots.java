@@ -55,7 +55,7 @@ public class LookShots {
             shoot(app, dir, scene, "");
         }
         // A few of them in other themes
-        for (int theme : new int[]{2, 8, 20, 30}) {
+        for (int theme : new int[]{2, 5, 8, 13, 20, 30}) {
             if (theme < PocketTheme.THEMES.length) {
                 PocketTheme.applyTheme(app, theme);
                 shoot(app, dir, Scenes.games().get(0), "_theme" + theme);

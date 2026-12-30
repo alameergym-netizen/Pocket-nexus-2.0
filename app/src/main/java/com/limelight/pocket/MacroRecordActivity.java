@@ -88,6 +88,7 @@ public class MacroRecordActivity extends ConsoleActivity {
         card.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView title = screen.caption(getString(R.string.pocket_macro_recording, slot + 1));
         title.setPadding(0, dp(12), 0, 0);
+        title.setGravity(Gravity.CENTER);
         card.addView(title);
 
         big = screen.text(32, 0xFFFFFFFF, PocketFonts.display());
