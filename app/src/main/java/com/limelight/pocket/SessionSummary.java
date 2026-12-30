@@ -41,13 +41,35 @@ public final class SessionSummary {
     private SessionSummary() {
     }
 
+    // Played before the stream started again by itself (a new quality): the same session
+    private static long carriedSeconds;
+    private static int carriedBattery;
+    private static long carriedAt;
+
     /** The stream ended for good (not the screen going off mid-game). */
     public static void ended(String gameName, long secs, int fps, int battery) {
+        long now = SystemClock.uptimeMillis();
+        boolean same = carries(now, secs);
         game = gameName;
-        seconds = secs;
+        seconds = secs + (same ? carriedSeconds : 0);
         avgFps = fps;
-        batteryUsed = battery;
-        endedAt = SystemClock.uptimeMillis();
+        batteryUsed = battery + (same ? carriedBattery : 0);
+        endedAt = now;
+        carriedAt = 0;
+    }
+
+    /** The stream is only starting again (a new quality): no card, its time is added to the next part's. */
+    public static void continues(long secs, int battery) {
+        long now = SystemClock.uptimeMillis();
+        boolean same = carries(now, secs);
+        carriedSeconds = secs + (same ? carriedSeconds : 0);
+        carriedBattery = battery + (same ? carriedBattery : 0);
+        carriedAt = now;
+    }
+
+    /** The part of secs that just ended began right after the carried one. */
+    private static boolean carries(long now, long secs) {
+        return carriedAt > 0 && now - secs * 1000 - carriedAt < FRESH_MS;
     }
 
     /** True when a card is waiting (and it was long enough to tell about). */

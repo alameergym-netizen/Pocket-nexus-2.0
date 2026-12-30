@@ -428,6 +428,14 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addToggle(getString(R.string.pocket_set_hdr), null,
                 () -> prefs().getBoolean("checkbox_enable_hdr", false),
                 value -> prefs().edit().putBoolean("checkbox_enable_hdr", value).apply());
+        final String[] pictureLabels = new String[com.limelight.pocket.video.Picture.PRESET_NAMES.length];
+        for (int i = 0; i < pictureLabels.length; i++) {
+            pictureLabels[i] = getString(com.limelight.pocket.video.Picture.PRESET_NAMES[i]);
+        }
+        addChoice(getString(R.string.pocket_set_picture), getString(R.string.pocket_set_picture_sub), pictureLabels,
+                () -> com.limelight.pocket.video.Picture.load(this, null, 0).presetIndex(),
+                index -> com.limelight.pocket.video.Picture.preset(index).save(this, null, 0, false),
+                getString(R.string.pocket_value_custom));
 
         addHeader(R.string.pocket_s2_smooth, "SPARKLE");
         // Stream mode: Competitive (least delay), Balanced, Cinematic (smoothest picture)
@@ -1735,7 +1743,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_set_preset, "STAR", R.string.pocket_set_resolution, "EXPAND",
                     R.string.pocket_set_fps, "SPEED", R.string.pocket_set_bitrate_wifi, "WIFI",
                     R.string.pocket_set_bitrate_usb, "USB", R.string.pocket_set_codec, "FILM",
-                    R.string.pocket_set_hdr, "SUN", R.string.pocket_set_stream_mode, "BOLT",
+                    R.string.pocket_set_hdr, "SUN", R.string.pocket_set_picture, "PALETTE",
+                    R.string.pocket_set_stream_mode, "BOLT",
                     R.string.pocket_set_framegen, "LAYERS", R.string.pocket_lsfgb_title, "FOLDER",
                     R.string.pocket_lsfgb_multiplier, "COPY", R.string.pocket_lsfgb_flow, "SLIDERS",
                     R.string.pocket_lsfgb_performance, "SPEED", R.string.pocket_set_lsfg_open, "APPS",

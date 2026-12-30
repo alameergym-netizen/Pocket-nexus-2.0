@@ -752,6 +752,14 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             pocketFrameGen = false;
             pocketLsfgBuiltIn = false;
         }
+        if (!horizonCompatibility && !onExternelDisplay) {
+            pocketPicture = com.limelight.pocket.video.Picture.load(this, pocketPcUuid(), pocketPictureGame());
+            if (!pocketPicture.isOff() && !pocketLsfgBuiltIn) {
+                // Drawn in 8 bits
+                prefConfig.enableHdr = false;
+            }
+        }
+        streamContainer.setPicture(pocketPicture);
         streamContainer.setFrameGeneration(pocketFrameGen);
         streamContainer.setLsfg(pocketLsfgBuiltIn, pocketMaxRefreshRate());
         streamContainer.init(this, prefConfig);
@@ -2049,6 +2057,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             super.onDestroy();
             return;
         }
+        if (timerHandler != null) {
+            timerHandler.removeCallbacks(pocketSleepWarn);
+            timerHandler.removeCallbacks(pocketSleepEnd);
+        }
         stopDisplayScene();
         finishBenchmark(false);
         HorizonStartupRecovery.end(this);
@@ -2163,7 +2175,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             int pct = pocketBatteryPercent();
             int used = pocketSessionBattery >= 0 && pct >= 0 ? pocketSessionBattery - pct : 0;
             int avg = pocketFpsSamples >= 5 ? Math.round(pocketFpsSum / pocketFpsSamples) : 0;
-            com.limelight.pocket.SessionSummary.ended(getIntent().getStringExtra(EXTRA_APP_NAME), secs, avg, used);
+            if (pocketSwitching) {
+                com.limelight.pocket.SessionSummary.continues(secs, used);
+            }
+            else {
+                com.limelight.pocket.SessionSummary.ended(getIntent().getStringExtra(EXTRA_APP_NAME), secs, avg, used);
+            }
         }
         pocketRecordPlaytime();
         pocketMic.stop();
@@ -2931,7 +2948,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (pcName != null) {
             sub.append(pcName).append("  \u00b7  ");
         }
-        sub.append(getString(UsbLink.isUsbAddress(host) ? R.string.pocket_link_usb : R.string.pocket_link_wifi));
+        sub.append(pocketLinkLabel());
         if (pocketSessionStartMs > 0) {
             long mins = (android.os.SystemClock.elapsedRealtime() - pocketSessionStartMs) / 60000;
             sub.append("  \u00b7  ").append(getString(R.string.pocket_sm_playing, mins >= 60
@@ -2940,6 +2957,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         // The handheld's clock (its status bar is hidden while playing)
         sub.append("  \u00b7  ").append(android.text.format.DateFormat.getTimeFormat(this).format(new Date()));
+        String sleepLeft = pocketSleepLeft();
+        if (sleepLeft != null) {
+            sub.append("  \u00b7  ").append(getString(R.string.pocket_sleep_sub, sleepLeft));
+        }
 
         boolean active = connected && ownsStreamCallback();
         int window = getResources().getConfiguration().screenWidthDp;
@@ -2982,6 +3003,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private long pocketSessionBatteryAt;
     /** Break reminders shown this session. */
     private int pocketBreaksShown;
+    /** Weak Wi-Fi checks in a row, and whether this session was already told. */
+    private int pocketWeakChecks;
+    private boolean pocketWarnedSignal;
     private float pocketFpsSum;
     private int pocketFpsSamples;
 
@@ -3025,6 +3049,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         rows.add(StreamMenuView.Item.submenu(qualityTitle, () -> streamMenu.push(qualityTitle, pocketBitrateItems()))
                 .withValue(pocketQualityLabel()).withIcon("SPEED"));
         if (active) {
+            rows.add(StreamMenuView.Item.submenu(getString(R.string.pocket_sm_picture), this::pocketOpenPicture)
+                    .withValue(getString(streamContainer.isPictureLive() ? pocketPicture.nameRes() : R.string.pocket_pic_off))
+                    .withIcon("PALETTE"));
             rows.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_screenshot), this::pocketHandheldScreenshot)
                     .withValue(getString(R.string.pocket_sm_screenshot_value)).withIcon("SCREENSHOT"));
         }
@@ -3373,6 +3400,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             pocketToggleMic();
             return pocketMicLabel();
         }).withIcon("MIC"));
+        items.add(StreamMenuView.Item.value(getString(R.string.pocket_sleep_title), pocketSleepLabel(),
+                this::pocketStepSleep).withIcon("TIMER"));
+        items.add(StreamMenuView.Item.value(getString(R.string.pocket_sleep_then), pocketSleepThenLabel(),
+                this::pocketStepSleepThen).withIcon("MOON"));
 
         final String audioRouteTitle = getString(R.string.horizon_route_title);
         items.add(StreamMenuView.Item.submenu(audioRouteTitle, () -> streamMenu.push(audioRouteTitle,
@@ -3885,16 +3916,11 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }));
         pocketApplyBrightness(PocketPrefs.streamBrightness(this));
         startDisplayScene();
-        if (!UsbLink.isUsbAddress(host) && !pocketWarned24) {
-            try {
-                android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-                @SuppressWarnings("deprecation")
-                android.net.wifi.WifiInfo info = wm != null ? wm.getConnectionInfo() : null;
-                if (info != null && info.getNetworkId() != -1 && info.getFrequency() > 0 && info.getFrequency() < 4900) {
-                    pocketWarned24 = true;
-                    timerHandler.postDelayed(() -> showPocketNotice(getString(R.string.pocket_tip_24ghz), null, StreamNotice.WARN, true, 4000), 3000);
-                }
-            } catch (RuntimeException ignored) {
+        if (!pocketWarned24) {
+            android.net.wifi.WifiInfo info = pocketWifiInfo();
+            if (info != null && info.getFrequency() < 4900) {
+                pocketWarned24 = true;
+                timerHandler.postDelayed(() -> showPocketNotice(getString(R.string.pocket_tip_24ghz), null, StreamNotice.WARN, true, 4000), 3000);
             }
         }
         if (!PocketPrefs.tipSeen(this, PocketPrefs.TIP_STREAM) && !PocketPrefs.onboardingPending(this)) {
@@ -4213,9 +4239,242 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             }
             checkPocketBattery();
             pocketCheckBreak();
+            pocketCheckSignal();
             timerHandler.postDelayed(this, 30000);
         }
     };
+
+    // ---- The picture: sharpness, colour, contrast, dark areas, warmth ------------------------
+
+    private com.limelight.pocket.video.Picture pocketPicture = com.limelight.pocket.video.Picture.OFF;
+    /** The menu's page of it, while it is open. */
+    private List<StreamMenuView.Item> pocketPicturePage;
+
+    /** The game a picture of its own is kept under (0 = none: the one for every game). */
+    private int pocketPictureGame() {
+        return horizonProfileOwner != null && horizonProfileOwner.valid() ? horizonProfileOwner.profileId : 0;
+    }
+
+    /** Keeps the picture and shows it: at once, or by starting the stream again the first time. */
+    private void pocketSetPicture(com.limelight.pocket.video.Picture picture) {
+        int name = pocketPicture.nameRes();
+        boolean preset = pocketPicture.presetIndex() >= 0;
+        pocketPicture = picture;
+        picture.save(this, pocketPcUuid(), pocketPictureGame(),
+                com.limelight.pocket.video.Picture.own(this, pocketPcUuid(), pocketPictureGame()));
+        if (!streamContainer.isPictureLive()) {
+            pocketSwitchStream(ResumeTicket.REASON_QUALITY, 0, -1, -1);
+            return;
+        }
+        streamContainer.setPicture(picture);
+        if (name != picture.nameRes() || (preset && picture.presetIndex() >= 0)) {
+            // The other rows changed with it
+            timerHandler.post(() -> {
+                List<StreamMenuView.Item> next = pocketPictureItems();
+                List<StreamMenuView.Item> shown = pocketPicturePage;
+                if (streamMenu != null && shown != null && streamMenu.refreshLivePage(shown, next)) {
+                    pocketPicturePage = next;
+                }
+            });
+        }
+    }
+
+    private void pocketOpenPicture() {
+        pocketPicturePage = pocketPictureItems();
+        streamMenu.push(getString(R.string.pocket_sm_picture), pocketPicturePage);
+    }
+
+    private List<StreamMenuView.Item> pocketPictureItems() {
+        List<StreamMenuView.Item> page = new ArrayList<>();
+        if (pocketLsfgBuiltIn) {
+            page.add(StreamMenuView.Item.note(getString(R.string.pocket_pic_note_lsfg)));
+            return page;
+        }
+        if (horizonCompatibility || onExternelDisplay) {
+            page.add(StreamMenuView.Item.note(getString(R.string.pocket_pic_note_not_here)));
+            return page;
+        }
+        if (!streamContainer.isPictureLive()) {
+            // Straight to the screen now: a look needs the stream to start again, once
+            int[] names = com.limelight.pocket.video.Picture.PRESET_NAMES;
+            for (int i = 1; i < names.length; i++) {
+                final com.limelight.pocket.video.Picture look = com.limelight.pocket.video.Picture.preset(i);
+                page.add(StreamMenuView.Item.action(getString(names[i]), () -> pocketSetPicture(look))
+                        .withIcon(i == 1 ? "EYE" : i == 2 ? "PALETTE" : i == 3 ? "SUN" : "MOON"));
+            }
+            page.add(StreamMenuView.Item.note(getString(R.string.pocket_pic_note_start)));
+            return page;
+        }
+        page.add(StreamMenuView.Item.value(getString(R.string.pocket_pic_look), getString(pocketPicture.nameRes()),
+                direction -> {
+                    pocketSetPicture(pocketPicture.nextPreset(direction));
+                    return getString(pocketPicture.nameRes());
+                }).withIcon("PALETTE"));
+        page.add(pocketPictureRow(R.string.pocket_pic_sharpness, com.limelight.pocket.video.Picture.SHARPNESS, "EYE"));
+        page.add(pocketPictureRow(R.string.pocket_pic_colour, com.limelight.pocket.video.Picture.COLOUR, "DROP"));
+        page.add(pocketPictureRow(R.string.pocket_pic_contrast, com.limelight.pocket.video.Picture.CONTRAST, "SLIDERS"));
+        page.add(pocketPictureRow(R.string.pocket_pic_shadows, com.limelight.pocket.video.Picture.SHADOWS, "SUN"));
+        page.add(pocketPictureRow(R.string.pocket_pic_warmth, com.limelight.pocket.video.Picture.WARMTH, "MOON"));
+        if (pocketPictureGame() != 0) {
+            page.add(StreamMenuView.Item.value(getString(R.string.pocket_pic_scope), pocketPictureScope(), direction -> {
+                pocketPicture.save(this, pocketPcUuid(), pocketPictureGame(),
+                        !com.limelight.pocket.video.Picture.own(this, pocketPcUuid(), pocketPictureGame()));
+                return pocketPictureScope();
+            }).withIcon("GAMEPAD"));
+        }
+        page.add(StreamMenuView.Item.note(getString(R.string.pocket_pic_note_live)));
+        return page;
+    }
+
+    private String pocketPictureScope() {
+        return getString(com.limelight.pocket.video.Picture.own(this, pocketPcUuid(), pocketPictureGame())
+                ? R.string.pocket_pic_scope_game : R.string.pocket_pic_scope_all);
+    }
+
+    private StreamMenuView.Item pocketPictureRow(int title, final int what, String icon) {
+        return StreamMenuView.Item.value(getString(title), pocketSigned(pocketPicture.get(what)), direction -> {
+            pocketSetPicture(pocketPicture.step(what, direction));
+            return pocketSigned(pocketPicture.get(what));
+        }).withIcon(icon);
+    }
+
+    private static String pocketSigned(int value) {
+        return value > 0 ? "+" + value : value < 0 ? "\u2212" + -value : "0";
+    }
+
+    // ---- Wi-Fi signal ----------------------------------------------------------------------
+
+    /** The handheld's Wi-Fi, or null (on USB, not on Wi-Fi, not told). */
+    @SuppressWarnings("deprecation")
+    private android.net.wifi.WifiInfo pocketWifiInfo() {
+        if (UsbLink.isUsbAddress(host)) {
+            return null;
+        }
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            android.net.wifi.WifiInfo info = wm != null ? wm.getConnectionInfo() : null;
+            // Its network id is hidden from apps without the location permission: the channel tells
+            return info != null && info.getFrequency() > 0 ? info : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** "Wi-Fi 5 GHz  ·  78%", or just "Wi-Fi" / "USB". */
+    private String pocketLinkLabel() {
+        if (UsbLink.isUsbAddress(host)) {
+            return getString(R.string.pocket_link_usb);
+        }
+        String wifi = getString(R.string.pocket_link_wifi);
+        android.net.wifi.WifiInfo info = pocketWifiInfo();
+        if (info == null) {
+            return wifi;
+        }
+        String band = com.limelight.pocket.WifiSignal.band(info.getFrequency());
+        int rssi = info.getRssi();
+        String label = band != null ? wifi + " " + band : wifi;
+        return rssi < 0 && rssi > -127
+                ? getString(R.string.pocket_wifi_signal, label, com.limelight.pocket.WifiSignal.percent(rssi)) : label;
+    }
+
+    /** A heads-up when the signal stays weak (two checks, 30 s apart), once a session. */
+    private void pocketCheckSignal() {
+        android.net.wifi.WifiInfo info = pocketWarnedSignal ? null : pocketWifiInfo();
+        if (info == null) {
+            return;
+        }
+        int rssi = info.getRssi();
+        if (!com.limelight.pocket.WifiSignal.weak(rssi)) {
+            pocketWeakChecks = 0;
+            return;
+        }
+        if (++pocketWeakChecks >= 2) {
+            pocketWarnedSignal = true;
+            showPocketNotice(getString(R.string.pocket_weak_wifi, com.limelight.pocket.WifiSignal.percent(rssi)),
+                    getString(R.string.pocket_weak_wifi_msg), StreamNotice.WARN, true, 6000);
+        }
+    }
+
+    // ---- Sleep timer -----------------------------------------------------------------------
+
+    private final Runnable pocketSleepWarn = () -> {
+        if (connected && !isFinishing()) {
+            showPocketNotice(getString(R.string.pocket_sleep_soon), getString(R.string.pocket_sleep_soon_msg),
+                    StreamNotice.WARN, true, 7000);
+            com.limelight.pocket.ui.PocketUi.haptic(this, com.limelight.pocket.ui.PocketUi.HAPTIC_WARN);
+        }
+    };
+
+    private final Runnable pocketSleepEnd = () -> {
+        com.limelight.pocket.SleepTimer.set(0, 0);
+        if (!connected || isFinishing()) {
+            return;
+        }
+        String then = pocketSleepThen();
+        PcPower power = com.limelight.pocket.SleepTimer.THEN_SLEEP.equals(then) ? PcPower.SLEEP
+                : com.limelight.pocket.SleepTimer.THEN_SHUTDOWN.equals(then) ? PcPower.SHUTDOWN : null;
+        if (power == null) {
+            disconnect();
+            return;
+        }
+        pocketPower(power, HorizonSecureStatus.hasScreenAccess(this, host, pocketPcUuid(), power));
+        // The PC didn't answer: end the stream anyway
+        timerHandler.postDelayed(() -> {
+            if (connected && !isFinishing()) {
+                disconnect();
+            }
+        }, 9000);
+    };
+
+    /** Sets this screen's own reminders for the timer (after it changed, or a new stream began). */
+    private void pocketArmSleep() {
+        timerHandler.removeCallbacks(pocketSleepWarn);
+        timerHandler.removeCallbacks(pocketSleepEnd);
+        long left = com.limelight.pocket.SleepTimer.left(android.os.SystemClock.elapsedRealtime());
+        if (left >= 0) {
+            if (left > 60000L) {
+                timerHandler.postDelayed(pocketSleepWarn, left - 60000L);
+            }
+            timerHandler.postDelayed(pocketSleepEnd, left);
+        }
+    }
+
+    private String pocketSleepThen() {
+        return PocketPrefs.prefs(this).getString(com.limelight.pocket.SleepTimer.KEY_THEN,
+                com.limelight.pocket.SleepTimer.THEN_DISCONNECT);
+    }
+
+    /** "28 min", or null when the timer is off. */
+    private String pocketSleepLeft() {
+        long left = com.limelight.pocket.SleepTimer.left(android.os.SystemClock.elapsedRealtime());
+        return left < 0 ? null : com.limelight.pocket.SessionSummary.duration(this,
+                com.limelight.pocket.SleepTimer.secondsShown(left));
+    }
+
+    private String pocketSleepLabel() {
+        String left = pocketSleepLeft();
+        return left != null ? getString(R.string.pocket_sleep_left, left) : getString(R.string.pocket_off);
+    }
+
+    private String pocketStepSleep(int direction) {
+        com.limelight.pocket.SleepTimer.set(com.limelight.pocket.SleepTimer.next(
+                com.limelight.pocket.SleepTimer.minutes(), direction), android.os.SystemClock.elapsedRealtime());
+        pocketArmSleep();
+        return pocketSleepLabel();
+    }
+
+    private String pocketSleepThenLabel() {
+        String then = pocketSleepThen();
+        return getString(com.limelight.pocket.SleepTimer.THEN_SLEEP.equals(then) ? R.string.pocket_sleep_then_sleep
+                : com.limelight.pocket.SleepTimer.THEN_SHUTDOWN.equals(then) ? R.string.pocket_sleep_then_shutdown
+                : R.string.pocket_sm_disconnect);
+    }
+
+    private String pocketStepSleepThen(int direction) {
+        PocketPrefs.prefs(this).edit().putString(com.limelight.pocket.SleepTimer.KEY_THEN,
+                com.limelight.pocket.SleepTimer.nextThen(pocketSleepThen(), direction)).apply();
+        return pocketSleepThenLabel();
+    }
 
     /** The break reminder: a quiet note each time another stretch of play is done (off by default). */
     private void pocketCheckBreak() {
@@ -6585,6 +6844,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 }
                 pocketSessionStartMs = android.os.SystemClock.elapsedRealtime();
                 pocketBreaksShown = 0;
+                pocketWeakChecks = 0;
+                pocketWarnedSignal = false;
+                pocketArmSleep();
                 pocketLastBatteryAlert = 101;
                 timerHandler.removeCallbacks(pocketBatteryWatch);
                 timerHandler.postDelayed(pocketBatteryWatch, 5000);

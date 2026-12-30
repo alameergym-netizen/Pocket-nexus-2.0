@@ -53,6 +53,8 @@ public class FrameGenRenderer implements GLSurfaceView.Renderer, SurfaceTexture.
     private boolean surfaceAnnounced;
     private int oesTexture;
 
+    private volatile Picture picture = Picture.OFF;
+    private int pictureProgram;
     private int copyProgram, downProgram, coarseProgram, fineProgram, medianProgram, interpProgram, blitProgram;
     private final int[] frameTex = new int[2], frameFbo = new int[2];
     private final int[] l1Tex = new int[2], l1Fbo = new int[2];
@@ -110,6 +112,7 @@ public class FrameGenRenderer implements GLSurfaceView.Renderer, SurfaceTexture.
             }
 
             copyProgram = program(VS_OES, FS_OES);
+            pictureProgram = PictureShader.program();
             blitProgram = program(VS, FS_BLIT);
             for (int i = 0; i < 2; i++) {
                 frameTex[i] = texture(width, height, GLES30.GL_RGBA8, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, GLES30.GL_LINEAR);
@@ -294,12 +297,22 @@ public class FrameGenRenderer implements GLSurfaceView.Renderer, SurfaceTexture.
     private void copyFrame(int index) {
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameFbo[index]);
         GLES20.glViewport(0, 0, width, height);
-        GLES20.glUseProgram(copyProgram);
+        Picture look = picture;
+        int program = pictureProgram != 0 && !look.isOff() ? pictureProgram : copyProgram;
+        GLES20.glUseProgram(program);
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTexture);
-        GLES20.glUniform1i(GLES20.glGetUniformLocation(copyProgram, "uTex"), 0);
-        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(copyProgram, "uTexMatrix"), 1, false, texMatrix, 0);
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(program, "uTex"), 0);
+        GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(program, "uTexMatrix"), 1, false, texMatrix, 0);
+        if (program == pictureProgram) {
+            PictureShader.apply(program, look, width, height);
+        }
         drawQuad();
+    }
+
+    /** The picture settings, from any thread (from the next frame on). */
+    public void setPicture(Picture p) {
+        picture = p;
     }
 
     private void buildPyramid(int index) {
@@ -424,7 +437,7 @@ public class FrameGenRenderer implements GLSurfaceView.Renderer, SurfaceTexture.
         return s;
     }
 
-    private static int program(String vs, String fs) {
+    static int program(String vs, String fs) {
         int v = shader(GLES20.GL_VERTEX_SHADER, vs);
         int f = shader(GLES20.GL_FRAGMENT_SHADER, fs);
         if (v == 0 || f == 0) {
@@ -669,7 +682,7 @@ public class FrameGenRenderer implements GLSurfaceView.Renderer, SurfaceTexture.
             "    outColor = vec4(texture(uTex, vUv).rgb, 1.0);\n" +
             "}\n";
 
-    private static final String VS_OES =
+    static final String VS_OES =
             "attribute vec2 aPos;\n" +
             "varying vec2 vUv;\n" +
             "void main() {\n" +
@@ -677,7 +690,7 @@ public class FrameGenRenderer implements GLSurfaceView.Renderer, SurfaceTexture.
             "    gl_Position = vec4(aPos, 0.0, 1.0);\n" +
             "}\n";
 
-    private static final String FS_OES =
+    static final String FS_OES =
             "#extension GL_OES_EGL_image_external : require\n" +
             "precision mediump float;\n" +
             "uniform samplerExternalOES uTex;\n" +

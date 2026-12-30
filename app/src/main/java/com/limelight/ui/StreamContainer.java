@@ -18,6 +18,8 @@ import com.limelight.LimeLog;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.utils.Stereo3DRenderer;
 import com.limelight.pocket.video.FrameGenRenderer;
+import com.limelight.pocket.video.Picture;
+import com.limelight.pocket.video.PictureRenderer;
 
 /**
  * A container that manages different stream display modes and now correctly
@@ -40,13 +42,17 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
         MODE_AI_3D_MOVIE,
         MODE_FRAME_GEN,
         /** Lossless Scaling's frame generation, built in (the user's own Lossless.dll). */
-        MODE_LSFG
+        MODE_LSFG,
+        /** The stream with the handheld's own sharpness, colour and so on. */
+        MODE_PICTURE
     }
 
     private Game game;
     private PreferenceConfiguration prefConfig;
     private Stereo3DRenderer mStereoRenderer;
     private FrameGenRenderer mFrameGen;
+    private PictureRenderer mPicture;
+    private Picture picture = Picture.OFF;
     private boolean frameGenRequested;
     private boolean lsfgRequested;
     private float lsfgRefreshHz;
@@ -80,7 +86,8 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
         this.prefConfig = prefConfig;
         // Artemis Pocket: AI 3D modes were removed; the GL path is used for frame generation
         this.renderMode = lsfgRequested && android.os.Build.VERSION.SDK_INT >= 29 ? StreamMode.MODE_LSFG
-                : frameGenRequested ? StreamMode.MODE_FRAME_GEN : StreamMode.MODE_2D;
+                : frameGenRequested ? StreamMode.MODE_FRAME_GEN
+                : !picture.isOff() ? StreamMode.MODE_PICTURE : StreamMode.MODE_2D;
 
         Stereo3DRenderer.isMovieMode = renderMode == StreamMode.MODE_AI_3D_MOVIE;
 
@@ -99,8 +106,19 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
             glSurfaceView.setEGLContextClientVersion(3);
             glSurfaceView.setPreserveEGLContextOnPause(true);
             mFrameGen = new FrameGenRenderer(glSurfaceView, this, prefConfig.width, prefConfig.height);
+            mFrameGen.setPicture(picture);
             glSurfaceView.setRenderer(mFrameGen);
             glSurfaceView.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+            mSurfaceView = glSurfaceView;
+            addView(mSurfaceView, childParams);
+        }
+        else if (renderMode == StreamMode.MODE_PICTURE) {
+            GLSurfaceView glSurfaceView = new GLSurfaceView(context);
+            glSurfaceView.setEGLContextClientVersion(2);
+            glSurfaceView.setPreserveEGLContextOnPause(true);
+            mPicture = new PictureRenderer(glSurfaceView, this, prefConfig.width, prefConfig.height, picture);
+            glSurfaceView.setRenderer(mPicture);
+            glSurfaceView.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
             mSurfaceView = glSurfaceView;
             addView(mSurfaceView, childParams);
         }
@@ -306,7 +324,7 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
             if (mLsfg != null) {
                 mLsfg.setOutput(null, 0, 0);
             }
-        } else if (mFrameGen != null) {
+        } else if (mFrameGen != null || mPicture != null) {
             isSurfaceReady = false;
         } else if (mStereoRenderer != null) {
             mStereoRenderer.onSurfaceDestroyed();
@@ -330,6 +348,9 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
         if (mFrameGen != null) {
             mFrameGen.release();
         }
+        if (mPicture != null) {
+            mPicture.release();
+        }
         if (mLsfg != null) {
             mLsfg.release();
             mLsfg = null;
@@ -351,6 +372,22 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
         if (mLsfg != null) {
             mLsfg.setBypass(bypass);
         }
+    }
+
+    /** The picture settings. Before init() they choose the way to the screen; after it they change live. */
+    public void setPicture(Picture p) {
+        picture = p;
+        if (mPicture != null) {
+            mPicture.setPicture(p);
+        }
+        if (mFrameGen != null) {
+            mFrameGen.setPicture(p);
+        }
+    }
+
+    /** True when setPicture() shows at once (else the stream must start again for it). */
+    public boolean isPictureLive() {
+        return mPicture != null || mFrameGen != null;
     }
 
     /** Artemis Pocket: call before init() to show the stream through frame generation. */
