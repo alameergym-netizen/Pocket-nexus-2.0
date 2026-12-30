@@ -418,6 +418,132 @@ public final class PocketIcons {
             default:
                 circle(c, p, 12f, 12f, 1.6f, true);
                 break;
+            // Settings rows
+            case "BATTERY":
+                rect(c, p, 2.5f, 7f, 19f, 17f, 2.4f, false);
+                rect(c, p, 19.8f, 10f, 21.6f, 14f, 0.8f, true);
+                rect(c, p, 5f, 9.5f, 12.5f, 14.5f, 1f, true);
+                break;
+            case "USB":
+                // A USB-C port
+                rect(c, p, 3f, 8.5f, 21f, 15.5f, 3.5f, false);
+                c.drawLine(8f, 12f, 16f, 12f, stroke(p));
+                break;
+            case "PALETTE":
+                circle(c, p, 12f, 12f, 9f, false);
+                circle(c, p, 8f, 10.2f, 1.4f, true);
+                circle(c, p, 11.6f, 7.2f, 1.4f, true);
+                circle(c, p, 15.6f, 8.8f, 1.4f, true);
+                circle(c, p, 16.2f, 13.2f, 1.4f, true);
+                break;
+            case "TEXT":
+                // "Aa"
+                poly(c, p, false, false, new float[]{3f, 19f, 8.5f, 5f, 14f, 19f});
+                c.drawLine(5.2f, 14f, 11.8f, 14f, stroke(p));
+                circle(c, p, 18.2f, 16.2f, 2.8f, false);
+                c.drawLine(21f, 13f, 21f, 19f, stroke(p));
+                break;
+            case "VIBRATE":
+                rect(c, p, 8f, 4f, 16f, 20f, 2.2f, false);
+                poly(c, p, false, false, new float[]{4.8f, 8f, 2.8f, 10f, 4.8f, 12f, 2.8f, 14f, 4.8f, 16f});
+                poly(c, p, false, false, new float[]{19.2f, 8f, 21.2f, 10f, 19.2f, 12f, 21.2f, 14f, 19.2f, 16f});
+                break;
+            case "TV":
+                rect(c, p, 2.5f, 4.5f, 21.5f, 16.5f, 2.2f, false);
+                c.drawLine(8.5f, 20f, 15.5f, 20f, stroke(p));
+                c.drawLine(12f, 16.5f, 12f, 20f, stroke(p));
+                break;
+            case "DOWNLOAD":
+                c.drawLine(12f, 3.5f, 12f, 15f, stroke(p));
+                poly(c, p, false, false, new float[]{7f, 10.5f, 12f, 15.5f, 17f, 10.5f});
+                c.drawLine(4.5f, 20f, 19.5f, 20f, stroke(p));
+                break;
+            case "FILM":
+                rect(c, p, 4f, 4f, 20f, 20f, 2.2f, false);
+                c.drawLine(8f, 4f, 8f, 20f, stroke(p));
+                c.drawLine(16f, 4f, 16f, 20f, stroke(p));
+                c.drawLine(4f, 9.5f, 8f, 9.5f, stroke(p));
+                c.drawLine(4f, 14.5f, 8f, 14.5f, stroke(p));
+                c.drawLine(16f, 9.5f, 20f, 9.5f, stroke(p));
+                c.drawLine(16f, 14.5f, 20f, 14.5f, stroke(p));
+                break;
+            case "USER":
+                circle(c, p, 12f, 8.5f, 3.8f, false);
+                arc(c, p, 12f, 21.5f, 7.5f, -180f, 180f);
+                break;
+            case "LAYERS":
+                poly(c, p, true, false, new float[]{12f, 3.5f, 21f, 8.2f, 12f, 12.9f, 3f, 8.2f});
+                poly(c, p, false, false, new float[]{3f, 12.2f, 12f, 16.9f, 21f, 12.2f});
+                poly(c, p, false, false, new float[]{3f, 16.1f, 12f, 20.8f, 21f, 16.1f});
+                break;
+            case "EYE":
+                PATH.reset();
+                PATH.moveTo(2.5f, 12f);
+                PATH.quadTo(12f, 3f, 21.5f, 12f);
+                PATH.quadTo(12f, 21f, 2.5f, 12f);
+                PATH.close();
+                c.drawPath(PATH, stroke(p));
+                circle(c, p, 12f, 12f, 3f, false);
+                break;
+            case "TIMER":
+                circle(c, p, 12f, 13.5f, 7.5f, false);
+                c.drawLine(12f, 13.5f, 12f, 9.5f, stroke(p));
+                c.drawLine(9.5f, 3f, 14.5f, 3f, stroke(p));
+                c.drawLine(12f, 3f, 12f, 6f, stroke(p));
+                break;
+            case "SHIELD":
+                PATH.reset();
+                PATH.moveTo(12f, 2.8f);
+                PATH.lineTo(19.5f, 5.8f);
+                PATH.lineTo(19.5f, 11.5f);
+                PATH.quadTo(19.5f, 18.2f, 12f, 21.2f);
+                PATH.quadTo(4.5f, 18.2f, 4.5f, 11.5f);
+                PATH.lineTo(4.5f, 5.8f);
+                PATH.close();
+                c.drawPath(PATH, stroke(p));
+                poly(c, p, false, false, new float[]{8.8f, 12f, 11.2f, 14.4f, 15.4f, 9.8f});
+                break;
+            case "EXPAND":
+                poly(c, p, false, false, new float[]{4f, 9f, 4f, 4f, 9f, 4f});
+                poly(c, p, false, false, new float[]{15f, 4f, 20f, 4f, 20f, 9f});
+                poly(c, p, false, false, new float[]{20f, 15f, 20f, 20f, 15f, 20f});
+                poly(c, p, false, false, new float[]{9f, 20f, 4f, 20f, 4f, 15f});
+                break;
+            case "BOLT":
+                poly(c, p, true, false, new float[]{13.5f, 2.5f, 5.5f, 13.5f, 11.5f, 13.5f, 10.5f, 21.5f, 18.5f, 10.5f, 12.5f, 10.5f});
+                break;
+            case "TARGET":
+                circle(c, p, 12f, 12f, 8f, false);
+                circle(c, p, 12f, 12f, 2f, true);
+                c.drawLine(12f, 2f, 12f, 6f, stroke(p));
+                c.drawLine(12f, 18f, 12f, 22f, stroke(p));
+                c.drawLine(2f, 12f, 6f, 12f, stroke(p));
+                c.drawLine(18f, 12f, 22f, 12f, stroke(p));
+                break;
+            case "THERMO":
+                // A thermometer: the tube, its bulb, and the level in it
+                c.drawLine(9.8f, 5.5f, 9.8f, 14.6f, stroke(p));
+                c.drawLine(14.2f, 5.5f, 14.2f, 14.6f, stroke(p));
+                arc(c, p, 12f, 5.5f, 2.2f, 180f, 180f);
+                arc(c, p, 12f, 17.6f, 3.7f, -53.5f, 287f);
+                circle(c, p, 12f, 17.6f, 1.6f, true);
+                c.drawLine(12f, 9f, 12f, 16f, stroke(p));
+                break;
+            case "DROP":
+                PATH.reset();
+                PATH.moveTo(12f, 3f);
+                PATH.cubicTo(12f, 3f, 18.5f, 10f, 18.5f, 14.5f);
+                PATH.cubicTo(18.5f, 18.1f, 15.6f, 21f, 12f, 21f);
+                PATH.cubicTo(8.4f, 21f, 5.5f, 18.1f, 5.5f, 14.5f);
+                PATH.cubicTo(5.5f, 10f, 12f, 3f, 12f, 3f);
+                PATH.close();
+                c.drawPath(PATH, stroke(p));
+                break;
+            case "BOX":
+                rect(c, p, 3f, 4f, 21f, 8.5f, 1.5f, false);
+                poly(c, p, false, false, new float[]{4.5f, 8.5f, 4.5f, 20f, 19.5f, 20f, 19.5f, 8.5f});
+                c.drawLine(10f, 12f, 14f, 12f, stroke(p));
+                break;
         }
         c.restore();
     }
@@ -515,6 +641,25 @@ public final class PocketIcons {
             case "QUICK_SAVE":
             case "ENTER":
             case "COPY":
+            case "BATTERY":
+            case "USB":
+            case "PALETTE":
+            case "TEXT":
+            case "VIBRATE":
+            case "TV":
+            case "DOWNLOAD":
+            case "FILM":
+            case "USER":
+            case "LAYERS":
+            case "EYE":
+            case "TIMER":
+            case "SHIELD":
+            case "EXPAND":
+            case "BOLT":
+            case "TARGET":
+            case "THERMO":
+            case "DROP":
+            case "BOX":
             case "UNDO":
                 return true;
             default:

@@ -1286,4 +1286,22 @@
     <string name="pocket_shortcut_pick_key">The key to press</string>
     <string name="pocket_shortcut_no_held">No keys held</string>
     <string name="pocket_shortcut_clear">Clear this shortcut</string>
+    <!-- Settings, set out again: six tabs, sections on cards -->
+    <string name="pocket_s2_tab_look">Look &amp; sound</string>
+    <string name="pocket_s2_smooth">Smoothness</string>
+    <string name="pocket_s2_playing">While playing</string>
+    <string name="pocket_s2_sound">Sound</string>
+    <string name="pocket_s2_power">Battery and heat</string>
+    <string name="pocket_s2_m1">M1 button</string>
+    <string name="pocket_s2_keys">Keyboard, macros and shortcuts</string>
+    <string name="pocket_s2_help">Help and tools</string>
+    <string name="pocket_s2_away">Away and recovery</string>
+    <string name="pocket_s2_usb_setup">USB-C setup</string>
+    <string name="pocket_s2_theme">Theme</string>
+    <string name="pocket_s2_motion">Motion and glass</string>
+    <string name="pocket_s2_haptics">Haptics</string>
+    <string name="pocket_s2_levels">Levels for each sound</string>
+    <string name="pocket_s2_music">Music</string>
+    <string name="pocket_s2_backup">Profiles and backup</string>
+    <string name="pocket_s2_setup">Setup and reset</string>
 </resources>

@@ -26,10 +26,11 @@ import static org.junit.Assert.*;
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = 33, application = Application.class, qualifiers = "w960dp-h540dp-land")
 public class HorizonSettingsFocusTest {
-    // The tabs, in order: Stream, Buttons, Library, Look, System. Stream is the first tab, so the
-    // tabs switched between here are two others: the first tab must never take the selection.
+    // The tabs, in order: Stream, Controls, Connection, Look & sound, Library, System. Stream is the
+    // first tab, so the tabs switched between here are two others: the first must never take the selection.
     private static final int BUTTONS = 1;
-    private static final int SYSTEM = 4;
+    private static final int SYSTEM = 5;
+    private static final int TABS = 6;
 
     @Test(timeout = 60000) public void rebuildingFocusedRowsKeepsTheExplicitTabSelected() {
         PocketPrefs.prefs(RuntimeEnvironment.getApplication()).edit()
@@ -88,6 +89,71 @@ public class HorizonSettingsFocusTest {
                 if (index == BUTTONS) assertTrue(contains(rows, activity.getString(R.string.pocket_set_mouse_speed)));
             }
         } finally { controller.pause().stop().destroy(); }
+    }
+
+    @Test(timeout = 60000) public void everyTabBuildsAndEveryRowHasItsIcon() {
+        quietPrefs();
+        ActivityController<QuickSettingsActivity> controller = Robolectric.buildActivity(QuickSettingsActivity.class).setup();
+        try {
+            QuickSettingsActivity activity = controller.get();
+            LinearLayout tabs = activity.findViewById(R.id.pocketTabs);
+            LinearLayout rows = activity.findViewById(R.id.pocketRows);
+            assertEquals(TABS, tabs.getChildCount());
+            for (int t = 0; t < TABS; t++) {
+                tabs.getChildAt(t).performClick();
+                shadowOf(Looper.getMainLooper()).idleFor(40, TimeUnit.MILLISECONDS);
+                assertTrue(tabs.getChildAt(t).isSelected());
+                int shown = 0;
+                for (int i = 0; i < rows.getChildCount(); i++) {
+                    View child = rows.getChildAt(i);
+                    if (!"pocket_row".equals(child.getTag())) continue;
+                    // Every row starts with its icon, then its words
+                    View first = ((ViewGroup) child).getChildAt(0);
+                    assertFalse("tab " + t + " row " + i + " has no icon", first instanceof TextView || first instanceof ViewGroup);
+                    if (child.getVisibility() == View.VISIBLE) shown++;
+                }
+                assertTrue("tab " + t + " shows rows", shown > 3);
+            }
+        } finally { controller.pause().stop().destroy(); }
+    }
+
+    @Test(timeout = 60000) public void aFoldOpensToShowItsRowsAndClosesAgain() {
+        quietPrefs();
+        ActivityController<QuickSettingsActivity> controller = Robolectric.buildActivity(QuickSettingsActivity.class).setup();
+        try {
+            QuickSettingsActivity activity = controller.get();
+            LinearLayout tabs = activity.findViewById(R.id.pocketTabs);
+            LinearLayout rows = activity.findViewById(R.id.pocketRows);
+            tabs.getChildAt(BUTTONS).performClick();
+            shadowOf(Looper.getMainLooper()).idleFor(40, TimeUnit.MILLISECONDS);
+            View fold = rowWith(rows, activity.getString(R.string.pocket_header_macros));
+            View macro = rowWith(rows, activity.getString(R.string.pocket_macro_n, 1));
+            assertNotNull(fold);
+            assertNotNull(macro);
+            assertEquals(View.GONE, macro.getVisibility());
+            fold.performClick();
+            assertEquals(View.VISIBLE, macro.getVisibility());
+            fold.performClick();
+            assertEquals(View.GONE, macro.getVisibility());
+        } finally { controller.pause().stop().destroy(); }
+    }
+
+    private static void quietPrefs() {
+        PocketPrefs.prefs(RuntimeEnvironment.getApplication()).edit()
+                .putBoolean(PocketPrefs.KEY_FIRST_RUN_DONE, true)
+                .putBoolean(PocketPrefs.KEY_ONBOARDING_PENDING, false)
+                .putInt("pocket_defaults_version", 4)
+                .putBoolean(PocketPrefs.KEY_ANIMATIONS, false)
+                .putBoolean(PocketPrefs.KEY_UI_SOUNDS, false)
+                .putBoolean(PocketPrefs.KEY_HAPTICS, false).commit();
+    }
+
+    private static View rowWith(LinearLayout rows, String title) {
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            View child = rows.getChildAt(i);
+            if ("pocket_row".equals(child.getTag()) && contains(child, title)) return child;
+        }
+        return null;
     }
 
     private static boolean contains(View view, String text) {
