@@ -71,4 +71,33 @@ public class KeyboardLayoutTest {
         // A tall screen keeps the size picked
         assertEquals(30 * density, KeyboardView.keyHeightPx(30, density, 2400, 4, fixed, gap), 0.01f);
     }
+
+    @Test
+    public void theRightStickHasADeadZoneAndKeepsItsDirection() {
+        assertEquals(0f, PocketKeyboardService.stickCurve(0.15f), 0f);
+        assertEquals(0f, PocketKeyboardService.stickCurve(-0.2f), 0f);
+        assertEquals(1f, PocketKeyboardService.stickCurve(1f), 0.001f);
+        assertEquals(-1f, PocketKeyboardService.stickCurve(-1f), 0.001f);
+        float half = PocketKeyboardService.stickCurve(0.5f);
+        assertTrue("fine near the middle: " + half, half > 0f && half < 0.5f);
+    }
+
+    @Test
+    public void theKeyboardMovesAnywhereButNeverOffTheScreen() {
+        android.content.Context c = org.robolectric.RuntimeEnvironment.getApplication();
+        KeyboardView v = new KeyboardView(c, k -> { });
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(2000, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(1000, android.view.View.MeasureSpec.AT_MOST));
+        v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+        android.graphics.RectF home = v.panelRect();
+        assertEquals("the app makes room for its usual spot", home.top, v.homeTop(), 0.5f);
+        v.nudge(-100000f, -100000f);
+        android.graphics.RectF far = v.panelRect();
+        assertTrue("on the screen: " + far, far.left >= 0 && far.top >= 0);
+        assertTrue("it went up", far.top < home.top);
+        assertTrue("it went left", far.left < home.left);
+        assertEquals("the app's room stays put while it moves", home.top, v.homeTop(), 0.5f);
+        v.nudge(0f, 100000f);
+        assertEquals("never lower than its usual spot", home.top, v.panelRect().top, 0.5f);
+    }
 }

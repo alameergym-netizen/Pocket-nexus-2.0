@@ -152,6 +152,14 @@ public final class KeyboardView extends View {
     private float keyH;
     private boolean laidOut;
     private int dock = DOCK_CENTER;
+    /** Moved freely with the right stick (px from its usual spot), and kept. */
+    private float offX;
+    private float offY;
+    /** The keyboard's own height (its window is taller: the panel moves round in it). */
+    private float contentH;
+    /** Being moved now: its rim lights up. */
+    private boolean moving;
+    private ValueAnimator homeAnim;
     private boolean haptics = true;
     private boolean animations = true;
 
@@ -190,6 +198,11 @@ public final class KeyboardView extends View {
             dock = Math.max(DOCK_CENTER, Math.min(DOCK_RIGHT, saved));
             laidOut = false;
             litSet = false;
+        }
+        if (!moving) {
+            offX = p.getFloat(PocketKeyboardService.KEY_OFF_X, 0f) * d;
+            offY = p.getFloat(PocketKeyboardService.KEY_OFF_Y, 0f) * d;
+            clampOffset();
         }
         requestLayout();
         invalidate();
@@ -279,19 +292,86 @@ public final class KeyboardView extends View {
         build();
     }
 
-    /** R3: the panel moves on (middle, left, right) and the choice is kept. */
-    public void cycleDock() {
-        dock = (dock + 1) % 3;
-        PocketKeyboardService.prefs(getContext()).edit().putInt(PocketKeyboardService.KEY_DOCK, dock).apply();
-        laidOut = false;
-        litSet = false;
+    /** R3: the panel glides back to its usual spot (the one picked in the settings). */
+    public void recenter() {
+        final float fromX = offX;
+        final float fromY = offY;
+        if (homeAnim != null) {
+            homeAnim.cancel();
+        }
         haptic(true);
-        if (animations) {
-            float from = dock == DOCK_LEFT ? 40 * d : dock == DOCK_RIGHT ? -40 * d : 0;
-            setTranslationX(from);
-            animate().translationX(0).setDuration(200).setInterpolator(new DecelerateInterpolator(1.8f)).start();
+        PocketKeyboardService.prefs(getContext()).edit()
+                .remove(PocketKeyboardService.KEY_OFF_X).remove(PocketKeyboardService.KEY_OFF_Y).apply();
+        if (!animations || (fromX == 0 && fromY == 0)) {
+            offX = 0;
+            offY = 0;
+            invalidate();
+            return;
+        }
+        homeAnim = ValueAnimator.ofFloat(1f, 0f);
+        homeAnim.setDuration(340);
+        homeAnim.setInterpolator(Spring.POP);
+        homeAnim.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            offX = fromX * f;
+            offY = fromY * f;
+            invalidate();
+        });
+        homeAnim.start();
+    }
+
+    /** The right stick: the panel moves by this much (px), never off the screen. */
+    public void nudge(float dx, float dy) {
+        if (homeAnim != null) {
+            homeAnim.cancel();
+            homeAnim = null;
+        }
+        offX += dx;
+        offY += dy;
+        clampOffset();
+        invalidate();
+    }
+
+    /** Being moved (its rim lights up); when it stops, the spot is kept for next time. */
+    public void setMoving(boolean on) {
+        if (moving == on) {
+            return;
+        }
+        moving = on;
+        if (!on) {
+            PocketKeyboardService.prefs(getContext()).edit()
+                    .putFloat(PocketKeyboardService.KEY_OFF_X, offX / d)
+                    .putFloat(PocketKeyboardService.KEY_OFF_Y, offY / d).apply();
+        }
+        else {
+            haptic(false);
         }
         invalidate();
+    }
+
+    /** Where the panel's top is at its usual spot (the app makes room for that much only). */
+    public float homeTop() {
+        layoutPanel(getWidth(), contentH);
+        return baseY() + panel.top;
+    }
+
+    /** How far down the keyboard's own box starts in its (taller) window. */
+    private float baseY() {
+        return Math.max(0f, getHeight() - contentH);
+    }
+
+    /** Keeps the panel on the screen, never lower than its usual spot. */
+    private void clampOffset() {
+        if (getWidth() == 0 || contentH <= 0) {
+            return;
+        }
+        layoutPanel(getWidth(), contentH);
+        float m = 6 * d;
+        float minX = m - panel.left;
+        float maxX = getWidth() - m - panel.right;
+        offX = minX > maxX ? 0f : Math.max(minX, Math.min(maxX, offX));
+        float minY = Math.min(0f, m - (baseY() + panel.top));
+        offY = Math.max(minY, Math.min(0f, offY));
     }
 
     public int dock() {
@@ -332,8 +412,10 @@ public final class KeyboardView extends View {
 
     /** The panel on the screen (the rest of the keyboard's window is see-through). */
     public RectF panelRect() {
-        layoutPanel(getWidth(), getHeight());
-        return new RectF(panel);
+        layoutPanel(getWidth(), contentH);
+        RectF r = new RectF(panel);
+        r.offset(offX, baseY() + offY);
+        return r;
     }
 
     /** Coming up: the panel rises into place. */
@@ -519,7 +601,8 @@ public final class KeyboardView extends View {
     // ---- Size and layout ----------------------------------------------------------------
 
     private float fieldTop() {
-        return 8 * d;
+        // Room above for the grip
+        return 13 * d;
     }
 
     private float fieldH() {
@@ -566,8 +649,12 @@ public final class KeyboardView extends View {
         int w = MeasureSpec.getSize(widthMeasureSpec);
         int screenH = getResources().getDisplayMetrics().heightPixels;
         keyH = keyHeightPx(PocketKeyboardService.keySizeDp(getContext()), d, screenH, rows.size(), fixedHeight(), gap());
-        float h = fixedHeight() + rows.size() * keyH + (rows.size() - 1) * gap();
-        setMeasuredDimension(w, Math.round(h));
+        contentH = fixedHeight() + rows.size() * keyH + (rows.size() - 1) * gap();
+        // The window takes the screen's height (only the panel takes touches), so the panel
+        // can be moved anywhere in it
+        int room = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
+                ? screenH : Math.min(screenH, MeasureSpec.getSize(heightMeasureSpec));
+        setMeasuredDimension(w, Math.round(Math.max(contentH, room)));
     }
 
     @Override
@@ -575,6 +662,7 @@ public final class KeyboardView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         laidOut = false;
         litSet = false;
+        clampOffset();
     }
 
     /** The panel: compact like a console's keyboard; narrower when it sits to one side. */
@@ -602,7 +690,7 @@ public final class KeyboardView extends View {
             // Not measured yet: laid out once it is
             return;
         }
-        layoutPanel(getWidth(), getHeight());
+        layoutPanel(getWidth(), contentH);
         float maxW = panel.width() - 2 * sidePad();
         float left = panel.left + sidePad();
         // The letters' width: from the widest row that doesn't stretch
@@ -657,29 +745,47 @@ public final class KeyboardView extends View {
             lit.set(sel.r);
             litSet = true;
         }
-        float r = 22 * d;
+        int placed = c.save();
+        c.translate(offX, baseY() + offY);
+        float r = 20 * d;
         // A floating panel (round corners all round, the app showing round it)
         path.reset();
         path.addRoundRect(panel, r, r, Path.Direction.CW);
-        // Its soft shadow
+        // A soft, deep shadow: it floats over the game
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(0x40000000);
-        tmp.set(panel.left - 3 * d, panel.top + 3 * d, panel.right + 3 * d, panel.bottom + 5 * d);
-        c.drawRoundRect(tmp, r + 3 * d, r + 3 * d, paint);
-        paint.setShader(new LinearGradient(0, panel.top, 0, panel.bottom, 0xF51C1C24, 0xFC09090D, Shader.TileMode.CLAMP));
+        for (int i = 3; i >= 1; i--) {
+            float spread = i * 3.5f * d;
+            paint.setColor((0x14 + (3 - i) * 0x12) << 24);
+            tmp.set(panel.left - spread, panel.top - spread * 0.4f, panel.right + spread, panel.bottom + spread * 1.5f);
+            c.drawRoundRect(tmp, r + spread, r + spread, paint);
+        }
+        // Solid: the game never shows through it
+        paint.setShader(new LinearGradient(0, panel.top, 0, panel.bottom, 0xFF24242C, 0xFF121216, Shader.TileMode.CLAMP));
         c.drawPath(path, paint);
         // The accent, faint, glowing up from the bottom
-        paint.setShader(new android.graphics.RadialGradient(panel.centerX(), panel.bottom * 1.15f, panel.width() * 0.55f,
-                (accent & 0x00FFFFFF) | 0x26000000, 0x00000000, Shader.TileMode.CLAMP));
+        paint.setShader(new android.graphics.RadialGradient(panel.centerX(), panel.bottom * 1.1f, panel.width() * 0.6f,
+                (accent & 0x00FFFFFF) | 0x24000000, 0x00000000, Shader.TileMode.CLAMP));
         c.drawPath(path, paint);
-        // A hairline rim, brighter at the top
-        paint.setShader(new LinearGradient(0, panel.top, 0, panel.bottom, 0x33FFFFFF, 0x0DFFFFFF, Shader.TileMode.CLAMP));
+        // A hairline rim, brighter at the top (the accent while it's being moved)
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(Math.max(1f, 1f * d));
+        if (moving) {
+            paint.setShader(null);
+            paint.setColor(accent);
+            paint.setStrokeWidth(1.6f * d);
+        }
+        else {
+            paint.setShader(new LinearGradient(0, panel.top, 0, panel.bottom, 0x38FFFFFF, 0x0DFFFFFF, Shader.TileMode.CLAMP));
+            paint.setStrokeWidth(Math.max(1f, 1f * d));
+        }
         c.drawPath(path, paint);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
+        // The grip: it can be moved (the right stick)
+        float gw = moving ? 44 * d : 32 * d;
+        tmp.set(panel.centerX() - gw / 2f, panel.top + 5 * d, panel.centerX() + gw / 2f, panel.top + 8.5f * d);
+        paint.setColor(moving ? accent : 0x40FFFFFF);
+        c.drawRoundRect(tmp, 2 * d, 2 * d, paint);
 
         drawField(c);
 
@@ -719,6 +825,7 @@ public final class KeyboardView extends View {
         }
         c.restoreToCount(saved);
         drawHints(c);
+        c.restoreToCount(placed);
         boolean pressing = sel != null && SystemClock.uptimeMillis() - sel.pressedAt < 260;
         if (enter < 1f || pressing) {
             postInvalidateOnAnimation();
@@ -746,7 +853,7 @@ public final class KeyboardView extends View {
         float top = fieldTop();
         float bh = fieldH();
         tmp.set(left, top, left + maxW, top + bh);
-        paint.setColor(0x14FFFFFF);
+        paint.setColor(0xFF0C0C0F);
         c.drawRoundRect(tmp, bh / 2f, bh / 2f, paint);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(Math.max(1f, d));
@@ -834,21 +941,28 @@ public final class KeyboardView extends View {
         boolean special = k.type != CHAR;
         boolean on = (k.type == SHIFT && shifted()) || (k.type == EMOJI && page == PAGE_EMOJI);
         if (!sel) {
+            // The lip under the key (keys with a little depth, like real ones)
+            paint.setColor(withAlpha(0xFF08080A, alpha));
+            tmp.offset(0, 1.6f * d);
+            c.drawRoundRect(tmp, rad, rad, paint);
+            tmp.offset(0, -1.6f * d);
             if (on) {
-                paint.setColor(withAlpha((accent & 0x00FFFFFF) | 0xD9000000, alpha));
+                paint.setColor(withAlpha(accent | 0xFF000000, alpha));
                 c.drawRoundRect(tmp, rad, rad, paint);
             }
             else {
-                // Glass keys (the special ones a shade darker, like the iPhone's)
+                // Solid keys (the special ones a shade darker, like the iPhone's)
                 paint.setShader(new LinearGradient(0, tmp.top, 0, tmp.bottom,
-                        withAlpha(special ? 0x17FFFFFF : 0x30FFFFFF, alpha),
-                        withAlpha(special ? 0x0BFFFFFF : 0x19FFFFFF, alpha), Shader.TileMode.CLAMP));
+                        withAlpha(special ? 0xFF2B2B33 : 0xFF3D3D47, alpha),
+                        withAlpha(special ? 0xFF24242B : 0xFF33333C, alpha), Shader.TileMode.CLAMP));
                 c.drawRoundRect(tmp, rad, rad, paint);
-                paint.setShader(null);
+                // A fine light along its top edge
+                paint.setShader(new LinearGradient(0, tmp.top, 0, tmp.top + tmp.height() * 0.5f,
+                        withAlpha(0x2EFFFFFF, alpha), 0x00FFFFFF, Shader.TileMode.CLAMP));
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(Math.max(1f, 0.8f * d));
-                paint.setColor(withAlpha(0x14FFFFFF, alpha));
                 c.drawRoundRect(tmp, rad, rad, paint);
+                paint.setShader(null);
                 paint.setStyle(Paint.Style.FILL);
             }
         }
@@ -1004,11 +1118,12 @@ public final class KeyboardView extends View {
                 {"Y", ctx.getString(R.string.pocket_kb_h_space)},
                 {"START", ctx.getString(R.string.pocket_kb_h_enter)},
                 {"B", ctx.getString(R.string.pocket_kb_h_close)},
+                {"RS", ctx.getString(R.string.pocket_kb_h_move)},
                 {"L1 R1", ctx.getString(R.string.pocket_kb_h_cursor)},
                 {"L2", ctx.getString(R.string.pocket_kb_h_shift)},
                 {"R2", ctx.getString(R.string.pocket_kb_h_symbols)},
                 {"SELECT", ctx.getString(R.string.pocket_kb_h_language)},
-                {"R3", ctx.getString(R.string.pocket_kb_h_move)},
+                {"R3", ctx.getString(R.string.pocket_kb_h_home)},
         };
         small.setTextSize(9f * d);
         small.setTextAlign(Paint.Align.LEFT);
@@ -1050,12 +1165,14 @@ public final class KeyboardView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
+        float x = e.getX() - offX;
+        float y = e.getY() - baseY() - offY;
         if (e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE) {
-            pick(e.getX(), e.getY());
+            pick(x, y);
             return true;
         }
         if (e.getAction() == MotionEvent.ACTION_UP) {
-            if (pick(e.getX(), e.getY())) {
+            if (pick(x, y)) {
                 Key k = selected();
                 if (k != null && listener != null) {
                     listener.onKey(k);

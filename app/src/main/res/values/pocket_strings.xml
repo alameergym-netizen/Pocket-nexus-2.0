@@ -812,6 +812,15 @@
     <string name="pocket_pclib_filter_not_installed">Not installed</string>
     <string name="pocket_pclib_filter_steam">Steam</string>
     <string name="pocket_pclib_filter_other">Epic, GOG and PC apps</string>
+    <string name="pocket_pclib_filter_hidden">Hidden</string>
+    <string name="pocket_pclib_none_hidden">Nothing is hidden. Hide a game from its options (Y) and it waits here</string>
+    <string name="pocket_pclib_hide">Hide this game</string>
+    <string name="pocket_pclib_unhide">Show it again</string>
+    <string name="pocket_pclib_hidden_done">%1$s is hidden. L2 / R2 to Hidden brings it back</string>
+    <string name="pocket_pclib_unhidden_done">%1$s is back</string>
+    <string name="pocket_home_shortcut">Add to the handheld\'s home screen</string>
+    <string name="pocket_home_shortcut_asked">Your home screen asks to add it</string>
+    <string name="pocket_home_shortcut_unsupported">This home screen app doesn\'t take shortcuts</string>
     <string name="pocket_pclib_played">%1$s played</string>
     <string name="pocket_pclib_not_on_pc">Not installed on the PC</string>
     <string name="pocket_pclib_installing">Installing %1$d%%</string>
@@ -1208,8 +1217,9 @@
     <string name="pocket_kb_h_shift">Shift</string>
     <string name="pocket_kb_h_symbols">123</string>
     <string name="pocket_kb_h_move">Move</string>
+    <string name="pocket_kb_h_home">Back in place</string>
     <string name="pocket_kb_position">Keyboard position</string>
-    <string name="pocket_kb_position_sub">Where the keyboard sits, so the app\'s own text box stays in view. R3 moves it while typing</string>
+    <string name="pocket_kb_position_sub">Where the keyboard sits. While typing, the right stick moves it anywhere and R3 brings it back here</string>
     <string name="pocket_kb_pos_middle">Middle</string>
     <string name="pocket_kb_pos_left">Left</string>
     <string name="pocket_kb_pos_right">Right</string>

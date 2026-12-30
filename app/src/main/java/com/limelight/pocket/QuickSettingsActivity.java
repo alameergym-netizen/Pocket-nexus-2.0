@@ -928,7 +928,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 new String[]{getString(R.string.pocket_kb_pos_middle), getString(R.string.pocket_kb_pos_left),
                         getString(R.string.pocket_kb_pos_right)},
                 () -> Math.max(0, Math.min(2, prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, 0))),
-                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, index).apply(),
+                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, index)
+                        .remove(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_OFF_X)
+                        .remove(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_OFF_Y).apply(),
                 null);
     }
 

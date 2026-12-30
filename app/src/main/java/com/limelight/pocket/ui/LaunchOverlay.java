@@ -4,18 +4,30 @@ import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
+import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.SystemClock;
+import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -24,10 +36,16 @@ import android.widget.TextView;
 import com.limelight.pocket.ConsoleActivity;
 import com.limelight.pocket.PocketPrefs;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+
 /**
  * The console-style "Starting <game>" screen shown while the stream connects: the game's art,
- * softly blurred and slowly drifting, the title, the current step and a sliding light bar.
- * Replaces the plain Android progress dialog.
+ * softly blurred and slowly drifting like a camera that never quite stops, soft lights in the
+ * game's own colour rising behind the words, the name (or logo) coming into focus with a light
+ * passing over it now and then, and a line that fills a step at a time as the stream connects.
+ * When the game is there, the line completes, the words lift away and the screen opens onto it.
  */
 public class LaunchOverlay extends FrameLayout {
 
@@ -57,11 +75,11 @@ public class LaunchOverlay extends FrameLayout {
     public static void rememberNext(Bitmap bitmap, boolean wide) {
         nextArt = bitmap;
         nextWide = wide;
-        nextAt = android.os.SystemClock.uptimeMillis();
+        nextAt = SystemClock.uptimeMillis();
     }
 
     private static boolean nextFresh() {
-        return nextArt != null && !nextArt.isRecycled() && android.os.SystemClock.uptimeMillis() - nextAt < 20000;
+        return nextArt != null && !nextArt.isRecycled() && SystemClock.uptimeMillis() - nextAt < 20000;
     }
 
     /** The name of the game whose art was remembered last (for a launch that knows no name). */
@@ -79,7 +97,7 @@ public class LaunchOverlay extends FrameLayout {
     /** This one stands in for the stream's (it arrives; the stream's then just carries on). */
     public LaunchOverlay asCover() {
         cover = true;
-        coverAt = android.os.SystemClock.uptimeMillis();
+        coverAt = SystemClock.uptimeMillis();
         return this;
     }
 
@@ -99,16 +117,35 @@ public class LaunchOverlay extends FrameLayout {
         keyArt = bitmap;
     }
 
+    /** Where the line goes after one more step: a good stride, but never all the way before the end. */
+    static float stepped(float target) {
+        return target + (0.92f - target) * 0.38f;
+    }
+
+    /** The art never comes all the way back to its size, so its slow drift never shows an edge. */
+    private static final float REST_SCALE = 1.045f;
+
     private final float d;
+    private final boolean animate;
     private final LinearLayout column;
+    private final TextView caption;
     private final TextView status;
-    private final View bar;
+    private final TextView detailView;
     private final ImageView image;
-    private ObjectAnimator barAnimator;
+    private final Lights lights;
+    private final Progress progress;
+    private View name;
+    private LinearGradient titleSheen;
+    private final Matrix sheenMatrix = new Matrix();
+    private boolean sheenResting;
+    private float imageAlpha = 1f;
+    private ObjectAnimator kenBurns;
+    private final List<ValueAnimator> running = new ArrayList<>();
 
     public LaunchOverlay(Context context, String title, String detail, ConsoleActivity.Hint... hintItems) {
         super(context);
         d = getResources().getDisplayMetrics().density;
+        animate = PocketPrefs.animationsEnabled(context);
         setClickable(true);
         setBackgroundColor(0xFF000000);
 
@@ -125,6 +162,15 @@ public class LaunchOverlay extends FrameLayout {
             }
             else {
                 bitmap = nextArt;
+            }
+        }
+        // The lights and the line take the game's own colour (else the accent)
+        int tint = PocketPrefs.accentColor(context) | 0xFF000000;
+        if (bitmap != null && !bitmap.isRecycled() && PocketPrefs.colorBackgroundArt(context)
+                && !HeroArt.isPlaceholder(bitmap)) {
+            int vibrant = HeroArt.vibrantColor(bitmap);
+            if (vibrant != 0) {
+                tint = vibrant | 0xFF000000;
             }
         }
         if (wide == null && bitmap != null
@@ -147,7 +193,8 @@ public class LaunchOverlay extends FrameLayout {
         if (bitmap != null) {
             image.setImageBitmap(bitmap);
             // Key art is made to be seen: only a light blur; a cover is blown up, so more
-            image.setAlpha(wide != null ? 0.62f : 0.5f);
+            imageAlpha = wide != null ? 0.62f : 0.5f;
+            image.setAlpha(imageAlpha);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 float blur = wide != null ? 6f : 36f;
                 image.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
@@ -158,13 +205,24 @@ public class LaunchOverlay extends FrameLayout {
                 image.setColorFilter(new ColorMatrixColorFilter(mono));
             }
         }
+        if (animate) {
+            image.setScaleX(REST_SCALE);
+            image.setScaleY(REST_SCALE);
+        }
         addView(image, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         View scrim = new View(context);
-        GradientDrawable shade = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xE6000000, 0x99000000, 0x33000000});
-        scrim.setBackground(shade);
+        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xE6000000, 0x99000000, 0x33000000}));
         addView(scrim, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // ... and a little darker at the foot, where the buttons are
+        View foot = new View(context);
+        foot.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x00000000, 0x00000000, 0xA6000000}));
+        addView(foot, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        lights = new Lights(context, tint, animate);
+        addView(lights, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -173,16 +231,16 @@ public class LaunchOverlay extends FrameLayout {
         colLp.setMarginStart(dp(48));
         addView(column, colLp);
 
-        TextView caption = text(10.5f, 0x99FFFFFF, true);
+        caption = text(10.5f, 0x99FFFFFF, true);
         caption.setAllCaps(true);
         caption.setLetterSpacing(0.24f);
         caption.setText(context.getString(com.limelight.R.string.pocket_launch_caption));
         column.addView(caption);
 
         Bitmap mark = title != null && title.equals(logoTitle) ? logo : null;
-        if (mark != null) {
+        if (mark != null && !mark.isRecycled()) {
             // The game's logo in place of its name
-            ImageView logoView = new ImageView(context);
+            SheenLogo logoView = new SheenLogo(context);
             logoView.setImageBitmap(mark);
             logoView.setAdjustViewBounds(true);
             logoView.setMaxWidth(dp(420));
@@ -194,6 +252,7 @@ public class LaunchOverlay extends FrameLayout {
             logoLp.topMargin = dp(10);
             logoLp.bottomMargin = dp(8);
             column.addView(logoView, logoLp);
+            name = logoView;
         }
         else {
             TextView titleView = text(30, 0xFFFFFFFF, true);
@@ -201,33 +260,31 @@ public class LaunchOverlay extends FrameLayout {
             titleView.setMaxWidth(dp(560));
             titleView.setMaxLines(2);
             titleView.setPadding(0, dp(6), 0, dp(4));
+            titleView.setShadowLayer(dp(18), 0, 0, 0x66000000);
+            if (animate) {
+                // Brushed metal: a light can pass over it (see sheen())
+                titleSheen = new LinearGradient(0, 0, 1, 0, new int[]{0xFFE4E4EA, 0xFFFFFFFF, 0xFFE4E4EA},
+                        new float[]{0.3f, 0.5f, 0.7f}, Shader.TileMode.CLAMP);
+                sheenMatrix.setTranslate(-100000f, 0f);
+                titleSheen.setLocalMatrix(sheenMatrix);
+                titleView.getPaint().setShader(titleSheen);
+            }
             column.addView(titleView);
+            name = titleView;
         }
 
-        TextView detailView = text(12.5f, 0xA3FFFFFF, false);
+        detailView = text(12.5f, 0xA3FFFFFF, false);
         detailView.setText(detail);
         detailView.setVisibility(detail == null || detail.isEmpty() ? GONE : VISIBLE);
         column.addView(detailView);
 
-        FrameLayout track = new FrameLayout(context);
-        GradientDrawable trackBg = new GradientDrawable();
-        trackBg.setColor(0x26FFFFFF);
-        trackBg.setCornerRadius(dp(2));
-        track.setBackground(trackBg);
-        track.setClipChildren(true);
-        LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(dp(240), dp(3));
-        trackLp.topMargin = dp(26);
-        column.addView(track, trackLp);
+        progress = new Progress(context, tint, animate);
+        LinearLayout.LayoutParams progressLp = new LinearLayout.LayoutParams(dp(260), dp(14));
+        progressLp.topMargin = dp(20);
+        column.addView(progress, progressLp);
 
-        bar = new View(context);
-        GradientDrawable barBg = new GradientDrawable();
-        barBg.setColor(PocketPrefs.accentColor(context));
-        barBg.setCornerRadius(dp(2));
-        bar.setBackground(barBg);
-        track.addView(bar, new LayoutParams(dp(72), ViewGroup.LayoutParams.MATCH_PARENT));
-
-        status = text(11.5f, 0x80FFFFFF, false);
-        status.setPadding(0, dp(10), 0, 0);
+        status = text(11.5f, 0x8CFFFFFF, false);
+        status.setPadding(0, dp(6), 0, 0);
         column.addView(status);
 
         LinearLayout hints = new LinearLayout(context);
@@ -255,58 +312,476 @@ public class LaunchOverlay extends FrameLayout {
         return t;
     }
 
+    /** The step the stream is on ("Connecting", "Starting the game"...): the line moves on with it. */
     public void setStatus(String text) {
-        status.setText(text);
+        if (TextUtils.isEmpty(text) || TextUtils.equals(text, status.getText())) {
+            return;
+        }
+        boolean first = TextUtils.isEmpty(status.getText());
+        if (animate && !first && isAttachedToWindow()) {
+            PocketMotion.swapText(status, text, 1);
+        }
+        else {
+            status.setText(text);
+        }
+        progress.step();
     }
 
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        boolean animate = PocketPrefs.animationsEnabled(getContext());
-        barAnimator = ObjectAnimator.ofFloat(bar, View.TRANSLATION_X, -dp(72), dp(240));
-        barAnimator.setDuration(1100);
-        barAnimator.setRepeatCount(ValueAnimator.INFINITE);
-        barAnimator.setInterpolator(new AccelerateDecelerateInterpolator());
-        barAnimator.start();
-        boolean carriesOn = !cover && android.os.SystemClock.uptimeMillis() - coverAt < 8000;
-        if (animate && carriesOn) {
+        if (!animate) {
+            return;
+        }
+        boolean carriesOn = !cover && SystemClock.uptimeMillis() - coverAt < 8000;
+        if (carriesOn) {
             // The same screen was already up (the library's cover): no second arrival
-            image.setScaleX(1.07f);
-            image.setScaleY(1.07f);
-            image.animate().scaleX(1f).scaleY(1f).setDuration(7000).setInterpolator(PocketUi.EASE).start();
+            zoom(1.07f, 7000);
         }
-        else if (animate) {
-            image.setScaleX(1.1f);
-            image.setScaleY(1.1f);
-            image.animate().scaleX(1f).scaleY(1f).setDuration(9000).setInterpolator(PocketUi.EASE).start();
-            // Caption, title, details and the light bar arrive one after another
-            PocketMotion.cascade(column, 90, 70, -26, 0, 6);
+        else {
+            arrive();
         }
+        drift();
+        sheen(carriesOn ? 500 : 1300);
+    }
+
+    /** The art settles slowly from `from` to its resting size. */
+    private void zoom(float from, long duration) {
+        kenBurns = ObjectAnimator.ofFloat(image, View.SCALE_X, from, REST_SCALE);
+        kenBurns.setDuration(duration);
+        kenBurns.setInterpolator(PocketUi.EASE);
+        kenBurns.addUpdateListener(a -> image.setScaleY(image.getScaleX()));
+        kenBurns.start();
+    }
+
+    /** Like a film's opening: the art out of black, the caption opening out, the words coming into focus. */
+    private void arrive() {
+        image.setAlpha(0f);
+        image.animate().alpha(imageAlpha).setStartDelay(0).setDuration(900).setInterpolator(PocketUi.EASE).start();
+        zoom(1.14f, 9000);
+        lights.setAlpha(0f);
+        lights.animate().alpha(1f).setStartDelay(200).setDuration(1400).setInterpolator(PocketUi.EASE).start();
+
+        caption.setAlpha(0f);
+        ValueAnimator open = ValueAnimator.ofFloat(0f, 1f);
+        open.setDuration(1200);
+        open.setInterpolator(new DecelerateInterpolator(2.2f));
+        open.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            caption.setAlpha(Math.min(1f, f * 1.6f));
+            caption.setLetterSpacing(0.62f - 0.38f * f);
+        });
+        open.start();
+        running.add(open);
+
+        focusIn(name, 160, 860, 18);
+        focusIn(detailView, 320, 640, 8);
+        focusIn(progress, 420, 640, 0);
+        focusIn(status, 480, 640, 6);
+    }
+
+    /** Comes in from a little below, out of focus into focus. */
+    private void focusIn(final View v, long delay, long duration, final float blurDp) {
+        if (v == null || v.getVisibility() != VISIBLE) {
+            return;
+        }
+        v.setAlpha(0f);
+        v.setTranslationY(dp(10));
+        final boolean blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurDp > 0;
+        ValueAnimator in = ValueAnimator.ofFloat(0f, 1f);
+        in.setStartDelay(delay);
+        in.setDuration(duration);
+        in.setInterpolator(new DecelerateInterpolator(2f));
+        in.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            v.setAlpha(f);
+            v.setTranslationY(dp(10) * (1f - f));
+            if (blur) {
+                float r = blurDp * d * (1f - f);
+                v.setRenderEffect(r > 0.5f ? RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL) : null);
+            }
+        });
+        in.start();
+        running.add(in);
+    }
+
+    /** The art drifts slowly sideways and back. */
+    private void drift() {
+        final float span = dp(12);
+        ValueAnimator drift = ValueAnimator.ofFloat(-1f, 1f);
+        drift.setDuration(16000);
+        drift.setRepeatMode(ValueAnimator.REVERSE);
+        drift.setRepeatCount(ValueAnimator.INFINITE);
+        drift.setInterpolator(new AccelerateDecelerateInterpolator());
+        drift.addUpdateListener(a -> image.setTranslationX(span * (float) a.getAnimatedValue()));
+        drift.start();
+        running.add(drift);
+    }
+
+    /** Now and then a light passes over the name, left to right, like over polished metal. */
+    private void sheen(long delay) {
+        if (name == null || (titleSheen == null && !(name instanceof SheenLogo))) {
+            return;
+        }
+        ValueAnimator pass = ValueAnimator.ofFloat(0f, 1f);
+        pass.setStartDelay(delay);
+        pass.setDuration(5200);
+        pass.setRepeatCount(ValueAnimator.INFINITE);
+        pass.setInterpolator(new LinearInterpolator());
+        pass.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            // The pass takes the first 40% of each loop; then it rests
+            float p = f < 0.4f ? PocketUi.EASE.getInterpolation(f / 0.4f) : -1f;
+            if (p < 0f && sheenResting) {
+                return;
+            }
+            sheenResting = p < 0f;
+            if (name instanceof SheenLogo) {
+                ((SheenLogo) name).setSheen(p);
+                return;
+            }
+            float w = Math.max(1f, name.getWidth());
+            float band = Math.max(dp(90), w * 0.45f);
+            sheenMatrix.setScale(band, 1f);
+            sheenMatrix.postSkew(-0.35f, 0f);
+            sheenMatrix.postTranslate(p < 0f ? -100000f : -band + p * (w + band * 1.6f), 0f);
+            titleSheen.setLocalMatrix(sheenMatrix);
+            name.invalidate();
+        });
+        pass.start();
+        running.add(pass);
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        if (barAnimator != null) {
-            barAnimator.cancel();
+        for (ValueAnimator a : running) {
+            a.cancel();
+        }
+        running.clear();
+        if (kenBurns != null) {
+            kenBurns.cancel();
         }
         super.onDetachedFromWindow();
     }
 
-    /** Fades away, uncovering the stream. */
+    /** The line completes, the words lift away out of focus, and the screen opens onto the game. */
     public void dismiss() {
         final ViewGroup parent = (ViewGroup) getParent();
         if (parent == null) {
             return;
         }
-        if (PocketPrefs.animationsEnabled(getContext())) {
-            // The text lifts away first, then the screen opens onto the game
-            column.animate().alpha(0f).translationX(-dp(16)).setStartDelay(0).setDuration(160)
-                    .setInterpolator(PocketUi.EASE).start();
-            animate().alpha(0f).scaleX(1.05f).scaleY(1.05f).setStartDelay(80).setDuration(340)
-                    .setInterpolator(PocketUi.EASE).withEndAction(() -> parent.removeView(this)).start();
-        }
-        else {
+        progress.finish();
+        lights.release();
+        if (!animate) {
             parent.removeView(this);
+            return;
+        }
+        if (kenBurns != null) {
+            kenBurns.cancel();
+        }
+        column.animate().alpha(0f).translationY(-dp(14)).setStartDelay(60).setDuration(240)
+                .setInterpolator(PocketUi.EASE).start();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ValueAnimator away = ValueAnimator.ofFloat(0f, 1f);
+            away.setStartDelay(60);
+            away.setDuration(240);
+            away.addUpdateListener(a -> {
+                float r = 14 * d * (float) a.getAnimatedValue();
+                column.setRenderEffect(r > 0.5f ? RenderEffect.createBlurEffect(r, r, Shader.TileMode.DECAL) : null);
+            });
+            away.start();
+            running.add(away);
+        }
+        image.animate().scaleX(image.getScaleX() + 0.07f).scaleY(image.getScaleY() + 0.07f)
+                .setStartDelay(0).setDuration(520).setInterpolator(PocketUi.EASE).start();
+        animate().alpha(0f).setStartDelay(140).setDuration(320).setInterpolator(PocketUi.EASE)
+                .withEndAction(() -> parent.removeView(this)).start();
+    }
+
+    /**
+     * The way into the game: a line that fills a step at a time as the stream connects (creeping
+     * on between steps, so it never looks stuck), a light running along what is done, and a
+     * glowing head that breathes.
+     */
+    private static final class Progress extends View {
+        private final boolean moving;
+        private final float d;
+        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shine = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint head = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final LinearGradient fillShader;
+        private final LinearGradient shineShader;
+        private final RadialGradient headShader;
+        private final Matrix m = new Matrix();
+        private final RectF r = new RectF();
+        private float value;
+        private float target = 0.04f;
+        private boolean done;
+        private long last;
+        private long born;
+
+        Progress(Context c, int tint, boolean moving) {
+            super(c);
+            this.moving = moving;
+            d = c.getResources().getDisplayMetrics().density;
+            track.setColor(0x24FFFFFF);
+            fillShader = new LinearGradient(0, 0, 1, 0, PocketTheme.withAlpha(tint, 0x73), tint, Shader.TileMode.CLAMP);
+            fill.setShader(fillShader);
+            shineShader = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF, 0xB3FFFFFF, 0x00FFFFFF},
+                    null, Shader.TileMode.CLAMP);
+            shine.setShader(shineShader);
+            headShader = new RadialGradient(0, 0, 1, new int[]{PocketTheme.withAlpha(tint, 0xB3),
+                    PocketTheme.withAlpha(tint, 0x33), 0x00000000}, new float[]{0f, 0.42f, 1f}, Shader.TileMode.CLAMP);
+            head.setShader(headShader);
+            dot.setColor(0xFFFFFFFF);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            if (!moving) {
+                value = target;
+            }
+        }
+
+        void step() {
+            if (!done) {
+                target = stepped(target);
+            }
+            if (!moving) {
+                value = target;
+            }
+            invalidate();
+        }
+
+        void finish() {
+            done = true;
+            target = 1f;
+            if (!moving) {
+                value = 1f;
+            }
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            long now = SystemClock.uptimeMillis();
+            if (born == 0) {
+                born = now;
+            }
+            float dt = last == 0 ? 0.016f : Math.min(0.05f, (now - last) / 1000f);
+            last = now;
+            if (moving) {
+                if (!done) {
+                    target += (0.9f - target) * dt * 0.05f;
+                }
+                value += (target - value) * Math.min(1f, dt * (done ? 12f : 3.5f));
+            }
+            float w = getWidth();
+            float h = getHeight();
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            if (rtl) {
+                c.save();
+                c.scale(-1f, 1f, w / 2f, 0f);
+            }
+            float cy = h / 2f;
+            float th = 3f * d;
+            r.set(0, cy - th / 2f, w, cy + th / 2f);
+            c.drawRoundRect(r, th / 2f, th / 2f, track);
+            float fx = Math.max(th, w * Math.min(1f, value));
+            m.setScale(fx, 1f);
+            fillShader.setLocalMatrix(m);
+            r.set(0, cy - th / 2f, fx, cy + th / 2f);
+            c.drawRoundRect(r, th / 2f, th / 2f, fill);
+            if (moving) {
+                // A light runs along what is done
+                float t = ((now - born) % 1700L) / 1700f;
+                float band = 54f * d;
+                m.setScale(band, 1f);
+                m.postTranslate(-band + t * (fx + band), 0f);
+                shineShader.setLocalMatrix(m);
+                c.drawRoundRect(r, th / 2f, th / 2f, shine);
+            }
+            // The glowing head
+            float hr = 7f * d * (moving ? 1f + 0.14f * (float) Math.sin((now - born) / 260.0) : 1f);
+            m.setScale(hr, hr);
+            m.postTranslate(fx, cy);
+            headShader.setLocalMatrix(m);
+            c.drawCircle(fx, cy, hr, head);
+            c.drawCircle(fx, cy, 1.9f * d, dot);
+            if (rtl) {
+                c.restore();
+            }
+            if (moving && isAttachedToWindow()) {
+                postInvalidateOnAnimation();
+            }
+        }
+    }
+
+    /** Soft lights in the game's colour rising slowly behind the words, and a glow that breathes. */
+    private static final class Lights extends View {
+        private static final int COUNT = 18;
+        private final boolean moving;
+        private final int tint;
+        private final float d;
+        private final float[] x = new float[COUNT];
+        private final float[] y = new float[COUNT];
+        private final float[] size = new float[COUNT];
+        private final float[] speed = new float[COUNT];
+        private final float[] phase = new float[COUNT];
+        private final float[] depth = new float[COUNT];
+        private final Paint glow = new Paint();
+        private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final RectF r = new RectF();
+        private Bitmap dot;
+        private long born;
+        private long last;
+        private float rise = 1f;
+        private float fade = 1f;
+        private boolean released;
+
+        Lights(Context c, int tint, boolean moving) {
+            super(c);
+            this.tint = tint;
+            this.moving = moving;
+            d = c.getResources().getDisplayMetrics().density;
+            Random rnd = new Random(11);
+            for (int i = 0; i < COUNT; i++) {
+                // More of them behind the words, on the left
+                x[i] = (float) Math.pow(rnd.nextFloat(), 1.35) * 0.95f;
+                y[i] = rnd.nextFloat();
+                size[i] = 10f + rnd.nextFloat() * 46f;
+                speed[i] = 0.010f + rnd.nextFloat() * 0.022f;
+                phase[i] = rnd.nextFloat() * 6.283f;
+                depth[i] = 0.3f + rnd.nextFloat() * 0.7f;
+            }
+            dotPaint.setColorFilter(new PorterDuffColorFilter(tint, PorterDuff.Mode.SRC_IN));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        /** The screen opens onto the game: the lights rise away and fade. */
+        void release() {
+            released = true;
+            invalidate();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w > 0 && h > 0) {
+                glow.setShader(new RadialGradient(w * 0.2f, h * 0.56f, Math.max(w, h) * 0.6f,
+                        new int[]{PocketTheme.withAlpha(tint, 0x40), PocketTheme.withAlpha(tint, 0x14), 0x00000000},
+                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+            }
+        }
+
+        private Bitmap dot() {
+            if (dot == null) {
+                int s = 64;
+                dot = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+                Canvas dc = new Canvas(dot);
+                Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                p.setShader(new RadialGradient(s / 2f, s / 2f, s / 2f, new int[]{0xFFFFFFFF, 0x66FFFFFF, 0x00FFFFFF},
+                        new float[]{0f, 0.35f, 1f}, Shader.TileMode.CLAMP));
+                dc.drawCircle(s / 2f, s / 2f, s / 2f, p);
+            }
+            return dot;
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            float w = getWidth();
+            float h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            long now = SystemClock.uptimeMillis();
+            if (born == 0) {
+                born = now;
+            }
+            float dt = last == 0 ? 0.016f : Math.min(0.05f, (now - last) / 1000f);
+            last = now;
+            float t = (now - born) / 1000f;
+            if (released) {
+                rise += dt * 9f;
+                fade = Math.max(0f, fade - dt * 2.4f);
+            }
+            float breathe = moving ? 0.78f + 0.22f * (float) Math.sin(t * 1.75f) : 1f;
+            glow.setAlpha(Math.round(255 * breathe * fade));
+            c.drawRect(0, 0, w, h, glow);
+            Bitmap light = dot();
+            for (int i = 0; i < COUNT; i++) {
+                if (moving) {
+                    y[i] -= speed[i] * dt * rise;
+                    if (y[i] < -0.1f) {
+                        y[i] += 1.2f;
+                    }
+                }
+                float yy = y[i];
+                float xx = x[i] + 0.014f * (float) Math.sin(t * 0.5f + phase[i]);
+                float s = size[i] * d * (0.6f + 0.4f * depth[i]);
+                float edge = Math.max(0f, Math.min(1f, Math.min(yy + 0.1f, 1.1f - yy) * 3f));
+                float twinkle = moving ? 0.55f + 0.45f * (float) Math.sin(t * (0.7f + depth[i]) + phase[i]) : 0.8f;
+                float a = 0.42f * depth[i] * twinkle * edge * fade;
+                if (a < 0.01f) {
+                    continue;
+                }
+                dotPaint.setAlpha(Math.round(255 * a));
+                float cx = xx * w;
+                float cy = yy * h;
+                r.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
+                c.drawBitmap(light, null, r, dotPaint);
+            }
+            if (moving && isAttachedToWindow() && fade > 0f) {
+                postInvalidateOnAnimation();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (dot != null) {
+                dot.recycle();
+                dot = null;
+            }
+        }
+    }
+
+    /** The game's logo, with a light that can pass over it (only where the logo is). */
+    private static final class SheenLogo extends ImageView {
+        private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final LinearGradient shader;
+        private final Matrix m = new Matrix();
+        private float pos = -1f;
+
+        SheenLogo(Context c) {
+            super(c);
+            shader = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF, 0x99FFFFFF, 0x00FFFFFF},
+                    null, Shader.TileMode.CLAMP);
+            band.setShader(shader);
+            band.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
+        }
+
+        /** Where the light is, 0..1 across; below 0: none. */
+        void setSheen(float p) {
+            pos = p;
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            if (pos < 0f || getWidth() <= 0) {
+                super.onDraw(c);
+                return;
+            }
+            int save = c.saveLayer(0, 0, getWidth(), getHeight(), null);
+            super.onDraw(c);
+            float w = getWidth();
+            float bw = Math.max(w * 0.4f, 60f);
+            m.setScale(bw, 1f);
+            m.postSkew(-0.35f, 0f);
+            m.postTranslate(-bw + pos * (w + bw * 1.6f), 0f);
+            shader.setLocalMatrix(m);
+            c.drawRect(0, 0, w, getHeight(), band);
+            c.restoreToCount(save);
         }
     }
 }

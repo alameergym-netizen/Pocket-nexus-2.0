@@ -134,6 +134,26 @@ public class PcLibraryTest {
     }
 
     @Test
+    public void aHiddenGameLeavesEveryRowButHidden() {
+        List<PcGame> games = new ArrayList<>();
+        PcGame keep = new PcGame(PcGame.STEAM, "1", "Alpha", PcGame.INSTALLED);
+        PcGame tool = new PcGame(PcGame.STEAM, "2", "Some Launcher", PcGame.INSTALLED);
+        games.add(keep);
+        games.add(tool);
+        java.util.Set<String> hidden = new java.util.HashSet<>();
+        hidden.add(tool.key());
+        assertEquals(1, PcGame.filter(games, PcGame.FILTER_ALL, hidden).size());
+        assertEquals("Alpha", PcGame.filter(games, PcGame.FILTER_INSTALLED, hidden).get(0).name);
+        assertEquals(1, PcGame.filter(games, PcGame.FILTER_STEAM, hidden).size());
+        List<PcGame> under = PcGame.filter(games, PcGame.FILTER_HIDDEN, hidden);
+        assertEquals(1, under.size());
+        assertEquals("Some Launcher", under.get(0).name);
+        // Nothing hidden: the Hidden row is empty, the rest are whole
+        assertTrue(PcGame.filter(games, PcGame.FILTER_HIDDEN).isEmpty());
+        assertEquals(2, PcGame.filter(games, PcGame.FILTER_ALL).size());
+    }
+
+    @Test
     public void normalize_matchesNamesFromDifferentPlaces() {
         assertEquals(PcGame.normalize("Elden Ring"), PcGame.normalize("ELDEN RING™"));
         assertEquals(PcGame.normalize("Pokémon"), PcGame.normalize("Pokemon"));

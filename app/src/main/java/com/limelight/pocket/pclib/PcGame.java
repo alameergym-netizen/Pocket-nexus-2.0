@@ -42,7 +42,9 @@ public final class PcGame {
     public static final int FILTER_NOT_INSTALLED = 2;
     public static final int FILTER_STEAM = 3;
     public static final int FILTER_OTHER_STORES = 4;
-    public static final int FILTER_COUNT = 5;
+    /** The games hidden on the handheld (they show nowhere else). */
+    public static final int FILTER_HIDDEN = 5;
+    public static final int FILTER_COUNT = 6;
 
     public final String source;
     public final String id;
@@ -306,9 +308,15 @@ public final class PcGame {
 
     /** The games that pass a filter (in order). */
     public static List<PcGame> filter(List<PcGame> games, int filter) {
+        return filter(games, filter, java.util.Collections.<String>emptySet());
+    }
+
+    /** The row for a filter: hidden games (by key) only under Hidden, and never anywhere else. */
+    public static List<PcGame> filter(List<PcGame> games, int filter, java.util.Set<String> hidden) {
         List<PcGame> out = new ArrayList<>();
         for (PcGame g : games) {
-            if (g.matches(filter)) {
+            boolean h = hidden.contains(g.key());
+            if (filter == FILTER_HIDDEN ? h : !h && g.matches(filter)) {
                 out.add(g);
             }
         }

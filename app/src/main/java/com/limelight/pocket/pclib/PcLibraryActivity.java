@@ -301,7 +301,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         }
         all = games;
         String keep = focusKey;
-        List<PcGame> shown = PcGame.filter(all, filter);
+        List<PcGame> shown = PcGame.filter(all, filter, HiddenGames.get(this, uuid));
         adapter.set(shown);
         updateSection();
         if (shown.isEmpty()) {
@@ -328,6 +328,9 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     }
 
     private String emptyMessage() {
+        if (filter == PcGame.FILTER_HIDDEN) {
+            return getString(R.string.pocket_pclib_none_hidden);
+        }
         if (status == PcLibrary.OK || all.size() > 0) {
             return getString(filter == PcGame.FILTER_ALL ? R.string.pocket_pclib_empty : R.string.pocket_pclib_empty_filter);
         }
@@ -410,6 +413,8 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                 return R.string.pocket_pclib_filter_steam;
             case PcGame.FILTER_OTHER_STORES:
                 return R.string.pocket_pclib_filter_other;
+            case PcGame.FILTER_HIDDEN:
+                return R.string.pocket_pclib_filter_hidden;
             default:
                 return R.string.pocket_pclib_filter_all;
         }
@@ -701,6 +706,43 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             // Steam asks where: answer it on the PC's screen, streamed here
             items.add(StreamMenuView.Item.action(getString(R.string.pocket_pclib_install_pick), () -> installPicking(g)));
         }
+        // Out of the row (it waits under Hidden: L2 / R2), or back in it
+        final boolean hidden = HiddenGames.isHidden(this, uuid, g);
+        items.add(StreamMenuView.Item.action(getString(hidden ? R.string.pocket_pclib_unhide : R.string.pocket_pclib_hide), () -> {
+            hideConsolePanel();
+            setHidden(g, !hidden);
+        }));
+        final NvApp apollo = PcLibrary.apolloAppFor(this, uuid, g);
+        if (apollo != null) {
+            // On the start screen, and on the handheld's own home screen (Cocoon)
+            final boolean pinned = com.limelight.pocket.PinnedGames.isPinned(this, uuid, apollo.getAppId());
+            items.add(StreamMenuView.Item.action(getString(pinned ? R.string.pocket_pin_remove : R.string.pocket_pin_add), () -> {
+                hideConsolePanel();
+                if (pinned) {
+                    com.limelight.pocket.PinnedGames.unpin(this, uuid, apollo.getAppId());
+                    PocketSounds.play(this, PocketSounds.TOGGLE_OFF);
+                    Toast.makeText(this, R.string.pocket_pin_removed, Toast.LENGTH_SHORT).show();
+                }
+                else if (com.limelight.pocket.PinnedGames.pin(this, uuid, apollo.getAppId(), apollo.getAppName(), pcName)) {
+                    PocketSounds.play(this, PocketSounds.TOGGLE_ON);
+                    Toast.makeText(this, R.string.pocket_pin_done, Toast.LENGTH_SHORT).show();
+                }
+                else {
+                    Toast.makeText(this, getString(R.string.pocket_pin_full, com.limelight.pocket.PinnedGames.MAX),
+                            Toast.LENGTH_LONG).show();
+                }
+            }));
+            items.add(StreamMenuView.Item.action(getString(R.string.pocket_home_shortcut), () -> {
+                hideConsolePanel();
+                com.limelight.nvstream.http.ComputerDetails pc = new com.limelight.nvstream.http.ComputerDetails();
+                pc.uuid = uuid;
+                pc.name = pcName;
+                boolean asked = com.limelight.pocket.HomeShortcut.add(this, pc, apollo,
+                        com.limelight.pocket.HomeShortcut.artIn(itemView));
+                Toast.makeText(this, asked ? R.string.pocket_home_shortcut_asked : R.string.pocket_home_shortcut_unsupported,
+                        Toast.LENGTH_LONG).show();
+            }));
+        }
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_art_change), () -> {
             hideConsolePanel();
             com.limelight.pocket.ArtPickerActivity.open(this, uuid, pageId(g), shownName(g));
@@ -757,7 +799,11 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     /** L2 / R2: what the row shows (all, installed, not installed, Steam, other stores). */
     @Override
     protected boolean onTrigger(int direction) {
-        filter = (filter + direction + PcGame.FILTER_COUNT) % PcGame.FILTER_COUNT;
+        // Hidden is one of the rows only while something is hidden
+        boolean anyHidden = !HiddenGames.get(this, uuid).isEmpty();
+        do {
+            filter = (filter + direction + PcGame.FILTER_COUNT) % PcGame.FILTER_COUNT;
+        } while (filter == PcGame.FILTER_HIDDEN && !anyHidden);
         PocketSounds.play(this, PocketSounds.NAV);
         TextView section = findViewById(R.id.pocketSectionTitle);
         heroPos = -1;
@@ -1096,6 +1142,21 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             PocketSounds.play(this, PocketSounds.OPEN);
             showConsolePanel(getString(R.string.pocket_pclib_add_app), getString(R.string.pocket_pclib_add_app_sub), null, items);
         });
+    }
+
+    /** Hides a game from the row (or brings it back), with a word on where it went. */
+    private void setHidden(PcGame g, boolean hide) {
+        HiddenGames.set(this, uuid, g, hide);
+        PocketSounds.play(this, hide ? PocketSounds.TOGGLE_OFF : PocketSounds.TOGGLE_ON);
+        Toast.makeText(this, getString(hide ? R.string.pocket_pclib_hidden_done : R.string.pocket_pclib_unhidden_done,
+                shownName(g)), Toast.LENGTH_SHORT).show();
+        if (filter == PcGame.FILTER_HIDDEN && HiddenGames.get(this, uuid).isEmpty()) {
+            // Nothing left under Hidden: back to every game
+            filter = PcGame.FILTER_ALL;
+        }
+        heroPos = -1;
+        heroKey = null;
+        show(all);
     }
 
     private void removeApp(PcGame g) {

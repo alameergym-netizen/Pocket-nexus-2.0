@@ -281,6 +281,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         setHints(hintA(this, R.string.pocket_hint_open),
                 hintY(this, R.string.pocket_hint_options),
                 hintX(this, R.string.pocket_hint_all_pcs),
+                new Hint("R1", 0xFFFFFFFF, getString(R.string.pocket_tab_pc_games)),
                 hintStart(this, R.string.pocket_hint_settings));
 
         // Setup the list view
@@ -1075,6 +1076,31 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
 
     /** The PC whose game library is open (its pick is streamed when it comes back). */
     private ComputerDetails pocketPcLibraryPc;
+
+    /** R1: the PC in focus (or the pinned game's PC): its own games (Steam, Epic, GOG), in one press. */
+    @Override
+    protected boolean onShoulder(int direction) {
+        if (direction <= 0) {
+            return false;
+        }
+        ComputerDetails pc = null;
+        if (pocketHeroShowsGame) {
+            com.limelight.pocket.ui.PinnedGamesAdapter.Entry entry = pocketPinAt(pocketPinHeroPos);
+            pc = entry != null ? pocketPinPc(entry.uuid) : null;
+        }
+        else if (pcGridAdapter != null && pocketHeroPos >= 0 && pocketHeroPos < pcGridAdapter.getCount()) {
+            pc = ((ComputerObject) pcGridAdapter.getItem(pocketHeroPos)).details;
+        }
+        String host = pc != null && pc.state == ComputerDetails.State.ONLINE ? pocketCompanionHost(pc) : null;
+        if (host == null) {
+            Toast.makeText(this, R.string.pair_pc_offline, Toast.LENGTH_SHORT).show();
+            return true;
+        }
+        com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.OPEN);
+        pocketPcLibraryPc = pc;
+        com.limelight.pocket.pclib.PcLibraryActivity.open(this, pc.uuid, pc.name, host);
+        return true;
+    }
 
     private String pocketCompanionHost(ComputerDetails details) {
         String usb = UsbLink.getUsbAddressFor(this, details.uuid);
@@ -1992,6 +2018,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             setHints(hintA(this, R.string.pocket_hint_play),
                     hintY(this, R.string.pocket_hint_options),
                     hintX(this, R.string.pocket_hint_library),
+                    new Hint("R1", 0xFFFFFFFF, getString(R.string.pocket_tab_pc_games)),
                     hintSelect(this, R.string.pocket_quick_hint),
                     hintStart(this, R.string.pocket_hint_settings));
         }
@@ -1999,6 +2026,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
             setHints(hintA(this, R.string.pocket_hint_open),
                     hintY(this, R.string.pocket_hint_options),
                     hintX(this, R.string.pocket_hint_all_pcs),
+                    new Hint("R1", 0xFFFFFFFF, getString(R.string.pocket_tab_pc_games)),
                     hintSelect(this, R.string.pocket_quick_hint),
                     hintStart(this, R.string.pocket_hint_settings));
         }

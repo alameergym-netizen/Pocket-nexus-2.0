@@ -32,6 +32,12 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     public static final String KEY_SIZE = "pocket_kb_size";
     /** Where it sits: KeyboardView.DOCK_CENTER, DOCK_LEFT or DOCK_RIGHT. */
     public static final String KEY_DOCK = "pocket_kb_dock";
+    /** Where it was moved to with the right stick (dp from its usual spot). */
+    public static final String KEY_OFF_X = "pocket_kb_off_x";
+    public static final String KEY_OFF_Y = "pocket_kb_off_y";
+    /** The right stick past this moves the panel; full over, it crosses the screen in about a second. */
+    static final float MOVE_DEADZONE = 0.2f;
+    static final float MOVE_SPEED_DP = 900f;
     /** Holding a direction: the first step, then one step every... (ms). */
     static final int REPEAT_FIRST_MS = 260;
     static final int REPEAT_NEXT_MS = 70;
@@ -96,6 +102,73 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             main.postDelayed(this, REPEAT_NEXT_MS);
         }
     };
+
+    /** The right stick, eased (fine moves near the middle, fast at the edge). */
+    private float moveX;
+    private float moveY;
+    private long moveLast;
+    private final Runnable mover = new Runnable() {
+        @Override
+        public void run() {
+            if (view == null || (moveX == 0f && moveY == 0f)) {
+                return;
+            }
+            long now = android.os.SystemClock.uptimeMillis();
+            float dt = moveLast == 0 ? 0.016f : Math.min(0.05f, (now - moveLast) / 1000f);
+            moveLast = now;
+            float speed = MOVE_SPEED_DP * getResources().getDisplayMetrics().density;
+            view.nudge(moveX * speed * dt, moveY * speed * dt);
+            refreshInsets();
+            main.postDelayed(this, 16);
+        }
+    };
+
+    /** A stick's reading past its dead zone, eased: 0 inside it, up to 1 (with its sign) at the edge. */
+    static float stickCurve(float v) {
+        float a = Math.abs(v);
+        if (a <= MOVE_DEADZONE) {
+            return 0f;
+        }
+        float f = Math.min(1f, (a - MOVE_DEADZONE) / (1f - MOVE_DEADZONE));
+        return Math.signum(v) * (float) Math.pow(f, 1.7);
+    }
+
+    /** The right stick moves the panel anywhere on the screen (Z/RZ, or RX/RY on some pads). */
+    private void rightStick(MotionEvent e) {
+        int ax = MotionEvent.AXIS_Z;
+        int ay = MotionEvent.AXIS_RZ;
+        InputDevice dev = e.getDevice();
+        if (dev != null && (dev.getMotionRange(MotionEvent.AXIS_Z) == null || dev.getMotionRange(MotionEvent.AXIS_RZ) == null)
+                && dev.getMotionRange(MotionEvent.AXIS_RX) != null && dev.getMotionRange(MotionEvent.AXIS_RY) != null) {
+            ax = MotionEvent.AXIS_RX;
+            ay = MotionEvent.AXIS_RY;
+        }
+        float nx = stickCurve(e.getAxisValue(ax));
+        float ny = stickCurve(e.getAxisValue(ay));
+        boolean was = moveX != 0f || moveY != 0f;
+        moveX = nx;
+        moveY = ny;
+        boolean now = nx != 0f || ny != 0f;
+        if (now && !was) {
+            moveLast = 0;
+            view.setMoving(true);
+            main.removeCallbacks(mover);
+            main.post(mover);
+        }
+        else if (!now && was) {
+            stopMoving();
+        }
+    }
+
+    private void stopMoving() {
+        moveX = 0f;
+        moveY = 0f;
+        main.removeCallbacks(mover);
+        if (view != null) {
+            view.setMoving(false);
+            refreshInsets();
+        }
+    }
 
     /** One step the way the D-pad (or else the stick) points; false when neither does. */
     private boolean step() {
@@ -183,11 +256,12 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         int[] at = new int[2];
         view.getLocationInWindow(at);
         android.graphics.RectF p = view.panelRect();
-        int top = at[1] + Math.round(p.top);
-        outInsets.contentTopInsets = top;
-        outInsets.visibleTopInsets = top;
+        // The app makes room for the panel at its usual spot (never jumping round while it moves)
+        int home = at[1] + Math.round(view.homeTop());
+        outInsets.contentTopInsets = home;
+        outInsets.visibleTopInsets = home;
         outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION;
-        outInsets.touchableRegion.set(at[0] + Math.round(p.left), top,
+        outInsets.touchableRegion.set(at[0] + Math.round(p.left), at[1] + Math.round(p.top),
                 at[0] + Math.round(p.right), at[1] + Math.round(p.bottom));
     }
 
@@ -226,6 +300,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         hatX = 0;
         hatY = 0;
         main.removeCallbacks(stickRepeat);
+        stopMoving();
     }
 
     @Override
@@ -563,9 +638,10 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 break;
             case KeyEvent.KEYCODE_BUTTON_THUMBR:
                 if (first) {
-                    // The keyboard moves on: middle, left, right
-                    view.cycleDock();
+                    // Back to its usual spot (the right stick moves it anywhere)
+                    view.recenter();
                     view.post(this::refreshInsets);
+                    view.postDelayed(this::refreshInsets, 380);
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_SELECT:
@@ -598,13 +674,14 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         return super.onKeyUp(keyCode, event);
     }
 
-    /** The left stick moves round the keys too (and keeps moving while it's held). */
+    /** The left stick moves round the keys too (and keeps moving while it's held); the right one moves the keyboard. */
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
         if (view == null || !isInputViewShown()
                 || (event.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) {
             return super.onGenericMotionEvent(event);
         }
+        rightStick(event);
         float x = event.getAxisValue(MotionEvent.AXIS_X);
         float y = event.getAxisValue(MotionEvent.AXIS_Y);
         float hx = event.getAxisValue(MotionEvent.AXIS_HAT_X);

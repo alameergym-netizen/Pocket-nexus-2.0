@@ -1020,6 +1020,14 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
                                     com.limelight.pocket.PinnedGames.MAX), Toast.LENGTH_LONG).show();
                         }
                     }));
+            // On the handheld's own home screen (Cocoon, or Android's)
+            extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(R.string.pocket_home_shortcut), () -> {
+                hideConsolePanel();
+                boolean asked = com.limelight.pocket.HomeShortcut.add(this, computer, obj.app,
+                        com.limelight.pocket.HomeShortcut.artIn(itemView));
+                Toast.makeText(this, asked ? R.string.pocket_home_shortcut_asked : R.string.pocket_home_shortcut_unsupported,
+                        Toast.LENGTH_LONG).show();
+            }));
             final String title = getString(R.string.pocket_gs_title);
             String summary = com.limelight.pocket.GameProfile.summary(this, computer.uuid, appId);
             extra.add(com.limelight.pocket.ui.StreamMenuView.Item.submenu(title,
