@@ -9,8 +9,23 @@ HOME = os.environ.get("JAVA_HOME", "") + "/bin/"
 
 
 def tell(title, text):
-    text = text[:60000].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+    # (the run page keeps the first 4096 letters of each, and ten of them for a step)
+    text = text[:4090].replace("%", "%25").replace("\r", "").replace("\n", "%0A")
     print(f"::error title={title}::{text}", flush=True)
+
+
+def short(block, most=60):
+    """A thread's stack without the machinery every call goes through in these tests."""
+    head, *rest = block.splitlines()
+    kept = [re.sub(r"\s*#\d+.*", "", head)]
+    for line in rest:
+        if re.search(r"LambdaForm|DirectMethodHandle|Invokers|jdk\.internal\.reflect|java\.lang\.reflect"
+                     r"|\(\w+\.java\)$|Locked ownable|- None$|org\.gradle|jdk\.proxy", line):
+            continue
+        line = re.sub(r"java\.base@[\d.]+/", "", line.strip())
+        line = re.sub(r"\.\$\$robo\$\$\w+?\$(\w+)\(", r".\1(", line)
+        kept.append(line.replace("at ", "  ", 1) if line.startswith("at ") else "  " + line)
+    return "\n".join(kept[:most])
 
 
 def ask(*command, wait=60):
@@ -22,13 +37,13 @@ def ask(*command, wait=60):
 
 
 def threads(dump):
-    """What each thread is doing, by its name: how long it has run (ms) and its stack."""
+    """What each thread is doing, by its name and number: how long it has run (ms) and its stack."""
     found = {}
-    for block in dump.split("\n\n"):
-        m = re.match(r'\s*"(.+?)" ', block)
+    for block in re.split(r'\n\n(?=")', dump):
+        m = re.match(r'\s*"(.+?)" (#\d+)?', block)
         if m:
             cpu = re.search(r"cpu=([\d.]+)ms", block)
-            found[m.group(1)] = (float(cpu.group(1)) if cpu else 0.0, block.strip())
+            found[" ".join(x for x in m.groups() if x)] = (float(cpu.group(1)) if cpu else 0.0, block.strip())
     return found
 
 
@@ -52,11 +67,22 @@ def main():
         tell("How busy its threads are", ask("ps", "-o", "etime,time,rss,nlwp", "-p", pid)
              + ask(HOME + "jstat", "-gcutil", pid, "1000", "3")
              + "\n".join(f"{now[n][0] - before.get(n, (now[n][0], ''))[0]:8.0f} ms in 5 s  {n}" for n in busy[:12]))
-        main_ones = [n for n in now if re.search(r"Main Thread|Test Thread|Test worker|DestroyJavaVM|Shutdown|Thread-\d+$", n)]
-        ours = [n for n in now if n not in main_ones and re.search(r"com\.limelight|org\.robolectric", now[n][1])]
-        tell("Where the tests stand", "\n\n".join("\n".join(now[n][1].splitlines()[:70]) for n in main_ones))
-        if ours:
-            tell("The app's other threads", "\n\n".join("\n".join(now[n][1].splitlines()[:26]) for n in ours[:24]))
+        def idle(n):
+            return "ThreadPoolExecutor.getTask" in now[n][1]
+
+        # The tests run on "SDK 33 Main Thread"; there is one for each way they are set up
+        for n in [n for n in now if re.search(r"Main Thread|Test Thread|DestroyJavaVM|Shutdown", n) and not idle(n)][:3]:
+            tell("Where the tests stand: " + n, short(now[n][1]))
+        for n in busy[:2]:
+            if now[n][0] - before.get(n, (now[n][0], ""))[0] > 1000 and "Thread.State" in now[n][1]:
+                tell("Busy all the time: " + n, short(now[n][1]))
+        others = []
+        for n in now:
+            ours = [line for line in short(now[n][1], 200).splitlines()[1:] if re.search(r"com\.limelight|org\.robolectric|android\.", line)]
+            if ours and not re.search(r"Main Thread|Test worker", n):
+                others.append(n + ": " + " < ".join(line.strip() for line in ours[:3]))
+        if others:
+            tell("The app's other threads", "\n".join(others))
         if "deadlock" in dump:
             tell("Deadlock", dump[dump.index("deadlock") - 40:])
     for sign in (signal.SIGTERM, signal.SIGKILL):

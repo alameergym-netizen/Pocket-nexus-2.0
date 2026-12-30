@@ -45,6 +45,7 @@ import com.limelight.pocket.ui.HeroFocus;
 import com.limelight.pocket.ui.KeyArtStage;
 import com.limelight.pocket.ui.LevelBar;
 import com.limelight.pocket.ui.LibraryLayout;
+import com.limelight.pocket.ui.MenuSections;
 import com.limelight.pocket.ui.PlaceholderArt;
 import com.limelight.pocket.ui.PocketIcons;
 import com.limelight.pocket.ui.PocketMotion;
@@ -137,7 +138,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
                 return;
             }
             if (pane != null) {
-                pane.expect(coverOf(heroPos));
+                pane.expect(coverOf(heroPos), shownName(g));
             }
             showArt(g);
         }
@@ -1055,8 +1056,24 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         LibraryLayout.addSettings(this, items);
         PocketSounds.play(this, PocketSounds.OPEN);
         items.add(StreamMenuView.Item.action(getString(R.string.horizon_pc_diagnostics), this::showHostDiagnostics));
-        showConsolePanel(shownName(g), g.storeLabel(), null, items);
+        showConsolePanel(shownName(g), g.storeLabel(), null, MenuSections.arrange(this, items, OPTIONS));
     }
+
+    private static final int[][] OPTIONS = {
+            {R.string.pocket_menu_this_game,
+                    R.string.pocket_hero_play, R.string.pocket_pclib_install_on, R.string.pocket_pclib_install_pick,
+                    R.string.pocket_pclib_start_on_pc, R.string.pocket_gs_title, R.string.pocket_art_change,
+                    R.string.pocket_art_find_again, R.string.pocket_logo_size_this, R.string.pocket_rename,
+                    R.string.pocket_pclib_hide, R.string.pocket_pclib_unhide, R.string.pocket_pclib_remove_app},
+            {R.string.pocket_menu_shortcuts,
+                    R.string.pocket_pin_add, R.string.pocket_pin_remove, R.string.pocket_home_shortcut},
+            {R.string.pocket_menu_all_games,
+                    R.string.pocket_set_sort, R.string.pocket_layout, R.string.pocket_logo_size,
+                    R.string.pocket_pclib_add_app, R.string.pocket_pclib_refresh,
+                    R.string.pocket_steam_account_named, R.string.pocket_steam_link},
+            {R.string.pocket_menu_this_pc,
+                    R.string.pocket_pclib_helper_help, R.string.horizon_pc_diagnostics}
+    };
 
     static final String KEY_ORDER = "pocket_pclib_order";
 
@@ -1788,7 +1805,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         private void badge(View card, PcGame g) {
             ViewGroup mask = card.findViewById(R.id.grid_mask);
             float d = getResources().getDisplayMetrics().density;
-            // (in the list the words beside the icon say both)
+            // (in the list the words beside the icon say all of it)
             boolean line = LibraryLayout.isList(PcLibraryActivity.this);
             CardTag.apply(mask, mixedStores && !line ? g.storeLabel() : "", CardTag.colorFor(g.storeLabel()), null);
 
@@ -1809,7 +1826,7 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
             }
 
             LevelBar level = mask.findViewWithTag(LEVEL);
-            if (!g.isBusy()) {
+            if (!g.isBusy() || line) {
                 if (level != null) {
                     level.setVisibility(View.GONE);
                 }

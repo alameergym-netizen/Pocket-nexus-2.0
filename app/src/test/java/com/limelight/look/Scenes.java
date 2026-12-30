@@ -42,6 +42,7 @@ import com.limelight.pocket.OnboardingActivity;
 import com.limelight.pocket.PlayStatsActivity;
 import com.limelight.pocket.PocketAction;
 import com.limelight.pocket.PocketArt;
+import com.limelight.pocket.PocketMusic;
 import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.QuickSettingsActivity;
 import com.limelight.pocket.RadialEditorActivity;
@@ -170,6 +171,15 @@ public final class Scenes {
         }
 
         public void close() {
+            // (a window left open would go on being drawn after its screen is gone)
+            for (Dialog d : new ArrayList<>(ShadowDialog.getShownDialogs())) {
+                try {
+                    if (d.isShowing()) {
+                        d.dismiss();
+                    }
+                } catch (RuntimeException ignored) {
+                }
+            }
             for (int i = open.size() - 1; i >= 0; i--) {
                 try {
                     open.get(i).pause().stop().destroy();
@@ -199,6 +209,8 @@ public final class Scenes {
                 .putBoolean(PocketPrefs.KEY_ANIMATIONS, animations)
                 .putBoolean(PocketPrefs.KEY_INTRO, false)
                 .putBoolean(PocketPrefs.KEY_UI_SOUNDS, false)
+                // (nothing plays it here: it would be made as fast as it can)
+                .putString(PocketMusic.KEY_MODE, PocketMusic.MODE_OFF)
                 .putBoolean(PocketPrefs.KEY_HAPTICS, false).commit();
     }
 
@@ -208,6 +220,9 @@ public final class Scenes {
         s.add(new Scene("themes", false, 600, kit -> kit.start(ThemesActivity.class, null).getWindow()));
         s.add(new Scene("themes_other", false, 700, kit -> {
             Activity a = kit.start(ThemesActivity.class, null);
+            if (a.getCurrentFocus() == null) {
+                a.getWindow().getDecorView().restoreDefaultFocus();
+            }
             View first = a.getCurrentFocus();
             for (int i = 0; i < 4; i++) {
                 View on = a.getCurrentFocus();

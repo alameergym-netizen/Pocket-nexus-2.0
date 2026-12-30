@@ -71,6 +71,11 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
         invalidateSelf();
     }
 
+    /** Whether the light is under this one (or on its way there). */
+    boolean isUnder(View child) {
+        return target == child && shown.target == 1f;
+    }
+
     private View childHolding(View focused) {
         View v = focused;
         while (v != null) {
@@ -121,6 +126,12 @@ public final class FocusGlider extends Drawable implements ViewTreeObserver.OnGl
     public void draw(@NonNull Canvas canvas) {
         if (inner != null) {
             inner.draw(canvas);
+        }
+        if (target == null && host.getFocusedChild() != null) {
+            // Focused before the screen was on its window: nobody was told, the light is just there
+            target = host.getFocusedChild();
+            moveTo(target, true);
+            shown.snap(1f);
         }
         // Follow the target if the list re-laid out (rows rebuilt, scroll, resize)
         if (target != null && target.getParent() == host

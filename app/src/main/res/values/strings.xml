@@ -25,16 +25,16 @@
     <string name="pcview_menu_header_online">Online</string>
     <string name="pcview_menu_header_offline">Offline</string>
     <string name="pcview_menu_header_unknown">Refreshing</string>
-    <string name="pcview_menu_app_list">View All Apps</string>
-    <string name="pcview_menu_pair_pc">Legacy Pair</string>
-    <string name="pcview_menu_pair_pc_otp">OTP Pair</string>
+    <string name="pcview_menu_app_list">All apps, hidden ones too</string>
+    <string name="pcview_menu_pair_pc">Pair with a PIN</string>
+    <string name="pcview_menu_pair_pc_otp">Pair with a one-time code</string>
     <string name="pcview_menu_unpair_pc">Unpair</string>
-    <string name="pcview_menu_send_wol">Send Wake-On-LAN request</string>
-    <string name="pcview_menu_delete_pc">Delete PC</string>
-    <string name="pcview_menu_test_network">Test Network Connection</string>
-    <string name="pcview_menu_details">View Details</string>
+    <string name="pcview_menu_send_wol">Wake it up (Wake-on-LAN)</string>
+    <string name="pcview_menu_delete_pc">Delete this PC</string>
+    <string name="pcview_menu_test_network">Check for blocked ports</string>
+    <string name="pcview_menu_details">Details</string>
     <string name="pcview_menu_eol">NVIDIA GameStream End-of-Service</string>
-    <string name="pcview_menu_open_management_page">Go to Server Config</string>
+    <string name="pcview_menu_open_management_page">Server settings page</string>
     <string name="pcview_error_no_management_url">Cannot open server config page, cannot find server address.</string>
 
     <!-- Network test strings -->
@@ -150,19 +150,19 @@
 
     <!-- AppList activity -->
     <string name="applist_connect_msg">Connecting to PC…</string>
-    <string name="applist_menu_resume">Resume Session</string>
-    <string name="applist_menu_start_vdisplay">Start in Virtual Display</string>
-    <string name="applist_menu_start_primarydisplay">Start in Primary Display</string>
-    <string name="applist_menu_quit">Quit Session</string>
-    <string name="applist_menu_quit_and_start">Quit Current Game and Start</string>
-    <string name="applist_menu_quit_and_start_vdisplay">Quit Current Game and Start in Virtual Display</string>
-    <string name="applist_menu_quit_and_start_primarydisplay">Quit Current Game and Start in Primary Display</string>
+    <string name="applist_menu_resume">Resume</string>
+    <string name="applist_menu_start_vdisplay">Play on a virtual display</string>
+    <string name="applist_menu_start_primarydisplay">Play on the PC\'s own display</string>
+    <string name="applist_menu_quit">Quit the game</string>
+    <string name="applist_menu_quit_and_start">Quit the running game, play this</string>
+    <string name="applist_menu_quit_and_start_vdisplay">Quit it, play on a virtual display</string>
+    <string name="applist_menu_quit_and_start_primarydisplay">Quit it, play on the PC\'s own display</string>
     <string name="applist_menu_cancel">Cancel</string>
-    <string name="applist_menu_details">View Details</string>
+    <string name="applist_menu_details">Details</string>
     <string name="applist_menu_scut">Create Shortcut</string>
-    <string name="applist_menu_export_launcher">Export Launcher File</string>
+    <string name="applist_menu_export_launcher">Export a launcher file</string>
     <string name="applist_menu_tv_channel">Add to Channel</string>
-    <string name="applist_menu_hide_app">Hide App</string>
+    <string name="applist_menu_hide_app">Hide from the library</string>
     <string name="applist_refresh_title">App List</string>
     <string name="applist_refresh_msg">Refreshing apps…</string>
     <string name="applist_refresh_error_title">Error</string>

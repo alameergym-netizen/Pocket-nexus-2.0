@@ -625,24 +625,9 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         contextPosition = position;
         ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(position);
 
-        // Add a header with PC status details
+        // Its name (the line under it says how it is)
         menu.clearHeader();
-        String headerTitle = computer.details.name + " - ";
-        switch (computer.details.state)
-        {
-            case ONLINE:
-                headerTitle += getResources().getString(R.string.pcview_menu_header_online);
-                break;
-            case OFFLINE:
-                menu.setHeaderIcon(R.drawable.ic_pc_offline);
-                headerTitle += getResources().getString(R.string.pcview_menu_header_offline);
-                break;
-            case UNKNOWN:
-                headerTitle += getResources().getString(R.string.pcview_menu_header_unknown);
-                break;
-        }
-
-        menu.setHeaderTitle(headerTitle);
+        menu.setHeaderTitle(computer.details.name);
 
         // Inflate the context menu
         if (computer.details.state == ComputerDetails.State.OFFLINE ||
@@ -661,7 +646,9 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         }
         else {
             if (computer.details.runningGameId != 0) {
-                menu.add(Menu.NONE, RESUME_ID, 1, getResources().getString(R.string.applist_menu_resume));
+                if (!pocketResumeByName) {
+                    menu.add(Menu.NONE, RESUME_ID, 1, getResources().getString(R.string.applist_menu_resume));
+                }
                 menu.add(Menu.NONE, QUIT_ID, 2, getResources().getString(R.string.applist_menu_quit));
             }
 
@@ -1311,6 +1298,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
         final ComputerObject computer = (ComputerObject) pcGridAdapter.getItem(pos);
         List<com.limelight.pocket.ui.StreamMenuView.Item> extra = new ArrayList<>();
         // Quick play: straight into the last game, without opening the library
+        pocketResumeByName = false;
         final int lastId = PocketPrefs.getLastAppId(this, computer.details.uuid);
         final String lastName = PocketPrefs.getLastAppName(this, computer.details.uuid);
         if (computer.details.state == ComputerDetails.State.ONLINE && computer.details.pairState == PairState.PAIRED
@@ -1318,6 +1306,7 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                 && (computer.details.runningGameId == 0 || computer.details.runningGameId == lastId)
                 && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             boolean resume = computer.details.runningGameId == lastId;
+            pocketResumeByName = resume;
             extra.add(com.limelight.pocket.ui.StreamMenuView.Item.action(getString(
                     resume ? R.string.pocket_quick_resume : R.string.pocket_quick_play, lastName), () -> {
                 hideConsolePanel();
@@ -1363,6 +1352,28 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                     askAddress(computer.details);
                 }).withValue(addressOf(computer.details)));
         showOptionsFor(itemView, describeComputer(computer.details, false), extra);
+    }
+
+    /** The options have "Resume" with the game's name in it: the plain one stays out. */
+    private boolean pocketResumeByName;
+
+    private static final int[][] POCKET_PC_OPTIONS = {
+            {R.string.pocket_menu_start,
+                    R.string.pcview_menu_send_wol, R.string.pcview_menu_pair_pc_otp, R.string.pcview_menu_pair_pc,
+                    R.string.pocket_quick_resume, R.string.applist_menu_resume, R.string.pocket_quick_play,
+                    R.string.pocket_pclib_button, R.string.pcview_menu_app_list, R.string.applist_menu_quit},
+            {R.string.pocket_tab_connection,
+                    R.string.pocket_nettest, R.string.pocket_pc_address, R.string.pocket_companion_port,
+                    R.string.pocket_companion_pin_menu, R.string.horizon_secure_status,
+                    R.string.pcview_menu_test_network},
+            {R.string.pocket_menu_this_pc,
+                    R.string.pocket_sm_power, R.string.pcview_menu_open_management_page,
+                    R.string.pcview_menu_details, R.string.pcview_menu_eol, R.string.pcview_menu_delete_pc}
+    };
+
+    @Override
+    protected int[][] optionSections() {
+        return POCKET_PC_OPTIONS;
     }
 
     /** "192.168.1.20:47989" (what this PC is reached at now), or "". */

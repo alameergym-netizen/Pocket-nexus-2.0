@@ -636,6 +636,9 @@ public abstract class ConsoleActivity extends AppCompatActivity {
             if (lastInputWasButton && decor.isInTouchMode()) {
                 PocketUi.quietFor(400);
                 View focus = decor.findFocus();
+                if (focus == null && opensOn != null && opensOn.isShown()) {
+                    focus = opensOn;
+                }
                 if (focus != null) {
                     focus.requestFocusFromTouch();
                 }
@@ -643,7 +646,30 @@ public abstract class ConsoleActivity extends AppCompatActivity {
                     decor.requestFocusFromTouch();
                 }
             }
+            opensOn = null;
         }
+    }
+
+    /** What this screen's focus starts on, until the screen has the window's focus. */
+    private View opensOn;
+
+    /**
+     * The focus starts here. It is asked for now, and again once the screen is on its window:
+     * before that Android may still take the handheld for a touch screen, and then the focus would
+     * go to whatever comes first.
+     */
+    protected void startFocusOn(final View v) {
+        opensOn = v;
+        v.requestFocus();
+        v.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                v.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                if (!v.isFocused()) {
+                    v.requestFocus();
+                }
+            }
+        });
     }
 
     protected void enterImmersive() {
@@ -1309,8 +1335,14 @@ public abstract class ConsoleActivity extends AppCompatActivity {
         }
         addMenuItems(base, items);
         if (!items.isEmpty()) {
-            showConsolePanel(header[0], subtitle, null, items);
+            showConsolePanel(header[0], subtitle, null,
+                    com.limelight.pocket.ui.MenuSections.arrange(this, items, optionSections()));
         }
+    }
+
+    /** The headings of this screen's options and what goes under each (see MenuSections). */
+    protected int[][] optionSections() {
+        return new int[0][];
     }
 
     private void addMenuItems(Menu menu, List<StreamMenuView.Item> out) {

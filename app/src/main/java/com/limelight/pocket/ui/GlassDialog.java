@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.os.Build;
 import android.util.TypedValue;
@@ -13,6 +14,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -69,6 +71,7 @@ public final class GlassDialog {
         }
         if (dialog instanceof android.app.AlertDialog) {
             android.app.AlertDialog a = (android.app.AlertDialog) dialog;
+            row(a.getButton(Dialog.BUTTON_POSITIVE), d);
             button(a.getButton(Dialog.BUTTON_POSITIVE), skin, d);
             button(a.getButton(Dialog.BUTTON_NEGATIVE), skin, d);
             button(a.getButton(Dialog.BUTTON_NEUTRAL), skin, d);
@@ -76,6 +79,7 @@ public final class GlassDialog {
         }
         else if (dialog instanceof androidx.appcompat.app.AlertDialog) {
             androidx.appcompat.app.AlertDialog a = (androidx.appcompat.app.AlertDialog) dialog;
+            row(a.getButton(Dialog.BUTTON_POSITIVE), d);
             button(a.getButton(Dialog.BUTTON_POSITIVE), skin, d);
             button(a.getButton(Dialog.BUTTON_NEGATIVE), skin, d);
             button(a.getButton(Dialog.BUTTON_NEUTRAL), skin, d);
@@ -115,12 +119,26 @@ public final class GlassDialog {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             b.setDefaultFocusHighlightEnabled(false);
         }
-        ViewGroup.LayoutParams lp = b.getLayoutParams();
-        if (lp instanceof ViewGroup.MarginLayoutParams) {
-            ((ViewGroup.MarginLayoutParams) lp).setMarginStart(Math.round(8 * d));
-            ((ViewGroup.MarginLayoutParams) lp).bottomMargin = Math.round(4 * d);
-            b.setLayoutParams(lp);
+    }
+
+    /**
+     * The row the buttons are in: a gap between them (beside each other or, when they are long, one
+     * under the other) and room around them. Margins of their own would push them out of it: the
+     * row lines their words up, and counts what is under them twice.
+     */
+    private static void row(Button b, float d) {
+        if (b == null || !(b.getParent() instanceof LinearLayout)) {
+            return;
         }
+        LinearLayout row = (LinearLayout) b.getParent();
+        GradientDrawable gap = new GradientDrawable();
+        gap.setColor(0x00000000);
+        gap.setSize(Math.round(8 * d), Math.round(8 * d));
+        row.setDividerDrawable(gap);
+        row.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        row.setPadding(row.getPaddingLeft(), Math.round(6 * d), row.getPaddingRight(), Math.round(10 * d));
+        row.setClipToPadding(false);
+        row.setClipChildren(false);
     }
 
     private static void list(ListView list, Skin skin, float d) {

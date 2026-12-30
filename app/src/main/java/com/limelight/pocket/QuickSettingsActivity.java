@@ -205,7 +205,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
         final int startRow = getIntent().getIntExtra("row", -1);
         getIntent().removeExtra("row");
         selectTab(startTab, true);
-        tabs.get(startTab).requestFocus();
+        startFocusOn(tabs.get(startTab));
         if (startRow >= 0) {
             // Built again for a new size or typeface: back on the row that did it
             rowsContainer.post(() -> focusRow(startRow));

@@ -166,8 +166,7 @@ public class ThemesActivity extends ConsoleActivity {
         final int first = Math.max(0, worn);
         show(first, false);
         PocketUi.quietFor(400);
-        View card = strip.getChildAt(first);
-        card.requestFocus();
+        startFocusOn(strip.getChildAt(first));
         scroller.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
             @Override
             public void onGlobalLayout() {

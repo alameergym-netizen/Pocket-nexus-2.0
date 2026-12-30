@@ -282,7 +282,8 @@ public class StreamMenuView extends FrameLayout {
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         panel.addView(titleView);
         subtitleView = text(11.5f, skin.soft, false);
-        subtitleView.setSingleLine(true);
+        subtitleView.setMaxLines(4);
+        subtitleView.setLineSpacing(0, 1.15f);
         subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         subtitleView.setPadding(dp(6), dp(2), 0, 0);
         panel.addView(subtitleView);

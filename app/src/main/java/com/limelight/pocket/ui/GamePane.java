@@ -59,6 +59,7 @@ public final class GamePane extends FrameLayout {
     private final float widthDp;
     /** The game's cover, for as long as it has no picture of its own. */
     private Bitmap cover;
+    private String game;
     private boolean own;
     private final Runnable standIn = this::showCover;
     /** How long its own picture may take before the cover stands in (ms). */
@@ -235,8 +236,9 @@ public final class GamePane extends FrameLayout {
      * Another game is told about from now on: its cover (null: none yet) stands in if its own
      * picture doesn't come at once.
      */
-    public void expect(Bitmap cover) {
+    public void expect(Bitmap cover, String game) {
         this.cover = cover;
+        this.game = game;
         own = false;
         removeCallbacks(standIn);
         postDelayed(standIn, PATIENCE_MS);
@@ -264,6 +266,14 @@ public final class GamePane extends FrameLayout {
     }
 
     private void showCover() {
+        int w = picture.getWidth();
+        int h = picture.getHeight();
+        if (game != null && PlaceholderArt.isMade(cover) && w > 0 && h > 0) {
+            // One made up from its name: made for this place, its sign clear of the name below
+            float free = Math.max(0.22f, Math.min(0.42f, (h - 40 * d) / 2f / h));
+            picture.show(PlaceholderArt.scene(game, w, h, free));
+            return;
+        }
         // (no cover either: a wash of the look's two colours)
         picture.show(cover);
     }
@@ -298,6 +308,7 @@ public final class GamePane extends FrameLayout {
     public void clear() {
         removeCallbacks(standIn);
         cover = null;
+        game = null;
         own = false;
         facts.setVisibility(INVISIBLE);
         level.setVisibility(GONE);

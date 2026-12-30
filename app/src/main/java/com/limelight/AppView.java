@@ -113,7 +113,6 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
     private final static int QUIT_ID = 2;
     private final static int START_WITH_QUIT = 4;
     private final static int VIEW_DETAILS_ID = 5;
-    private final static int CREATE_SHORTCUT_ID = 6;
     private final static int EXPORT_LAUNCHER_FILE_ID = 7;
     private final static int HIDE_APP_ID = 8;
     private final static int START_WITH_VDISPLAY = 20;
@@ -525,20 +524,7 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
 
         menu.add(Menu.NONE, VIEW_DETAILS_ID, 4, getResources().getString(R.string.applist_menu_details));
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // Only add an option to create shortcut if box art is loaded
-            // and when we're in grid-mode (not list-mode).
-            ImageView appImageView = targetView != null ? targetView.findViewById(R.id.grid_image) : null;
-            if (appImageView != null && appImageView.getDrawable() instanceof BitmapDrawable) {
-                // We have a grid ImageView, so we must be in grid-mode
-                BitmapDrawable drawable = (BitmapDrawable)appImageView.getDrawable();
-                if (drawable != null && drawable.getBitmap() != null) {
-                    // We have a bitmap loaded too
-                    menu.add(Menu.NONE, CREATE_SHORTCUT_ID, 5, getResources().getString(R.string.applist_menu_scut));
-                }
-            }
-        }
-
+        // (its shortcut on the handheld's home screen is one of our own options)
         menu.add(Menu.NONE, EXPORT_LAUNCHER_FILE_ID, 6, getResources().getString(R.string.applist_menu_export_launcher));
     }
 
@@ -549,10 +535,8 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
     @Override
     public boolean onContextItemSelected(MenuItem item) {
         int position = contextPosition;
-        View targetView = contextView;
         if (item.getMenuInfo() instanceof AdapterContextMenuInfo) {
             position = ((AdapterContextMenuInfo) item.getMenuInfo()).position;
-            targetView = ((AdapterContextMenuInfo) item.getMenuInfo()).targetView;
         }
         if (appGridAdapter == null || position < 0 || position >= appGridAdapter.getCount()) {
             return super.onContextItemSelected(item);
@@ -640,18 +624,6 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
                     hiddenAppIds.add(app.app.getAppId());
                 }
                 updateHiddenApps(false);
-                return true;
-            }
-
-            case CREATE_SHORTCUT_ID: {
-                ImageView appImageView = targetView != null ? targetView.findViewById(R.id.grid_image) : null;
-                if (appImageView == null || !(appImageView.getDrawable() instanceof BitmapDrawable)) {
-                    return true;
-                }
-                Bitmap appBits = ((BitmapDrawable) appImageView.getDrawable()).getBitmap();
-                if (!shortcutHelper.createPinnedGameShortcut(computer, app.app, appBits)) {
-                    Toast.makeText(AppView.this, getResources().getString(R.string.unable_to_pin_shortcut), Toast.LENGTH_LONG).show();
-                }
                 return true;
             }
 
@@ -1023,6 +995,26 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
         }
     }
 
+    private static final int[][] POCKET_GAME_OPTIONS = {
+            {R.string.pocket_menu_this_game,
+                    R.string.applist_menu_resume, R.string.applist_menu_quit_and_start, R.string.applist_menu_quit,
+                    R.string.pocket_gs_title, R.string.applist_menu_start_vdisplay,
+                    R.string.applist_menu_start_primarydisplay, R.string.applist_menu_quit_and_start_vdisplay,
+                    R.string.applist_menu_quit_and_start_primarydisplay, R.string.pocket_art_change,
+                    R.string.pocket_logo_size_this, R.string.applist_menu_hide_app, R.string.applist_menu_details},
+            {R.string.pocket_menu_shortcuts,
+                    R.string.pocket_fav_add, R.string.pocket_fav_remove, R.string.pocket_pin_add,
+                    R.string.pocket_pin_remove, R.string.pocket_home_shortcut, R.string.applist_menu_export_launcher},
+            {R.string.pocket_menu_all_games,
+                    R.string.pocket_set_sort, R.string.pocket_layout, R.string.pocket_logo_size,
+                    R.string.pocket_art_fetch_all}
+    };
+
+    @Override
+    protected int[][] optionSections() {
+        return POCKET_GAME_OPTIONS;
+    }
+
     @Override
     public void onItemOptions(int pos, View itemView) {
         if (appGridAdapter == null || pos < 0 || pos >= appGridAdapter.getCount() || itemView == null) {
@@ -1308,7 +1300,7 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             }
             com.limelight.pocket.ui.GamePane pane = com.limelight.pocket.ui.GamePane.of(AppView.this);
             if (pane != null) {
-                pane.expect(cover);
+                pane.expect(cover, obj.app.getAppName());
             }
             pocketShowGameArt(obj, card);
         }

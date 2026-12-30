@@ -70,8 +70,18 @@ public final class PlaceholderArt {
 
     /** Any card's shape. named: with the name on it (a small square has none: it stands beside it). */
     public static Bitmap render(String name, int width, int height, boolean named) {
+        return render(name, width, height, named, named ? 0.40f : 0.5f, named ? 0.36f : 0.5f);
+    }
+
+    /** A picture to put its name over: just its colours, and its sign this far down (0..1). */
+    public static Bitmap scene(String name, int width, int height, float down) {
+        return render(name, width, height, false, down, 0.36f);
+    }
+
+    /** down: where the middle of its sign is (0..1), size: how big the sign is. */
+    private static Bitmap render(String name, int width, int height, boolean named, float down, float size) {
         String label = name == null || name.trim().isEmpty() ? "?" : name.trim();
-        String key = label + "@" + width + "x" + height + (named ? "" : "-");
+        String key = label + "@" + width + "x" + height + (named ? "" : "-") + down;
         synchronized (CACHE) {
             Bitmap hit = CACHE.get(key);
             if (hit != null && !hit.isRecycled()) {
@@ -102,8 +112,8 @@ public final class PlaceholderArt {
 
         // The glyph
         float cx = w / 2f;
-        float cy = h * (named ? 0.40f : 0.5f);
-        float s = u * (named ? 0.36f : 0.5f);
+        float cy = h * down;
+        float s = u * size;
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(0xF2FFFFFF);
         line.setStyle(Paint.Style.STROKE);
@@ -130,7 +140,7 @@ public final class PlaceholderArt {
             TextPaint big = new TextPaint(Paint.ANTI_ALIAS_FLAG);
             big.setColor(0xF2FFFFFF);
             big.setTypeface(com.limelight.pocket.ui.PocketFonts.regular());
-            big.setTextSize(u * (named ? 0.42f : 0.6f));
+            big.setTextSize(u * size * (named ? 1.17f : 1.2f));
             big.setTextAlign(Paint.Align.CENTER);
             String letter = label.substring(0, 1).toUpperCase(Locale.ROOT);
             c.drawText(letter, cx, cy - (big.descent() + big.ascent()) / 2f, big);

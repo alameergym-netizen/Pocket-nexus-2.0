@@ -77,5 +77,10 @@ public class CardShapesTest {
         assertTrue(PlaceholderArt.isMade(PlaceholderArt.render("Neon Harbor", 120)));
         assertFalse(PlaceholderArt.isMade(Bitmap.createBitmap(8, 12, Bitmap.Config.ARGB_8888)));
         assertFalse(PlaceholderArt.isMade(null));
+        // (the one made for the pane beside the games is as wide and as tall as its place there)
+        Bitmap scene = PlaceholderArt.scene("Desktop", 160, 90, 0.35f);
+        assertTrue(PlaceholderArt.isMade(scene));
+        assertEquals(160, scene.getWidth());
+        assertEquals(90, scene.getHeight());
     }
 }

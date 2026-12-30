@@ -97,7 +97,7 @@ final class MenuIcons {
         put(c, "FOLDER", R.string.pocket_pclib_install_pick);
         put(c, "EYE", R.string.pocket_pclib_hide, R.string.pocket_pclib_unhide, R.string.applist_menu_hide_app);
         put(c, "TARGET", R.string.pocket_pin_add, R.string.pocket_pin_remove);
-        put(c, "HOME", R.string.pocket_home_shortcut, R.string.applist_menu_scut);
+        put(c, "HOME", R.string.pocket_home_shortcut);
         put(c, "PHOTO", R.string.pocket_art_change);
         put(c, "TEXT", R.string.pocket_rename);
         put(c, "SEARCH", R.string.pocket_art_find_again, R.string.pocket_art_fetch_all);
@@ -113,7 +113,8 @@ final class MenuIcons {
         put(c, "USER", R.string.pocket_steam_account_named, R.string.pocket_steam_link);
         put(c, "LAYERS", R.string.pocket_layout);
         put(c, "EXPAND", R.string.pocket_logo_size_this, R.string.pocket_logo_size);
-        put(c, "GAMEPAD", R.string.pocket_hint_library, R.string.pcview_menu_app_list, R.string.pocket_pclib_button);
+        put(c, "GAMEPAD", R.string.pocket_hint_library, R.string.pocket_pclib_button);
+        put(c, "APPS", R.string.pcview_menu_app_list);
         // One game's settings, the same as in the stream's menu
         put(c, "SPARKLE", R.string.horizon_game_presets, R.string.pocket_sm_framegen);
         put(c, "SPEED", R.string.pocket_sm_bitrate, R.string.pocket_nettest, R.string.pcview_menu_test_network);

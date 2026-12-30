@@ -725,11 +725,11 @@
     <string name="pocket_quick_resume">Resume %1$s</string>
     <string name="pocket_jump_back_in">Jump back in</string>
     <string name="pocket_pins_title">Pinned</string>
-    <string name="pocket_pin_add">Pin to Home</string>
-    <string name="pocket_pin_remove">Unpin from Home</string>
-    <string name="pocket_pin_done">Pinned to Home: A there plays it</string>
-    <string name="pocket_pin_removed">Unpinned from Home</string>
-    <string name="pocket_pin_full">Home holds %1$d pinned games. Unpin one first</string>
+    <string name="pocket_pin_add">Pin to the start screen</string>
+    <string name="pocket_pin_remove">Unpin from the start screen</string>
+    <string name="pocket_pin_done">On the start screen now: A there plays it</string>
+    <string name="pocket_pin_removed">Off the start screen</string>
+    <string name="pocket_pin_full">The start screen holds %1$d pinned games. Unpin one first</string>
     <string name="pocket_pin_move_left">Move left</string>
     <string name="pocket_pin_move_right">Move right</string>
     <string name="pocket_pin_asleep">Asleep · A wakes it and plays</string>
@@ -891,9 +891,9 @@
         <item>L1 and R1 turn the radial menu\'s pages</item>
         <item>Close game in the radial menu sends Alt+F4 to the PC</item>
         <item>The keyboard moves where you want it: the right stick, or a finger on its top. R3 brings it back</item>
-        <item>Y on a game: pin it to Home, hide it, or put it on the handheld\'s home screen</item>
+        <item>Y on a game: pin it to the start screen, hide it, or put it on the handheld\'s home screen</item>
         <item>R1 on the start screen opens the PC\'s own games: Steam, Epic, GOG</item>
-        <item>Settings, Controls, Gyro: aim with the handheld itself</item>
+        <item>Aim with the handheld itself: Gyro, in Settings under Buttons</item>
         <item>The stream menu shows FPS, ping and decode time as live graphs</item>
     </string-array>
     <string name="pocket_pclib_none_hidden">Hide a game from its options (Y) and it waits here</string>
@@ -1145,7 +1145,7 @@
     <string name="pocket_section_feel">Keyboard and feel</string>
     <string name="pocket_header_backup">Backup</string>
     <string name="pocket_backup_title">Back up settings</string>
-    <string name="pocket_backup_sub">Saves everything you set up (look, Home, dock, widgets, buttons, radial menus, game settings) to one file. Sign-ins are not included.</string>
+    <string name="pocket_backup_sub">Saves everything you set up (look, pinned games, buttons, radial menus, game settings) to one file. Sign-ins are not included.</string>
     <string name="pocket_restore_title">Restore settings</string>
     <string name="pocket_restore_sub">Brings back a backup file. Pocket Nexus restarts with it.</string>
     <string name="pocket_backup_done">Saved %1$d settings</string>
@@ -1170,7 +1170,7 @@
     <string name="pocket_haptic_normal">Normal</string>
     <string name="pocket_haptic_strong">Strong</string>
     <string name="pocket_set_animated_art">Animated art</string>
-    <string name="pocket_set_animated_art_sub">Animated covers (GIF, animated WebP) and moving backgrounds (video) from SteamGridDB for every game that has them, played on Home\'s chosen game and behind it. Needs a SteamGridDB key. To pick your own: Change art, then L2 / R2 for animated.</string>
+    <string name="pocket_set_animated_art_sub">Animated covers (GIF, animated WebP) and moving backgrounds (video) from SteamGridDB for every game that has them, played on the chosen game and behind it. Needs a SteamGridDB key. To pick your own: Change art, then L2 / R2 for animated.</string>
     <string name="pocket_header_dock_mode">Handheld and docked</string>
     <string name="pocket_cloud_discord">Discord</string>
     <string name="pocket_cloud_discord_about">Discord\'s own web client: your servers, chats and voice channels. Sign in once; voice keeps going while you play.</string>
@@ -1207,7 +1207,7 @@
     <string name="pocket_upd_check">Check for updates</string>
     <string name="pocket_upd_check_sub">Gets the newest Pocket Nexus build, shows what changed and installs it. This build: %1$s</string>
     <string name="pocket_upd_ready_short">New build ready</string>
-    <string name="pocket_upd_ready_note">New build %1$s is ready: Settings → Updates</string>
+    <string name="pocket_upd_ready_note">New build %1$s is ready: Settings → System → Updates</string>
     <string name="pocket_upd_this">Up to date · %1$s</string>
     <string name="pocket_upd_checking">Checking…</string>
     <string name="pocket_upd_downloading">Downloading</string>
@@ -1452,7 +1452,7 @@
     <string name="pocket_look_type">Text and size</string>
     <string name="pocket_look_moves">Motion</string>
     <string name="pocket_look_boot">Boot</string>
-    <string name="pocket_look_themes_own">The theme\'s own</string>
+    <string name="pocket_look_themes_own">Theme\'s own</string>
     <string name="pocket_look_made_of">%1$s panels</string>
     <string name="pocket_look_lit_by">%1$s selection</string>
     <string name="pocket_set_accent2">Second color</string>
@@ -1525,4 +1525,9 @@
     <string name="pocket_count_pairing">%1$d to pair</string>
     <string name="pocket_count_offline">%1$d offline</string>
     <string name="pocket_count_unknown">%1$d checking</string>
+    <string name="pocket_menu_start">Start</string>
+    <string name="pocket_menu_this_pc">This PC</string>
+    <string name="pocket_menu_this_game">This game</string>
+    <string name="pocket_menu_shortcuts">Shortcuts</string>
+    <string name="pocket_menu_all_games">All the games</string>
 </resources>

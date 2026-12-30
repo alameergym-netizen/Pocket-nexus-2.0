@@ -101,7 +101,7 @@ public final class PocketMusic {
 
     private static void start() {
         Context c = app;
-        if (c == null || engine != null || player != null) {
+        if (c == null || engine != null && engine.isAlive() || player != null) {
             return;
         }
         String mode = mode(c);
@@ -452,8 +452,9 @@ public final class PocketMusic {
                         out[f * 2 + 1] = (short) sr;
                         sample++;
                     }
-                    track.write(out, 0, out.length);
-                    if (stopping && fade <= 0f) {
+                    if (track.write(out, 0, out.length) < 0 || stopping && fade <= 0f) {
+                        // (or its track is gone, as when Android starts its sound again: what
+                        // isn't taken would be made without a pause)
                         break;
                     }
                 }
