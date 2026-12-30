@@ -394,6 +394,10 @@
     <string name="pocket_sm_charging">Charging %1$d%%</string>
     <string name="pocket_battery_low_alert">Battery %1$d%%. Plug in soon.</string>
     <string name="pocket_battery_critical_alert">Battery %1$d%%! The handheld will turn off soon.</string>
+    <string name="pocket_notice_battery">Battery %1$d%%</string>
+    <string name="pocket_notice_battery_15">Plug in soon</string>
+    <string name="pocket_notice_battery_10">Running low: plug in to keep playing</string>
+    <string name="pocket_notice_battery_5">The handheld will turn off soon. Plug in now</string>
     <string name="pocket_set_sounds">Interface sounds</string>
     <string name="pocket_set_sounds_sub">Soft clicks when you move and select</string>
     <string name="pocket_set_battery_alerts">Low battery alerts</string>

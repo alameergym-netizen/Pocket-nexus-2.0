@@ -19,6 +19,7 @@ import com.limelight.pocket.ButtonActions;
 import com.limelight.pocket.ButtonGestures;
 import com.limelight.pocket.PocketAction;
 import com.limelight.pocket.ui.RadialMenuView;
+import com.limelight.pocket.ui.StreamNotice;
 import com.limelight.pocket.PocketSounds;
 import com.limelight.pocket.ConsoleActivity;
 import com.limelight.pocket.ui.StreamMenuView;
@@ -388,7 +389,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
     private ButtonGestures[] pocketGestures;
     private RadialMenuView radialMenu;
-    private TextView pocketActionToast;
+    private StreamNotice pocketActionToast;
     private int radialHeldBy = -1;
     /** The radial menu's page on screen (L1 / R1 turn it). */
     private int radialPage;
@@ -2718,16 +2719,15 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         float d = getResources().getDisplayMetrics().density;
-        pocketActionToast = new TextView(this);
-        pocketActionToast.setBackgroundResource(R.drawable.pocket_glass_pill);
-        pocketActionToast.setTextColor(0xFFFFFFFF);
-        pocketActionToast.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        pocketActionToast.setPadding((int) (14 * d), (int) (6 * d), (int) (14 * d), (int) (6 * d));
+        // Notices over the game: dark glass at the top, a coloured sign, never cut off
+        pocketActionToast = new StreamNotice(this);
         pocketActionToast.setVisibility(View.GONE);
         FrameLayout.LayoutParams toastLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        toastLp.topMargin = (int) (14 * d);
+        toastLp.topMargin = (int) (12 * d);
+        toastLp.leftMargin = (int) (20 * d);
+        toastLp.rightMargin = (int) (20 * d);
         content.addView(pocketActionToast, toastLp);
     }
 
@@ -2736,13 +2736,43 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     }
 
     private void showPocketToast(String text, boolean force, long holdMs) {
+        showPocketNotice(text, null, StreamNotice.INFO, force, holdMs);
+    }
+
+    /** A notice with a second line and a look: INFO, SUCCESS (green), WARN (amber), DANGER (red). */
+    private void showPocketNotice(String title, String message, int kind, boolean force, long holdMs) {
         if (pocketActionToast == null || (!force && !PocketPrefs.actionFeedback(this))) {
             return;
         }
+        pocketActionToast.set(title, message, kind);
+        presentPocketNotice(holdMs);
+    }
+
+    /** Below the screen's cut-out, if it has one, so no part of a notice is hidden. */
+    private void placePocketNotice() {
+        int top = Math.round(12 * getResources().getDisplayMetrics().density);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            android.view.WindowInsets insets = pocketActionToast.getRootWindowInsets();
+            if (insets != null && insets.getDisplayCutout() != null) {
+                top += insets.getDisplayCutout().getSafeInsetTop();
+            }
+        }
+        ViewGroup.LayoutParams params = pocketActionToast.getLayoutParams();
+        if (params instanceof FrameLayout.LayoutParams && ((FrameLayout.LayoutParams) params).topMargin != top) {
+            ((FrameLayout.LayoutParams) params).topMargin = top;
+            pocketActionToast.setLayoutParams(params);
+        }
+    }
+
+    /** Shows the notice as it was just set: drops in, waits holdMs, floats away. */
+    private void presentPocketNotice(long holdMs) {
+        if (pocketActionToast == null) {
+            return;
+        }
+        placePocketNotice();
         final View toast = pocketActionToast;
         boolean hidden = toast.getVisibility() != View.VISIBLE || toast.getAlpha() < 0.05f;
         toast.animate().cancel();
-        pocketActionToast.setText(text);
         toast.setVisibility(View.VISIBLE);
         final Runnable leave = () -> toast.animate().alpha(0f).translationY(-6 * getResources().getDisplayMetrics().density)
                 .setStartDelay(holdMs).setDuration(260).setInterpolator(com.limelight.pocket.ui.PocketUi.EASE)
@@ -3195,7 +3225,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         else if (pocketLsfg && !pocketLsfgBuiltIn && com.limelight.pocket.LsfgApp.isInstalled(this)) {
             page.add(StreamMenuView.Item.action(getString(R.string.pocket_sm_lsfg_open), () -> {
                 if (!com.limelight.pocket.LsfgApp.open(this)) {
-                    showPocketToast(getString(R.string.pocket_lsfg_missing_toast), true, 3500);
+                    showPocketNotice(getString(R.string.pocket_lsfg_missing_toast), null, StreamNotice.WARN, true, 3500);
                 }
             }).withIcon("SWAP").withValue(getString(R.string.pocket_sm_lsfg_open_value)));
         }
@@ -3507,7 +3537,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     /** Lossless Scaling couldn't start (no Vulkan feature, the driver...): playing without it. */
     public void pocketLsfgUnavailable(String why) {
         pocketLsfgBuiltIn = false;
-        showPocketToast(getString(R.string.pocket_lsfgb_failed, why != null ? why : "?"), true, 6000);
+        showPocketNotice(getString(R.string.pocket_lsfgb_failed, why != null ? why : "?"), null, StreamNotice.DANGER, true, 6000);
     }
 
     private String pocketFrameGenLabel() {
@@ -3778,7 +3808,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             PcCompanion.runAsync(this, host, pocketPcUuid(), pcLaunch[0], reply -> {
                 if (isFinishing() || isDestroyed() || instance != Game.this) return;
                 if (reply == null || !reply.startsWith("OK")) {
-                    showPocketToast(getString(R.string.pocket_pclib_launch_failed, pcLaunch[1]), true, 5000);
+                    showPocketNotice(getString(R.string.pocket_pclib_launch_failed, pcLaunch[1]), null, StreamNotice.DANGER, true, 5000);
                 }
             });
         }
@@ -3793,7 +3823,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 android.net.wifi.WifiInfo info = wm != null ? wm.getConnectionInfo() : null;
                 if (info != null && info.getNetworkId() != -1 && info.getFrequency() > 0 && info.getFrequency() < 4900) {
                     pocketWarned24 = true;
-                    timerHandler.postDelayed(() -> showPocketToast(getString(R.string.pocket_tip_24ghz), true, 4000), 3000);
+                    timerHandler.postDelayed(() -> showPocketNotice(getString(R.string.pocket_tip_24ghz), null, StreamNotice.WARN, true, 4000), 3000);
                 }
             } catch (RuntimeException ignored) {
             }
@@ -3940,8 +3970,8 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
     private void pocketHandheldScreenshot() {
         // Wait for the menu to slide away so it isn't in the picture
         timerHandler.postDelayed(() -> StreamScreenshot.capture(this, streamContainer != null ? streamContainer.getSurfaceView() : null, appName, saved ->
-                showPocketToast(getString(saved ? R.string.pocket_screenshot_saved : R.string.pocket_screenshot_failed),
-                        true, 1600)), 350);
+                showPocketNotice(getString(saved ? R.string.pocket_screenshot_saved : R.string.pocket_screenshot_failed),
+                        null, saved ? StreamNotice.SUCCESS : StreamNotice.DANGER, true, 1600)), 350);
     }
 
     // Microphone passthrough
@@ -3972,17 +4002,17 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         switch (state) {
             case PocketMic.STATE_STARTED:
                 boolean cable = detail != null && detail.toLowerCase(java.util.Locale.ROOT).contains("cable");
-                showPocketToast(getString(cable ? R.string.pocket_mic_on : R.string.pocket_mic_on_no_cable), true,
-                        cable ? 1500 : 4500);
+                showPocketNotice(getString(cable ? R.string.pocket_mic_on : R.string.pocket_mic_on_no_cable), null,
+                        cable ? StreamNotice.SUCCESS : StreamNotice.INFO, true, cable ? 1500 : 4500);
                 break;
             case PocketMic.STATE_NO_HELPER:
-                showPocketToast(getString(R.string.pocket_companion_missing), true, 4500);
+                showPocketNotice(getString(R.string.pocket_companion_missing), null, StreamNotice.WARN, true, 4500);
                 break;
             case PocketMic.STATE_NOT_PAIRED:
-                showPocketToast(getString(R.string.pocket_companion_not_paired), true, 5000);
+                showPocketNotice(getString(R.string.pocket_companion_not_paired), null, StreamNotice.WARN, true, 5000);
                 break;
             case PocketMic.STATE_FAILED:
-                showPocketToast(getString(R.string.pocket_mic_failed), true, 2500);
+                showPocketNotice(getString(R.string.pocket_mic_failed), null, StreamNotice.DANGER, true, 2500);
                 break;
             default:
                 break;
@@ -4022,7 +4052,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 pocketAfterPower(action);
             }
             else {
-                showPocketToast(getString(R.string.pocket_companion_missing), true, 4500);
+                showPocketNotice(getString(R.string.pocket_companion_missing), null, StreamNotice.WARN, true, 4500);
             }
         });
     }
@@ -4116,7 +4146,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
     };
 
-    /** A heads-up at 15% and 5% while streaming on battery. */
+    /** A heads-up at 15 %, 10 % and 5 % while streaming on battery, each once. */
     private void checkPocketBattery() {
         if (!PocketPrefs.batteryAlerts(this)) {
             return;
@@ -4135,14 +4165,25 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
             return;
         }
         int pct = Math.round(level * 100f / scale);
-        int step = pct <= 5 ? 5 : (pct <= 15 ? 15 : 101);
+        int step = batteryStep(pct);
         if (step < pocketLastBatteryAlert) {
             pocketLastBatteryAlert = step;
-            if (step <= 15) {
-                showPocketToast(getString(step == 5 ? R.string.pocket_battery_critical_alert
-                        : R.string.pocket_battery_low_alert, pct), true, 4000);
+            if (step <= 15 && pocketActionToast != null) {
+                // The sign is a battery filled to the level: amber, then orange, then red
+                pocketActionToast.setBattery(getString(R.string.pocket_notice_battery, pct),
+                        getString(step == 5 ? R.string.pocket_notice_battery_5
+                                : step == 10 ? R.string.pocket_notice_battery_10 : R.string.pocket_notice_battery_15),
+                        pct);
+                presentPocketNotice(step == 5 ? 6500 : 4500);
+                com.limelight.pocket.ui.PocketUi.haptic(this, step == 15
+                        ? com.limelight.pocket.ui.PocketUi.HAPTIC_DOUBLE : com.limelight.pocket.ui.PocketUi.HAPTIC_WARN);
             }
         }
+    }
+
+    /** Which battery warning a level falls under: 15, 10, 5, or 101 for none. */
+    static int batteryStep(int percent) {
+        return percent <= 5 ? 5 : percent <= 10 ? 10 : percent <= 15 ? 15 : 101;
     }
 
     private void goToAndroidHome() {
