@@ -304,7 +304,8 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         }
         all = games;
         String keep = focusKey;
-        List<PcGame> shown = PcGame.search(PcGame.filter(all, filter, HiddenGames.get(this, uuid)), query);
+        List<PcGame> shown = new ArrayList<>(PcGame.search(PcGame.filter(all, filter, HiddenGames.get(this, uuid)), query));
+        PcGame.sort(shown, order());
         adapter.set(shown);
         updateSection();
         if (shown.isEmpty()) {
@@ -780,6 +781,14 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         if (g.isPcApp()) {
             items.add(StreamMenuView.Item.confirm(getString(R.string.pocket_pclib_remove_app), () -> removeApp(g)));
         }
+        // The row's order, changed right here with left / right
+        items.add(StreamMenuView.Item.value(getString(R.string.pocket_set_sort), orderLabel(order()), direction -> {
+            int next = (order() + direction + PcGame.ORDER_COUNT) % PcGame.ORDER_COUNT;
+            android.preference.PreferenceManager.getDefaultSharedPreferences(this).edit().putInt(KEY_ORDER, next).apply();
+            focusKey = g.key();
+            show(all);
+            return orderLabel(next);
+        }));
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_pclib_add_app), this::addPcApp));
         items.add(StreamMenuView.Item.action(getString(R.string.pocket_pclib_refresh), () -> {
             showToast(R.string.pocket_pclib_refreshing);
@@ -796,6 +805,19 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
         PocketSounds.play(this, PocketSounds.OPEN);
         items.add(StreamMenuView.Item.action(getString(R.string.horizon_pc_diagnostics), this::showHostDiagnostics));
         showConsolePanel(shownName(g), g.storeLabel(), null, items);
+    }
+
+    static final String KEY_ORDER = "pocket_pclib_order";
+
+    @SuppressWarnings("deprecation")
+    private int order() {
+        int o = android.preference.PreferenceManager.getDefaultSharedPreferences(this).getInt(KEY_ORDER, PcGame.ORDER_RECENT);
+        return Math.max(0, Math.min(PcGame.ORDER_COUNT - 1, o));
+    }
+
+    private String orderLabel(int o) {
+        return getString(o == PcGame.ORDER_NAME ? R.string.pocket_sort_az
+                : o == PcGame.ORDER_PLAYTIME ? R.string.pocket_pclib_order_playtime : R.string.pocket_sort_recent);
     }
 
     /** X: find a game by name (an empty search shows them all again). */

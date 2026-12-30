@@ -292,6 +292,31 @@ public final class PcGame {
     }
 
     /** On the PC first (installing ones too), then by when they were played, then by name. */
+    /** The row's order: last played first, by name, or most played first. */
+    public static final int ORDER_RECENT = 0;
+    public static final int ORDER_NAME = 1;
+    public static final int ORDER_PLAYTIME = 2;
+    public static final int ORDER_COUNT = 3;
+
+    /** Sorts in one of the orders (installed games always lead). */
+    public static void sort(List<PcGame> games, final int order) {
+        if (order != ORDER_NAME && order != ORDER_PLAYTIME) {
+            sort(games);
+            return;
+        }
+        Collections.sort(games, (a, b) -> {
+            int ra = a.isInstalled() || a.isBusy() ? 0 : 1;
+            int rb = b.isInstalled() || b.isBusy() ? 0 : 1;
+            if (ra != rb) {
+                return Integer.compare(ra, rb);
+            }
+            if (order == ORDER_PLAYTIME && a.playtimeMin != b.playtimeMin) {
+                return Integer.compare(b.playtimeMin, a.playtimeMin);
+            }
+            return a.name.compareToIgnoreCase(b.name);
+        });
+    }
+
     public static void sort(List<PcGame> games) {
         Collections.sort(games, (a, b) -> {
             int ra = a.isInstalled() || a.isBusy() ? 0 : 1;

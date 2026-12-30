@@ -134,6 +134,29 @@ public class PcLibraryTest {
     }
 
     @Test
+    public void theRowCanGoByNameOrByTimePlayed() {
+        List<PcGame> games = new ArrayList<>();
+        PcGame zelda = new PcGame(PcGame.STEAM, "1", "Zeta", PcGame.INSTALLED);
+        zelda.playtimeMin = 900;
+        PcGame alpha = new PcGame(PcGame.STEAM, "2", "alpha", PcGame.INSTALLED);
+        alpha.playtimeMin = 30;
+        alpha.lastPlayed = 99;
+        PcGame missing = new PcGame(PcGame.STEAM, "3", "Aardvark", PcGame.NOT_INSTALLED);
+        missing.playtimeMin = 5000;
+        games.add(zelda);
+        games.add(alpha);
+        games.add(missing);
+        PcGame.sort(games, PcGame.ORDER_NAME);
+        assertEquals("alpha", games.get(0).name);
+        assertEquals("Zeta", games.get(1).name);
+        assertEquals("installed games lead", "Aardvark", games.get(2).name);
+        PcGame.sort(games, PcGame.ORDER_PLAYTIME);
+        assertEquals("Zeta", games.get(0).name);
+        PcGame.sort(games, PcGame.ORDER_RECENT);
+        assertEquals("alpha", games.get(0).name);
+    }
+
+    @Test
     public void searchFindsGamesByAnyPartOfTheirName() {
         List<PcGame> games = new ArrayList<>();
         games.add(new PcGame(PcGame.STEAM, "1", "ELDEN RING\u2122", PcGame.INSTALLED));

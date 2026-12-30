@@ -158,6 +158,21 @@ public class LaunchOverlay extends FrameLayout {
         }
     };
     static final long TIP_MS = 6500;
+    /** Still not there after this long: a word on what to check (B still cancels). */
+    static final long SLOW_MS = 15000;
+    private TextView slowNote;
+    private final Runnable slow = new Runnable() {
+        @Override
+        public void run() {
+            if (slowNote == null || !isAttachedToWindow()) {
+                return;
+            }
+            slowNote.setVisibility(VISIBLE);
+            if (animate) {
+                focusIn(slowNote, 0, 520, 6);
+            }
+        }
+    };
     /** The tip shown last (the stream's own copy of a cover carries on with the same one). */
     private static int lastTip = -1;
 
@@ -306,6 +321,16 @@ public class LaunchOverlay extends FrameLayout {
         status.setPadding(0, dp(6), 0, 0);
         column.addView(status);
 
+        if (hintItems != null && hintItems.length > 0) {
+            // (Only the stream's own screen: a cover gives way by itself)
+            slowNote = text(11.5f, 0xFFFFC46B, false);
+            slowNote.setText(context.getString(com.limelight.R.string.pocket_launch_slow));
+            slowNote.setMaxWidth(dp(460));
+            slowNote.setPadding(0, dp(8), 0, 0);
+            slowNote.setVisibility(GONE);
+            column.addView(slowNote);
+        }
+
         tips = context.getResources().getStringArray(com.limelight.R.array.pocket_launch_tips);
         boolean afterCover = SystemClock.uptimeMillis() - coverAt < 8000 && lastTip >= 0 && lastTip < tips.length;
         tipAt = afterCover ? lastTip : tips.length > 0 ? new Random().nextInt(tips.length) : 0;
@@ -380,6 +405,7 @@ public class LaunchOverlay extends FrameLayout {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         if (!animate) {
+            postDelayed(slow, SLOW_MS);
             return;
         }
         boolean carriesOn = !cover && SystemClock.uptimeMillis() - coverAt < 8000;
@@ -396,6 +422,7 @@ public class LaunchOverlay extends FrameLayout {
             focusIn(tip, 900, 700, 0);
         }
         postDelayed(nextTip, TIP_MS);
+        postDelayed(slow, SLOW_MS);
     }
 
     /** The art settles slowly from `from` to its resting size. */
@@ -508,6 +535,7 @@ public class LaunchOverlay extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(nextTip);
+        removeCallbacks(slow);
         for (ValueAnimator a : running) {
             a.cancel();
         }

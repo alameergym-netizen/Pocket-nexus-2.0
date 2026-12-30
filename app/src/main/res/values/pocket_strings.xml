@@ -819,6 +819,10 @@
     <string name="pocket_pclib_search_hint">Game name</string>
     <string name="pocket_pclib_search_none">No game called \u201c%1$s\u201d here. X searches again</string>
     <string name="pocket_launch_tip">TIP</string>
+    <string name="pocket_launch_slow">Taking longer than usual. Check that Apollo is running on the PC and the PC is awake. B cancels</string>
+    <string name="pocket_pclib_order_playtime">Most played</string>
+    <string name="pocket_lib_search_help">Part of its name is enough. The same search again goes to the next game</string>
+    <string name="pocket_lib_search_none">No game called \u201c%1$s\u201d on this PC</string>
     <string-array name="pocket_launch_tips">
         <item>Hold Back while playing for the radial menu, and let go on what you want</item>
         <item>L1 and R1 turn the radial menu\'s pages</item>

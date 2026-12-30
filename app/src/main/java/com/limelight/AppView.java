@@ -1180,6 +1180,7 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
         setHints(hintA(this, R.string.pocket_hint_play),
                 hintStart(this, R.string.pocket_hint_quick_play),
                 hintY(this, R.string.pocket_hint_options),
+                hintX(this, R.string.pocket_pclib_hint_search),
                 new Hint("R1", 0xFFFFFFFF, getString(R.string.pocket_tab_pc_games)),
                 hintSelect(this, R.string.pocket_layout_hint));
     }
@@ -1359,6 +1360,51 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
     }
 
     /** Puts the focus back on a game after the row was sorted again. */
+    /** X: type part of a game's name and the row goes to it (the next one on a second search). */
+    @Override
+    protected boolean onButtonX() {
+        if (appGridAdapter == null || appGridAdapter.getCount() == 0) {
+            return false;
+        }
+        com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.OPEN);
+        com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_pclib_search_title),
+                getString(R.string.pocket_lib_search_help), pocketLastSearch, getString(R.string.pocket_pclib_search_hint),
+                text -> {
+                    String q = text != null ? text.trim() : "";
+                    if (q.isEmpty() || appGridAdapter == null) {
+                        return;
+                    }
+                    boolean again = q.equalsIgnoreCase(pocketLastSearch);
+                    pocketLastSearch = q;
+                    List<com.limelight.pocket.pclib.PcGame> names = new ArrayList<>();
+                    for (int i = 0; i < appGridAdapter.getCount(); i++) {
+                        NvApp a = ((AppObject) appGridAdapter.getItem(i)).app;
+                        names.add(new com.limelight.pocket.pclib.PcGame("apollo", String.valueOf(i), a.getAppName(),
+                                com.limelight.pocket.pclib.PcGame.INSTALLED));
+                    }
+                    List<com.limelight.pocket.pclib.PcGame> found = com.limelight.pocket.pclib.PcGame.search(names, q);
+                    if (found.isEmpty()) {
+                        Toast.makeText(this, getString(R.string.pocket_lib_search_none, q), Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    // The same search again: the next game that matches
+                    int pick = 0;
+                    if (again) {
+                        for (int i = 0; i < found.size(); i++) {
+                            if (Integer.parseInt(found.get(i).id) > pocketHeroPos) {
+                                pick = i;
+                                break;
+                            }
+                        }
+                    }
+                    int pos = Integer.parseInt(found.get(pick).id);
+                    pocketFocusApp(((AppObject) appGridAdapter.getItem(pos)).app.getAppId());
+                });
+        return true;
+    }
+
+    private String pocketLastSearch = "";
+
     private void pocketFocusApp(int appId) {
         if (appGridAdapter == null || appCarousel == null) {
             return;
