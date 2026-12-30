@@ -761,6 +761,32 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 () -> ButtonActions.radialOpensOnLastPage(this),
                 value -> ButtonActions.setRadialOpensOnLastPage(this, value));
 
+        addHeader(R.string.pocket_header_notifs);
+        addToggle(getString(R.string.pocket_notif_show), getString(R.string.pocket_notif_show_sub),
+                () -> StreamNotifications.enabled(this), value -> {
+                    StreamNotifications.setEnabled(this, value);
+                    if (value && !StreamNotifications.hasAccess(this)) {
+                        // Android asks the user itself: the system page for notification access
+                        try {
+                            startActivity(StreamNotifications.accessSettings(this));
+                        } catch (RuntimeException e) {
+                            startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                        }
+                    }
+                });
+        addAction(getString(R.string.pocket_notif_access), getString(R.string.pocket_notif_access_sub),
+                () -> getString(StreamNotifications.hasAccess(this) ? R.string.pocket_notif_access_on
+                        : R.string.pocket_notif_access_off),
+                () -> {
+                    try {
+                        startActivity(StreamNotifications.accessSettings(this));
+                    } catch (RuntimeException e) {
+                        startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                    }
+                });
+        addToggle(getString(R.string.pocket_notif_text), getString(R.string.pocket_notif_text_sub),
+                () -> StreamNotifications.showText(this), value -> StreamNotifications.setShowText(this, value));
+
         addHeader(R.string.pocket_header_gyro);
         final String[] gyroModes = {getString(R.string.pocket_gyro_off), getString(R.string.pocket_gyro_mouse),
                 getString(R.string.pocket_gyro_stick), getString(R.string.pocket_gyro_motion)};

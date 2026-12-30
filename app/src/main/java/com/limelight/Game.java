@@ -2159,6 +2159,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         pocketRecordPlaytime();
         pocketMic.stop();
+        com.limelight.pocket.StreamNotifications.setListener(null);
         if (pocketGyro != null) {
             pocketGyro.stop();
             pocketGyro = null;
@@ -2952,13 +2953,34 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
     }
 
-    /** The tiles under the graphs: the graphs carry ping and FPS, so the tiles keep Mbps and battery. */
+    /**
+     * The tiles under the graphs: the graphs carry ping and FPS, so the tiles keep Mbps and
+     * battery, and add the session's average FPS once there are a few seconds of it.
+     */
     private List<String[]> pocketMenuTiles() {
         List<String[]> tiles = pocketStatTiles();
         if (pocketGraph != null && pocketGraph.hasData() && tiles.size() > 2) {
-            return new ArrayList<>(tiles.subList(2, tiles.size()));
+            tiles = new ArrayList<>(tiles.subList(2, tiles.size()));
+            if (pocketFpsSamples >= 5) {
+                tiles.add(new String[]{String.valueOf(Math.round(pocketFpsSum / pocketFpsSamples)),
+                        getString(R.string.pocket_sm_tile_avg_fps)});
+            }
         }
         return tiles;
+    }
+
+    private int pocketSessionBattery = -1;
+    private float pocketFpsSum;
+    private int pocketFpsSamples;
+
+    private int pocketBatteryPercent() {
+        Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (b == null) {
+            return -1;
+        }
+        int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+        int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, -1);
+        return level >= 0 && scale > 0 ? Math.round(level * 100f / scale) : -1;
     }
 
     /** The in-stream menu: what is used while playing, then More options for the rest. */
@@ -3102,8 +3124,12 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 pct = Math.round(level * 100f / scale);
             }
         }
+        // On battery: how much this session has used so far
+        int used = pocketSessionBattery >= 0 && pct >= 0 ? pocketSessionBattery - pct : 0;
         tiles.add(new String[]{pct >= 0 ? pct + "%" : none,
-                getString(charging ? R.string.pocket_sm_tile_charging : R.string.pocket_sm_tile_battery)});
+                charging ? getString(R.string.pocket_sm_tile_charging)
+                        : used > 0 ? getString(R.string.pocket_sm_tile_battery_used, used)
+                        : getString(R.string.pocket_sm_tile_battery)});
         return tiles;
     }
 
@@ -3733,6 +3759,10 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
                 pocketGraph.setTargetFps(prefConfig != null ? prefConfig.fps : 0);
             }
             pocketGraph.push(fps, ping, decode);
+            if (fps > 0) {
+                pocketFpsSum += fps;
+                pocketFpsSamples++;
+            }
             if (streamMenu != null && streamMenu.isShowing()) {
                 streamMenu.setHeaderExtra(pocketGraph);
                 streamMenu.setStatTiles(pocketMenuTiles());
@@ -3825,6 +3855,18 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         pocketStatsHandler.removeCallbacks(pocketStatsSampler);
         pocketStatsHandler.postDelayed(pocketStatsSampler, 1000);
         pocketStartGyro();
+        pocketSessionBattery = pocketBatteryPercent();
+        pocketFpsSum = 0;
+        pocketFpsSamples = 0;
+        // The handheld's own notifications, over the game (if allowed and switched on)
+        com.limelight.pocket.StreamNotifications.setListener((icon, title, text) -> runOnUiThread(() -> {
+            if (!connected || isFinishing() || pocketActionToast == null) {
+                return;
+            }
+            pocketActionToast.setNotification(icon, title, text);
+            presentPocketNotice(text != null && text.length() > 60 ? 6000 : 4500);
+            com.limelight.pocket.ui.PocketUi.haptic(Game.this, com.limelight.pocket.ui.PocketUi.HAPTIC_TICK);
+        }));
         pocketApplyBrightness(PocketPrefs.streamBrightness(this));
         startDisplayScene();
         if (!UsbLink.isUsbAddress(host) && !pocketWarned24) {

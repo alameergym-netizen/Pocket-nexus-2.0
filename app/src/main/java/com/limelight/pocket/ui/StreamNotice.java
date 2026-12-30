@@ -24,6 +24,8 @@ public class StreamNotice extends LinearLayout {
     public static final int DANGER = 3;
     /** The sign is a battery, filled to the level (set with setBattery). */
     private static final int BATTERY = 4;
+    /** The sign is an app's own icon (a phone notification, set with setNotification). */
+    private static final int APP = 5;
 
     public static final int GREEN = 0xFF5BE38F;
     public static final int AMBER = 0xFFFFB55C;
@@ -98,6 +100,16 @@ public class StreamNotice extends LinearLayout {
         style(color, percent <= 10 ? DANGER : WARN);
     }
 
+    /** A phone notification: the app's icon (round), who it is from and what it says. */
+    public void setNotification(android.graphics.drawable.Drawable icon, String titleText, String messageText) {
+        set(titleText, messageText, INFO);
+        if (icon != null) {
+            sign.kind = APP;
+            sign.icon = icon;
+            sign.invalidate();
+        }
+    }
+
     /** The battery's colour: amber at 15 %, orange at 10 %, red at 5 % and under. */
     public static int batteryColor(int percent) {
         return percent <= 5 ? RED : percent <= 10 ? 0xFFFF8A4C : AMBER;
@@ -145,6 +157,8 @@ public class StreamNotice extends LinearLayout {
         int kind = INFO;
         int color = 0xFFFFFFFF;
         int level = 100;
+        android.graphics.drawable.Drawable icon;
+        private final android.graphics.Path clip = new android.graphics.Path();
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
@@ -162,6 +176,17 @@ public class StreamNotice extends LinearLayout {
             float h = getHeight();
             float cx = w / 2f;
             float cy = h / 2f;
+            if (kind == APP && icon != null) {
+                // The app's icon, cut round
+                clip.reset();
+                clip.addCircle(cx, cy, Math.min(w, h) / 2f, android.graphics.Path.Direction.CW);
+                canvas.save();
+                canvas.clipPath(clip);
+                icon.setBounds(0, 0, (int) w, (int) h);
+                icon.draw(canvas);
+                canvas.restore();
+                return;
+            }
             fill.setColor(PocketTheme.withAlpha(color, 0x33));
             canvas.drawCircle(cx, cy, Math.min(w, h) / 2f, fill);
             stroke.setColor(color);
