@@ -1674,7 +1674,6 @@ public class PcView extends ConsoleActivity implements CarouselAdapter.Listener,
                 play.setVisibility(View.GONE);
             }
             else {
-                // Frosted glass tinted with the accent, glowing softly
                 com.limelight.pocket.ui.PocketUi.stylePlayPill(play);
                 String text = (label == R.string.pocket_hint_pair ? "\u25CF  " : "\u25B6  ") + getString(label);
                 play.setVisibility(View.VISIBLE);

@@ -39,9 +39,10 @@ public final class PocketUi {
         play.setTag(com.limelight.R.id.pocketHeroPlay, Boolean.TRUE);
         Context c = play.getContext();
         float d = c.getResources().getDisplayMetrics().density;
-        // Like the new consoles' and streaming apps' Play: solid white, black label, a capsule,
-        // the one bright thing on the screen
-        play.setBackground(playFace(d));
+        // Like the new consoles' and streaming apps' Play: a solid capsule in the theme's main face
+        // (white with a black label in the white themes), the one bright thing on the screen
+        Skin skin = Skin.of(c);
+        play.setBackground(playFace(skin, d));
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
             play.setForeground(null);
         }
@@ -58,7 +59,7 @@ public final class PocketUi {
         // Touch presses it; with buttons, the hero takes "focus" without stealing it from the row
         play.setFocusable(false);
         play.setClickable(true);
-        play.setTextColor(0xFF0B0B0F);
+        play.setTextColor(skin.onPrimary);
         play.setElevation(6 * d);
         play.setClipToOutline(false);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
@@ -68,12 +69,18 @@ public final class PocketUi {
     }
 
     /**
-     * Play's face: a white capsule with a soft top-to-bottom sheen and a hairline edge, so it
-     * reads as a solid, pressable thing (not a flat white shape) on bright art too.
+     * Play's face: a capsule with a soft top-to-bottom sheen when it is white, the theme's two
+     * colours when it isn't, and a hairline edge, so it reads as a solid, pressable thing (not a
+     * flat shape) on bright art too.
      */
-    public static android.graphics.drawable.Drawable playFace(float d) {
-        android.graphics.drawable.GradientDrawable body = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0xFFFFFFFF, 0xFFF7F7FA, 0xFFE4E4EA});
+    private static android.graphics.drawable.Drawable playFace(Skin skin, float d) {
+        android.graphics.drawable.GradientDrawable body = Skin.SELECT_WHITE.equals(skin.select)
+                ? new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{0xFFFFFFFF, 0xFFF7F7FA, 0xFFE4E4EA})
+                : new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                        new int[]{skin.primaryA, skin.primaryB});
         body.setCornerRadius(PLAY_RADIUS_DP * d);
         body.setStroke(Math.max(1, Math.round(0.75f * d)), 0x1F000000);
         return body;

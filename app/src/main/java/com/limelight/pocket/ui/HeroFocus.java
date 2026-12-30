@@ -53,7 +53,7 @@ public final class HeroFocus {
     private final View bottomScrim;
     private final ViewGroup hintBar;
     private final GradientDrawable ring = new GradientDrawable();
-    /** The ring a little outside Play (Play is white: a ring on it wouldn't show). */
+    /** The ring a little outside Play (Play is a bright face: a ring on it wouldn't show). */
     private android.graphics.drawable.Drawable ringOutside;
     private final float d;
 

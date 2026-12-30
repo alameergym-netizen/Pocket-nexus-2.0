@@ -1243,10 +1243,9 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             subtitle.setBackground(null);
         }
 
-        // The Play button of the hero (A), in the accent colour
+        // The Play button of the hero (A), in the theme's main face
         TextView play = findViewById(R.id.pocketHeroPlay);
         if (play != null) {
-            // Frosted glass tinted with the accent, glowing softly
             com.limelight.pocket.ui.PocketUi.stylePlayPill(play);
             String label = "\u25B6  " + getString(obj.isRunning ? R.string.pocket_hero_resume : R.string.pocket_hero_play);
             if (!label.contentEquals(play.getText())) {

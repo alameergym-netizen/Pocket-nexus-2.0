@@ -66,13 +66,22 @@ public class LookShots {
                 shoot(app, dir, Scenes.overlays().get(0), "_theme" + theme);
             }
         }
+        try (PrintWriter out = new PrintWriter(new File(dir, "nothing_in_focus.txt"))) {
+            out.println(UNFOCUSED);
+        }
     }
+
+    /** The screens that opened with nothing in focus (some are only looked at). */
+    private static final List<String> UNFOCUSED = new ArrayList<>();
 
     private static void shoot(Application app, File dir, Scenes.Scene scene, String more) throws Exception {
         Scenes.Kit kit = new Scenes.Kit(app);
         String name = scene.name + more;
         try {
             Window w = scene.open(kit);
+            if (Scenes.focusOf(w) == null) {
+                UNFOCUSED.add(name);
+            }
             if (DRAWN_TO_MOVE.contains(scene.name)) {
                 settle(kit, w.getDecorView());
             }

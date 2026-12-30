@@ -204,6 +204,11 @@ public final class Scenes {
     /** Set by the picture maker: a scene that didn't get where it was going says why. */
     static boolean explain;
 
+    /** What has the focus (Robolectric's Activity.getCurrentFocus() only knows what a test told it). */
+    static View focusOf(Window w) {
+        return w.getDecorView().findFocus();
+    }
+
     private static void prefs(Context c, boolean animations) {
         PocketPrefs.prefs(c).edit()
                 .putBoolean(PocketPrefs.KEY_FIRST_RUN_DONE, true)
@@ -223,24 +228,17 @@ public final class Scenes {
         s.add(new Scene("themes", false, 600, kit -> kit.start(ThemesActivity.class, null).getWindow()));
         s.add(new Scene("themes_other", false, 700, kit -> {
             Activity a = kit.start(ThemesActivity.class, null);
-            // (a screen opened with a button puts its focus back once the window has it)
-            for (int i = 0; i < 20 && a.getCurrentFocus() == null; i++) {
-                kit.run(32);
-            }
-            View first = a.getCurrentFocus();
+            View first = focusOf(a.getWindow());
             for (int i = 0; i < 4; i++) {
-                View on = a.getCurrentFocus();
+                View on = focusOf(a.getWindow());
                 View next = on != null ? on.focusSearch(View.FOCUS_RIGHT) : null;
                 if (next != null) {
                     next.requestFocus();
                 }
                 kit.run(64);
             }
-            if (explain && (first == null || a.getCurrentFocus() == first)) {
-                throw new IllegalStateException("The focus stayed on " + first + ", to its right is "
-                        + (first != null ? first.focusSearch(View.FOCUS_RIGHT) : null) + ", now it is on "
-                        + a.getCurrentFocus() + ", touch mode " + a.getWindow().getDecorView().isInTouchMode()
-                        + ", window focus " + a.hasWindowFocus());
+            if (explain && (first == null || focusOf(a.getWindow()) == first)) {
+                throw new IllegalStateException("The focus stayed on " + first);
             }
             return a.getWindow();
         }));
