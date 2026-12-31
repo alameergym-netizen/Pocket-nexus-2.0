@@ -21,7 +21,6 @@ import android.os.CombinedVibration;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -1350,8 +1349,16 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 }
             }
 
-            conn.sendControllerInput(controllerNumber, getActiveControllerMask(),
-                    (short)0, (byte)0, (byte)0, (short)0, (short)0, (short)0, (short)0);
+            originalContext.aimMouse(leftStickX, leftStickY, rightStickX, rightStickY);
+
+            // The PC's controller is let go once, not again with every move of the stick (those
+            // would only stand in the mouse's way)
+            int mask = getActiveControllerMask();
+            if (mask != originalContext.mouseQuietMask) {
+                originalContext.mouseQuietMask = mask;
+                conn.sendControllerInput(controllerNumber, (short) mask,
+                        (short)0, (byte)0, (byte)0, (short)0, (short)0, (short)0, (short)0);
+            }
         }
         else {
             conn.sendControllerInput(controllerNumber, getActiveControllerMask(),
@@ -1965,8 +1972,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     // ---- Mouse mode ---------------------------------------------------------------------
     //
     // The sticks drive the PC's cursor at a speed (PC pixels a second) that follows how far the
-    // stick is pushed, sent about 125 times a second. The part of a pixel left over is kept for
-    // the next update, so slow and diagonal movement stays smooth instead of stepping.
+    // stick is pushed. StickMouse moves it, from a thread of its own.
 
     /** Cursor speed with the stick fully pushed, at a speed setting of 100%. */
     static final float MOUSE_FULL_SPEED_PX = 1200f;
@@ -1976,7 +1982,8 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     static final float MOUSE_FULL_SCROLL = 1440f;
     /** A small dead zone of its own, so a resting stick never makes the cursor creep. */
     static final float MOUSE_STICK_DEADZONE = 0.08f;
-    static final int MOUSE_REPORT_PERIOD_MS = 8;
+    /** Pushed this far, the stick is held all the way over (few sticks quite reach 1). */
+    static final float MOUSE_STICK_EDGE = 0.95f;
 
     /** How far the stick is pushed (0..1, its length), as a share of full speed (0..1). */
     static float mouseStickCurve(float length) {
@@ -1996,6 +2003,19 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             return Math.min(full, MOUSE_PRECISE_SPEED_PX * Math.max(1, preciseMultiplier));
         }
         return full;
+    }
+
+    /** Adds one stick's push to out: speed across, speed up, and how far it is pushed. */
+    static void push(float[] out, short x, short y, float full) {
+        float nx = x / 32767f;
+        float ny = y / 32767f;
+        float length = (float) Math.sqrt(nx * nx + ny * ny);
+        float share = mouseStickCurve(length);
+        if (share > 0f) {
+            out[0] += nx / length * share * full;
+            out[1] += ny / length * share * full;
+            out[2] = Math.max(out[2], length);
+        }
     }
 
     @TargetApi(31)
@@ -3271,98 +3291,36 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         public int mouseEmulationPixelMultiplier = 1;
 
         public int mouseEmulationLastInputMap;
-        public final int mouseEmulationReportPeriod = MOUSE_REPORT_PERIOD_MS;
+        /** Moves the PC's pointer while mouse mode is on. */
+        private StickMouse stickMouse;
+        /** The controllers the PC was last told are at rest (or that it wasn't told yet). */
+        private static final int NOT_TOLD = Integer.MIN_VALUE;
+        int mouseQuietMask = NOT_TOLD;
 
-        // What is left of a pixel (or scroll unit) after each update, carried to the next
-        private float mouseRestX, mouseRestY, scrollRestX, scrollRestY;
-        private long mouseLastTick;
-
-        public final Runnable mouseEmulationRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (!mouseEmulationActive) {
-                    return;
-                }
-                long now = SystemClock.uptimeMillis();
-                float dt = mouseLastTick == 0 ? mouseEmulationReportPeriod / 1000f
-                        : Math.max(0.001f, Math.min(0.05f, (now - mouseLastTick) / 1000f));
-                mouseLastTick = now;
-
-                // Send mouse events from analog sticks
-                boolean moved;
-                if (prefConfig.analogStickForScrolling == PreferenceConfiguration.AnalogStickForScrolling.RIGHT) {
-                    moved = addMouseMove(leftStickX, leftStickY, dt);
-                    addScroll(rightStickX, rightStickY, dt);
-                }
-                else if (prefConfig.analogStickForScrolling == PreferenceConfiguration.AnalogStickForScrolling.LEFT) {
-                    moved = addMouseMove(rightStickX, rightStickY, dt);
-                    addScroll(leftStickX, leftStickY, dt);
-                }
-                else {
-                    moved = addMouseMove(leftStickX, leftStickY, dt);
-                    moved |= addMouseMove(rightStickX, rightStickY, dt);
-                }
-                if (!moved) {
-                    // A stick back at rest leaves no stray part of a pixel behind
-                    mouseRestX = mouseRestY = 0f;
-                }
-                flushMouse();
-
-                // Requeue the callback
-                mainThreadHandler.postDelayed(this, mouseEmulationReportPeriod);
-            }
-        };
-
-        /** Adds one stick's cursor movement over dt seconds (true: the stick is pushed). */
-        private boolean addMouseMove(short x, short y, float dt) {
-            float nx = x / 32767f;
-            float ny = y / 32767f;
-            float length = (float) Math.sqrt(nx * nx + ny * ny);
-            float share = mouseStickCurve(length);
-            if (share <= 0f) {
-                return false;
-            }
-            float speed = mouseFullSpeed(prefConfig.mouseEmulationSpeed, mouseEmulationXDown,
-                    mouseEmulationPixelMultiplier);
-            float scale = speed * share * dt / length;
-            mouseRestX += nx * scale;
-            // Up on the stick is up on the screen (screen y grows downwards)
-            mouseRestY -= ny * scale;
-            return true;
-        }
-
-        private void addScroll(short x, short y, float dt) {
-            float nx = x / 32767f;
-            float ny = y / 32767f;
-            float length = (float) Math.sqrt(nx * nx + ny * ny);
-            float share = mouseStickCurve(length);
-            if (share <= 0f) {
-                scrollRestX = scrollRestY = 0f;
+        /** What the sticks say now, as the pointer's speed and the wheel's. */
+        void aimMouse(short lx, short ly, short rx, short ry) {
+            if (stickMouse == null) {
                 return;
             }
-            float scale = MOUSE_FULL_SCROLL * share * dt / length;
-            scrollRestX += nx * scale;
-            scrollRestY += ny * scale;
-            int sy = (int) scrollRestY;
-            int sx = (int) scrollRestX;
-            if (sy != 0) {
-                scrollRestY -= sy;
-                conn.sendMouseHighResScroll((short) sy);
+            float full = mouseFullSpeed(prefConfig.mouseEmulationSpeed, mouseEmulationXDown,
+                    mouseEmulationPixelMultiplier);
+            float[] move = new float[3];
+            float[] wheel = new float[3];
+            if (prefConfig.analogStickForScrolling == PreferenceConfiguration.AnalogStickForScrolling.RIGHT) {
+                push(move, lx, ly, full);
+                push(wheel, rx, ry, MOUSE_FULL_SCROLL);
             }
-            if (sx != 0) {
-                scrollRestX -= sx;
-                conn.sendMouseHighResHScroll((short) sx);
+            else if (prefConfig.analogStickForScrolling == PreferenceConfiguration.AnalogStickForScrolling.LEFT) {
+                push(move, rx, ry, full);
+                push(wheel, lx, ly, MOUSE_FULL_SCROLL);
             }
-        }
-
-        private void flushMouse() {
-            int dx = (int) mouseRestX;
-            int dy = (int) mouseRestY;
-            if (dx != 0 || dy != 0) {
-                mouseRestX -= dx;
-                mouseRestY -= dy;
-                conn.sendMouseMove((short) dx, (short) dy);
+            else {
+                push(move, lx, ly, full);
+                push(move, rx, ry, full);
             }
+            // Up on the stick is up on the screen (screen y grows downwards)
+            stickMouse.aim(move[0], -move[1], move[2] >= MOUSE_STICK_EDGE && !mouseEmulationXDown,
+                    wheel[0], wheel[1]);
         }
 
         @Override
@@ -3376,20 +3334,52 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
         }
 
         public void toggleMouseEmulation() {
-            mainThreadHandler.removeCallbacks(mouseEmulationRunnable);
-            mouseEmulationActive = !mouseEmulationActive;
+            setMouseEmulation(!mouseEmulationActive);
             Toast.makeText(activityContext, "Mouse emulation is: " + (mouseEmulationActive ? "ON" : "OFF"), Toast.LENGTH_SHORT).show();
+        }
 
+        /** Mouse mode on or off, without a word. */
+        void setMouseEmulation(boolean on) {
             if (mouseEmulationActive) {
-                mouseLastTick = 0;
-                mouseRestX = mouseRestY = scrollRestX = scrollRestY = 0f;
-                mainThreadHandler.postDelayed(mouseEmulationRunnable, mouseEmulationReportPeriod);
+                // A button still held when mouse mode ends: the PC's is let go too
+                if ((mouseEmulationLastInputMap & ControllerPacket.A_FLAG) != 0) {
+                    conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
+                }
+                if ((mouseEmulationLastInputMap & ControllerPacket.B_FLAG) != 0) {
+                    conn.sendMouseButtonUp(MouseButtonPacket.BUTTON_RIGHT);
+                }
+            }
+            mouseEmulationActive = on;
+            mouseEmulationLastInputMap = 0;
+            mouseEmulationXDown = false;
+            mouseQuietMask = NOT_TOLD;
+            if (stickMouse != null) {
+                stickMouse.stop();
+                stickMouse = null;
+            }
+            if (on) {
+                stickMouse = new StickMouse(new StickMouse.Pc() {
+                    @Override
+                    public void move(short dx, short dy) {
+                        conn.sendMouseMove(dx, dy);
+                    }
+
+                    @Override
+                    public void scroll(short up) {
+                        conn.sendMouseHighResScroll(up);
+                    }
+
+                    @Override
+                    public void scrollSideways(short right) {
+                        conn.sendMouseHighResHScroll(right);
+                    }
+                }, Math.round(prefConfig.fps));
+                stickMouse.start();
             }
         }
 
         public void destroy() {
-            mouseEmulationActive = false;
-            mainThreadHandler.removeCallbacks(mouseEmulationRunnable);
+            setMouseEmulation(false);
         }
 
         public void sendControllerArrival() {}
@@ -3663,7 +3653,12 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
             // Don't release the controller number, because we will carry it over if it is present.
             // We also want to make sure the change is invisible to the host PC to avoid an add/remove
             // cycle for the gamepad which may break some games.
+            boolean mouse = oldContext.mouseEmulationActive;
             oldContext.destroy();
+            if (mouse) {
+                // Mouse mode stays on (Android says a device changed when it takes the pointer)
+                setMouseEmulation(true);
+            }
 
             // Copy over existing controller number state
             this.assignedControllerNumber = oldContext.assignedControllerNumber;

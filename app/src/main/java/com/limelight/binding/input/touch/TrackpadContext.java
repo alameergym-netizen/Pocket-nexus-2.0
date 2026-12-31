@@ -2,6 +2,7 @@ package com.limelight.binding.input.touch;
 
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import com.limelight.LimeLog;
 import com.limelight.nvstream.NvConnection;
@@ -29,6 +30,8 @@ public class TrackpadContext implements TouchContext {
     private double velocityX = 0.0;
     private double velocityY = 0.0;
     private long lastMoveTime;
+    /** When the glide last moved the pointer. */
+    private long glideAt;
     private boolean isScrollTransitioning = false;
 
     private final NvConnection conn;
@@ -49,6 +52,8 @@ public class TrackpadContext implements TouchContext {
     // Unit: pixels/ms.
     private static final double FLICK_THRESHOLD = 0.8;
     private static final int MOMENTUM_FRAME_INTERVAL_MS = 10;
+    /** The pointer glides on in finer steps than the wheel, so no frame of the stream misses one. */
+    private static final int GLIDE_STEP_MS = 3;
     private static final int FLICK_VELOCITY_DECAY_TIMEOUT_MS = 50;
     private static final int SCROLL_TRANSITION_TIMEOUT_MS = 200;
 
@@ -79,8 +84,12 @@ public class TrackpadContext implements TouchContext {
                 return;
             }
 
-            pendingDeltaX += velocityX * MOMENTUM_FRAME_INTERVAL_MS;
-            pendingDeltaY += velocityY * MOMENTUM_FRAME_INTERVAL_MS;
+            // By the time that really went by: a late step goes further, never slower
+            long now = SystemClock.uptimeMillis();
+            double ms = Math.max(1, Math.min(50, now - glideAt));
+            glideAt = now;
+            pendingDeltaX += velocityX * ms;
+            pendingDeltaY += velocityY * ms;
 
             short intDeltaX = (short) pendingDeltaX;
             short intDeltaY = (short) pendingDeltaY;
@@ -91,8 +100,9 @@ public class TrackpadContext implements TouchContext {
                 pendingDeltaY -= intDeltaY;
             }
 
-            velocityX *= FLICK_FRICTION;
-            velocityY *= FLICK_FRICTION;
+            double kept = Math.pow(FLICK_FRICTION, ms / MOMENTUM_FRAME_INTERVAL_MS);
+            velocityX *= kept;
+            velocityY *= kept;
 
             if (Math.sqrt(velocityX * velocityX + velocityY * velocityY) * MOMENTUM_FRAME_INTERVAL_MS < 0.5) {
                 isFlicking = false;
@@ -103,7 +113,7 @@ public class TrackpadContext implements TouchContext {
             }
 
             if (isFlicking) {
-                handler.postDelayed(this, MOMENTUM_FRAME_INTERVAL_MS);
+                handler.postDelayed(this, GLIDE_STEP_MS);
             }
         }
     };
@@ -265,6 +275,7 @@ public class TrackpadContext implements TouchContext {
             double speed = Math.sqrt(velocityX * velocityX + velocityY * velocityY);
             if (speed > FLICK_THRESHOLD) {
                 isFlicking = true;
+                glideAt = SystemClock.uptimeMillis();
                 handler.post(momentumRunnable);
             } else {
                 conn.sendMouseButtonUp(buttonIndex);
@@ -294,6 +305,7 @@ public class TrackpadContext implements TouchContext {
                 } else {
                     // A 1-finger move can flick. A >1 finger move that wasn't a scroll shouldn't cause a mouse move flick.
                     if (maxPointerCountInGesture == 1) {
+                        glideAt = SystemClock.uptimeMillis();
                         handler.post(momentumRunnable);
                     }
                 }

@@ -8,6 +8,7 @@ import android.util.SparseArray;
 
 import com.limelight.nvstream.NvConnection;
 import com.limelight.nvstream.input.ControllerPacket;
+import com.limelight.nvstream.input.MouseButtonPacket;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.shadows.ShadowMoonBridge;
 
@@ -25,8 +26,11 @@ import org.robolectric.util.ReflectionHelpers;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.assertEquals;
+import static org.mockito.ArgumentMatchers.anyShort;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -84,6 +88,29 @@ public class ControllerSourceOwnershipTest {
         verify(connection).sendControllerInput((short) 0, (short) 1, flag, (byte) 0, (byte) 0,
                 (short) 0, (short) 0, (short) 0, (short) 0);
         verifyNoMoreInteractions(connection);
+    }
+
+    private void report(ControllerHandler.InputDeviceContext pad) {
+        ReflectionHelpers.callInstanceMethod(handler, "sendControllerInputPacket",
+                ReflectionHelpers.ClassParameter.from(ControllerHandler.GenericControllerContext.class, pad));
+    }
+
+    @Test public void mouseModeMovesThePointerAndLetsGoOfTheControllerOnce() {
+        ControllerHandler.InputDeviceContext pad = addPad(11, 0);
+        pad.setMouseEmulation(true);
+        for (int push = 10000; push <= 30000; push += 1000) {
+            pad.leftStickX = (short) push;
+            report(pad);
+        }
+        verify(connection, times(1)).sendControllerInput((short) 0, (short) 1, 0, (byte) 0, (byte) 0,
+                (short) 0, (short) 0, (short) 0, (short) 0);
+        verify(connection, timeout(5000).atLeast(5)).sendMouseMove(anyShort(), eq((short) 0));
+        // A click held when mouse mode ends is let go
+        pad.inputMap = ControllerPacket.A_FLAG;
+        report(pad);
+        verify(connection).sendMouseButtonDown(MouseButtonPacket.BUTTON_LEFT);
+        pad.setMouseEmulation(false);
+        verify(connection).sendMouseButtonUp(MouseButtonPacket.BUTTON_LEFT);
     }
 
     @Test public void onscreenReportsCannotOverwriteHeldMappedButtons() {

@@ -20,6 +20,8 @@ public class RelativeTouchContext implements TouchContext {
     private boolean confirmedScroll;
     private double distanceMoved;
     private double xFactor, yFactor;
+    /** What is left of a pixel after each move, kept for the next (slow movement never steps). */
+    private double restX, restY;
     private int pointerCount;
     private int maxPointerCountInGesture;
 
@@ -154,6 +156,7 @@ public class RelativeTouchContext implements TouchContext {
 
         originalTouchX = lastTouchX = eventX;
         originalTouchY = lastTouchY = eventY;
+        restX = restY = 0;
 
         if (isNewFinger) {
             maxPointerCountInGesture = pointerCount;
@@ -250,7 +253,20 @@ public class RelativeTouchContext implements TouchContext {
             checkForConfirmedScroll();
 
             // We only send moves and drags for the primary touch point
-            if (actionIndex == 0) {
+            if (actionIndex == 0 && pointerCount != 2 && !prefConfig.absoluteMouseMode) {
+                restX += (eventX - lastTouchX) * xFactor * prefConfig.touchPadSensitivity * 0.01;
+                restY += (eventY - lastTouchY) * yFactor * prefConfig.touchPadYSensitity * 0.01;
+                lastTouchX = eventX;
+                lastTouchY = eventY;
+                short moveX = (short) restX;
+                short moveY = (short) restY;
+                if (moveX != 0 || moveY != 0) {
+                    restX -= moveX;
+                    restY -= moveY;
+                    conn.sendMouseMove(moveX, moveY);
+                }
+            }
+            else if (actionIndex == 0) {
                 int deltaX = eventX - lastTouchX;
                 int deltaY = eventY - lastTouchY;
 
@@ -271,16 +287,11 @@ public class RelativeTouchContext implements TouchContext {
                         conn.sendMouseHighResScroll((short)(deltaY * SCROLL_SPEED_FACTOR));
                     }
                 } else {
-                    if (prefConfig.absoluteMouseMode) {
-                        conn.sendMouseMoveAsMousePosition(
-                                (short) deltaX,
-                                (short) deltaY,
-                                (short) targetView.getWidth(),
-                                (short) targetView.getHeight());
-                    }
-                    else {
-                        conn.sendMouseMove((short) (deltaX*prefConfig.touchPadSensitivity*0.01f), (short) (deltaY*prefConfig.touchPadYSensitity*0.01f));
-                    }
+                    conn.sendMouseMoveAsMousePosition(
+                            (short) deltaX,
+                            (short) deltaY,
+                            (short) targetView.getWidth(),
+                            (short) targetView.getHeight());
                 }
 
                 // If the scaling factor ended up rounding deltas to zero, wait until they are
