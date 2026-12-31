@@ -367,6 +367,26 @@ public class KeyboardServiceTest {
     }
 
     @Test
+    public void heldR3ChangesItsSizeAndPressedItGoesHome() throws Exception {
+        openText();
+        android.graphics.RectF was = view.panelRect();
+        view.nudge(-80, -60);
+        press(KeyEvent.KEYCODE_BUTTON_THUMBR);
+        assertFalse("pressed, it goes back", view.sizing());
+        assertEquals(0f, KeyboardPlace.now(keyboard).y(), 0f);
+        down(KeyEvent.KEYCODE_BUTTON_THUMBR, 0);
+        ShadowLooper.idleMainLooper(PocketKeyboardService.SIZE_MS + 40, TimeUnit.MILLISECONDS);
+        lift(KeyEvent.KEYCODE_BUTTON_THUMBR);
+        assertTrue("held, its size", view.sizing());
+        view.grow(60, 40);
+        press(KeyEvent.KEYCODE_BUTTON_THUMBR);
+        assertFalse(view.sizing());
+        assertEquals("kept", KeyboardPlace.OWN, KeyboardPlace.now(keyboard).size());
+        assertEquals(was.width() + 60, view.panelRect().width(), 1.5f);
+        assertEquals(was.height() + 40, view.panelRect().height(), 1.5f);
+    }
+
+    @Test
     public void bLeavesThePagesFirst() throws Exception {
         openText();
         keyboard.onKey(new KeyboardView.Key(KeyboardView.EMOJI, "", 1f));

@@ -38,14 +38,18 @@ import java.util.List;
  * first, X right after it brings back what was typed), and keeps what was copied so it can be
  * pasted again. A held opens a letter's number and its other forms. X deletes (held: whole words),
  * Y is a space (twice: a full stop), L1 / R1 move
- * the cursor, L2 is shift, R2 the numbers and symbols, the right stick moves the keyboard and R3
- * puts it back, Select the language, Start the field's own action (search, go, send...), B closes
+ * the cursor, L2 is shift, R2 the numbers and symbols, the right stick moves the keyboard, R3
+ * puts it back and (held) lets the stick change its size, Select the language, Start the field's own action (search, go, send...), B closes
  * it. A keyboard plugged in still types as usual.
  */
 public class PocketKeyboardService extends InputMethodService implements KeyboardView.Listener, Field.Phone {
 
     public static final String KEY_LANG = "pocket_kb_lang";
+    /** Its size (KeyboardPlace.SMALL...); for a TV these four have a key of their own, "..._tv". */
     public static final String KEY_SIZE = "pocket_kb_size";
+    /** The size it was dragged to (dp), when it is none of the three. */
+    public static final String KEY_WIDTH = "pocket_kb_w";
+    public static final String KEY_HEIGHT = "pocket_kb_h";
     /** Where it sits: KeyboardView.DOCK_CENTER, DOCK_LEFT or DOCK_RIGHT. */
     public static final String KEY_DOCK = "pocket_kb_dock";
     /** Where it was moved to with the right stick (dp from its usual spot). */
@@ -73,8 +77,10 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     /** Holding a direction: the first step, then one step every... (ms). */
     static final int REPEAT_FIRST_MS = 260;
     static final int REPEAT_NEXT_MS = 70;
-    /** The keys' height (small, medium, large), never more than about half the screen in all. */
-    public static final int[] SIZES = {26, 30, 34};
+    /** R3 held this long: the right stick changes the size. */
+    static final int SIZE_MS = 480;
+    /** The size changes at this share of the speed it is moved with. */
+    private static final float SIZE_SPEED = 0.45f;
 
     /**
      * Its settings. The keyboard runs in a process of its own (so typing into Pocket Nexus's own
@@ -276,11 +282,36 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             long now = PocketMotion.now();
             float dt = moveLast == 0 ? 0.008f : Math.max(0f, Math.min(0.05f, (now - moveLast) / 1000f));
             moveLast = now;
-            float speed = MOVE_SPEED_DP * getResources().getDisplayMetrics().density;
-            view.nudge(moveX * speed * dt, moveY * speed * dt);
+            float way = MOVE_SPEED_DP * getResources().getDisplayMetrics().density * dt;
+            if (view.sizing()) {
+                view.grow(moveX * way * SIZE_SPEED, -moveY * way * SIZE_SPEED);
+            }
+            else {
+                view.nudge(moveX * way, moveY * way);
+            }
             view.postOnAnimation(this);
         }
     };
+
+    /** R3 is down, and nothing has come of it yet. */
+    private boolean r3;
+    private final Runnable sizer = () -> {
+        r3 = false;
+        if (view != null) {
+            view.setSizingHint(getString(R.string.pocket_kb_sizing_done));
+            view.setSizing(true);
+        }
+    };
+
+    /** The size is as it should be. */
+    private void doneSizing() {
+        main.removeCallbacks(sizer);
+        r3 = false;
+        if (view != null && view.sizing()) {
+            view.setSizing(false);
+            refreshInsets();
+        }
+    }
 
     /** A stick's reading past its dead zone, eased: 0 inside it, up to 1 (with its sign) at the edge. */
     static float stickCurve(float v) {
@@ -540,6 +571,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             view.closeForms();
         }
         stopMoving();
+        doneSizing();
         field = null;
         taken = null;
         saveWords();
@@ -1224,11 +1256,13 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_THUMBR:
-                if (first) {
-                    // Back to its usual spot (the right stick moves it anywhere)
-                    view.recenter();
-                    view.post(this::refreshInsets);
-                    view.postDelayed(this::refreshInsets, 380);
+                if (first && view.sizing()) {
+                    doneSizing();
+                }
+                else if (first) {
+                    // Let go, it goes back to its usual spot; held, the stick changes its size
+                    r3 = true;
+                    main.postDelayed(sizer, SIZE_MS);
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_SELECT:
@@ -1267,7 +1301,10 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     /** B: what is open over the letters closes first, then the keyboard. */
     private void back() {
-        if (view.formsOpen()) {
+        if (view.sizing()) {
+            doneSizing();
+        }
+        else if (view.formsOpen()) {
             view.closeForms();
         }
         else if (view.onEmoji() || view.onClips()) {
@@ -1297,6 +1334,15 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 letGo();
             } catch (RuntimeException ignored) {
                 // (the field went away)
+            }
+        }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_THUMBR && r3) {
+            main.removeCallbacks(sizer);
+            r3 = false;
+            if (view != null) {
+                view.recenter();
+                view.post(this::refreshInsets);
+                view.postDelayed(this::refreshInsets, 380);
             }
         }
         if (ours(keyCode, event)) {

@@ -51,6 +51,7 @@ import com.limelight.pocket.QuickSettingsActivity;
 import com.limelight.pocket.RadialEditorActivity;
 import com.limelight.pocket.ThemesActivity;
 import com.limelight.pocket.keyboard.KeyboardScenes;
+import com.limelight.pocket.keyboard.KeyboardSizeActivity;
 import com.limelight.pocket.keyboard.KeyboardView;
 import com.limelight.pocket.mouse.AndroidMouseService;
 import com.limelight.pocket.mouse.MouseLayer;
@@ -275,6 +276,7 @@ public final class Scenes {
         }));
         s.add(new Scene("macro", false, 400, kit -> kit.start(MacroRecordActivity.class, null).getWindow()));
         s.add(new Scene("radial_editor", false, 400, kit -> kit.start(RadialEditorActivity.class, null).getWindow()));
+        s.add(new Scene("keyboard_size", false, 400, kit -> kit.start(KeyboardSizeActivity.class, null).getWindow()));
         return s;
     }
 
@@ -291,6 +293,7 @@ public final class Scenes {
         s.add(new Scene("keyboard_emoji", false, 400, kit -> keyboard(kit, KeyboardScenes::emoji)));
         s.add(new Scene("keyboard_held", false, 400, kit -> keyboard(kit, KeyboardScenes::held)));
         s.add(new Scene("keyboard_symbols", false, 400, kit -> keyboard(kit, KeyboardScenes::symbols)));
+        s.add(new Scene("keyboard_tv", false, 400, kit -> keyboard(kit, KeyboardScenes::onATv)));
         s.add(new Scene("android_mouse", false, 400, Scenes::androidMouse));
         s.add(new Scene("notice", false, 400, Scenes::notices));
         s.add(new Scene("connecting", true, 1500, Scenes::connecting));

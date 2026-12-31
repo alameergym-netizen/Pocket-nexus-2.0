@@ -32,6 +32,12 @@ public final class KeyboardScenes {
         v.setPreview("", "", true);
     }
 
+    /** Docked: as large as it is on a TV. */
+    public static void onATv(KeyboardView v) throws IOException {
+        v.usePlace(new KeyboardPlace(true, 24f));
+        typing(v, "en", "What do you w");
+    }
+
     public static void clipboard(KeyboardView v) {
         long now = 10_000_000L;
         Clips clips = new Clips();

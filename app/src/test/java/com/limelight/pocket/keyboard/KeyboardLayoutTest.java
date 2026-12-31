@@ -57,22 +57,6 @@ public class KeyboardLayoutTest {
     }
 
     @Test
-    public void theKeyboardNeverTakesMoreThanAboutHalfTheScreen() {
-        float density = 2.625f;
-        int screen = 1080;
-        float fixed = 95 * density;
-        float gap = 5 * density;
-        for (int size : PocketKeyboardService.SIZES) {
-            float key = KeyboardView.keyHeightPx(size, density, screen, 4, fixed, gap);
-            float total = fixed + 4 * key + 3 * gap;
-            assertTrue("size " + size + " takes " + total, total <= screen * 0.49f);
-            assertTrue(key >= 22 * density);
-        }
-        // A tall screen keeps the size picked
-        assertEquals(30 * density, KeyboardView.keyHeightPx(30, density, 2400, 4, fixed, gap), 0.01f);
-    }
-
-    @Test
     public void theRightStickHasADeadZoneAndKeepsItsDirection() {
         assertEquals(0f, PocketKeyboardService.stickCurve(0.15f), 0f);
         assertEquals(0f, PocketKeyboardService.stickCurve(-0.2f), 0f);

@@ -33,8 +33,9 @@ import static org.junit.Assert.assertTrue;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 33, application = Application.class)
 public class ArabicFontTest {
+    /** (without a space: that one is Inter's) */
     private static final String[] WORDS = {"\u0645\u0631\u062d\u0628\u0627", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
-            "\u0643\u064a\u0641", "\u0645\u0643\u062a\u0628\u0629 \u0627\u0644\u0623\u0644\u0639\u0627\u0628", "\u0634", "\u0644\u0627"};
+            "\u0643\u064a\u0641", "\u0627\u0644\u0623\u0644\u0639\u0627\u0628", "\u0634", "\u0644\u0627"};
     private final Application app = RuntimeEnvironment.getApplication();
 
     @Before public void load() {

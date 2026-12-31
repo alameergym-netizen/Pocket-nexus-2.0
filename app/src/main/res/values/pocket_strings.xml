@@ -1286,7 +1286,6 @@
     <string name="pocket_kb_use">Switch to the controller keyboard</string>
     <string name="pocket_kb_use_sub">Pick it as the keyboard in use (Arabic and English, typed with the D-pad and A)</string>
     <string name="pocket_kb_language">Keyboard language</string>
-    <string name="pocket_kb_size">Key size</string>
     <string name="pocket_kb_size_small">Small</string>
     <string name="pocket_kb_size_medium">Medium</string>
     <string name="pocket_kb_size_large">Large</string>
@@ -1297,12 +1296,7 @@
     <string name="pocket_kb_h_shift">Shift</string>
     <string name="pocket_kb_h_symbols">123</string>
     <string name="pocket_kb_h_move">Move</string>
-    <string name="pocket_kb_h_home">Back in place</string>
-    <string name="pocket_kb_position">Keyboard position</string>
-    <string name="pocket_kb_position_sub">Where the keyboard sits. While typing, the right stick (or a finger on its top) moves it anywhere, and R3 brings it back here</string>
-    <string name="pocket_kb_pos_middle">Middle</string>
-    <string name="pocket_kb_pos_left">Left</string>
-    <string name="pocket_kb_pos_right">Right</string>
+    <string name="pocket_kb_h_size">Back in place, held: its size</string>
     <string name="pocket_kb_h_language">Language</string>
     <string name="pocket_kb_h_enter">Enter</string>
     <string name="pocket_kb_h_close">Close</string>
@@ -1577,4 +1571,16 @@
     <string name="pocket_kb_cut">Cut</string>
     <string name="pocket_kb_paste">Paste</string>
     <string name="pocket_kb_h_hold">Hold: more signs</string>
+    <string name="pocket_kb_place">Size and place</string>
+    <string name="pocket_kb_place_sub">Drag the keyboard\'s edges until it suits you. The handheld and a TV each keep their own</string>
+    <string name="pocket_kb_sizing">%1$d%% wide, %2$d%% tall</string>
+    <string name="pocket_kse_title">Keyboard size</string>
+    <string name="pocket_kse_how">Drag an edge or a corner, or push the left stick. The right stick moves it.</string>
+    <string name="pocket_kse_handheld">Handheld</string>
+    <string name="pocket_kse_tv">TV</string>
+    <string name="pocket_kse_on_tv">%1$s, on the TV</string>
+    <string name="pocket_kse_own">Your own</string>
+    <string name="pocket_kse_size">Size: %1$s</string>
+    <string name="pocket_kse_reset">As it was</string>
+    <string name="pocket_kb_sizing_done">R3: done</string>
 </resources>

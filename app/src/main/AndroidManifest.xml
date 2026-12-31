@@ -372,6 +372,11 @@
 
         <!-- Pocket Nexus: the radial menus, edited as themselves -->
         <activity
+            android:name=".pocket.keyboard.KeyboardSizeActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+        <activity
             android:name=".pocket.RadialEditorActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"

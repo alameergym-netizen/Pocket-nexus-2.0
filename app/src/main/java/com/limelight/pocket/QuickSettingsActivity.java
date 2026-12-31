@@ -1295,20 +1295,9 @@ public class QuickSettingsActivity extends ConsoleActivity {
         addToggle(getString(R.string.pocket_kb_clips), getString(R.string.pocket_kb_clips_sub),
                 () -> prefs().getBoolean(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_CLIPS, true),
                 on -> prefs().edit().putBoolean(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_CLIPS, on).apply());
-        addChoice(getString(R.string.pocket_kb_size), null,
-                new String[]{getString(R.string.pocket_kb_size_small), getString(R.string.pocket_kb_size_medium),
-                        getString(R.string.pocket_kb_size_large)},
-                () -> prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, 1),
-                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SIZE, index).apply(),
-                null);
-        addChoice(getString(R.string.pocket_kb_position), getString(R.string.pocket_kb_position_sub),
-                new String[]{getString(R.string.pocket_kb_pos_middle), getString(R.string.pocket_kb_pos_left),
-                        getString(R.string.pocket_kb_pos_right)},
-                () -> Math.max(0, Math.min(2, prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, 0))),
-                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_DOCK, index)
-                        .remove(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_OFF_X)
-                        .remove(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_OFF_Y).apply(),
-                null);
+        addAction(getString(R.string.pocket_kb_place), getString(R.string.pocket_kb_place_sub),
+                () -> com.limelight.pocket.keyboard.KeyboardSizeActivity.says(this),
+                () -> startActivity(new Intent(this, com.limelight.pocket.keyboard.KeyboardSizeActivity.class)));
     }
 
     private interface ActionPicked { void picked(PocketAction action); }
@@ -2492,7 +2481,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_kb_use, "TOUCH_KEYBOARD", R.string.pocket_kb_language, "GLOBE",
                     R.string.pocket_kb_suggest, "SPARKLE", R.string.pocket_kb_forget, "TRASH",
                     R.string.pocket_kb_clips, "CLIPBOARD",
-                    R.string.pocket_kb_size, "EXPAND", R.string.pocket_kb_position, "SLIDERS",
+                    R.string.pocket_kb_place, "EXPAND",
                     R.string.pocket_am_allow, "SHIELD", R.string.pocket_am_now, "POINTER",
                     R.string.pocket_am_shortcut, "BOLT", R.string.pocket_am_speed, "SPEED",
                     R.string.pocket_am_size, "EXPAND", R.string.pocket_am_home, "HOME",

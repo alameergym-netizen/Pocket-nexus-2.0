@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
@@ -147,13 +148,20 @@ public final class KeyboardView extends View {
 
     /** Rows of keys under the strip (what scrolls takes the room of all but the last). */
     private static final int ROWS = 4;
-    /** The panel's width and the letters' size (small, medium, large), in dp. */
-    private static final float[] PANELS = {600f, 660f, 700f};
-    private static final float[] LETTERS = {18f, 19.5f, 21f};
+    /** The letters' size on the panel as it is drawn. */
+    private static final float LETTER = 20f;
 
-    private final float d;
+    /** The screen's own: how many pixels a dp is. */
+    private final float density;
+    /** How many pixels a dp of the panel is: it is drawn for one size, and larger or smaller for others. */
+    private float d;
     private final Listener listener;
-    private final KeyIcons icons;
+    private KeyIcons icons;
+    /** How large it is and where it sits. */
+    private KeyboardPlace place;
+    /** The panel's size (px). */
+    private float panelW;
+    private float panelH;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -168,6 +176,7 @@ public final class KeyboardView extends View {
     private final Paint fade = new Paint();
     private final Matrix stretched = new Matrix();
     private final RectF tmp = new RectF();
+    private final Path corners = new Path();
     /** The box a letter's ink fills. */
     private final Rect inkBox = new Rect();
     /** How large Arabic letters are drawn, for the Latin ones' size. */
@@ -233,8 +242,9 @@ public final class KeyboardView extends View {
     private List<Clips.Clip> clips = Collections.emptyList();
     private float keyH;
     private boolean laidOut;
-    private int dock = DOCK_CENTER;
-    private int sizeStep = 1;
+    /** Its size is being changed: its corners show, and what does it. */
+    private boolean sizing;
+    private String sizingHint;
     /** Moved freely with the right stick (px from its usual spot), and kept. */
     private float offX;
     private float offY;
@@ -288,13 +298,12 @@ public final class KeyboardView extends View {
     public KeyboardView(Context c, Listener listener) {
         super(c);
         this.listener = listener;
-        d = c.getResources().getDisplayMetrics().density;
+        density = c.getResources().getDisplayMetrics().density;
+        d = density;
         icons = new KeyIcons(d);
         ring.setStyle(Paint.Style.STROKE);
         keyEdge.setStyle(Paint.Style.STROKE);
-        keyEdge.setStrokeWidth(Math.max(1f, 0.8f * d));
         text.setTextAlign(Paint.Align.CENTER);
-        cardText.setTextSize(12.5f * d);
         fade.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
         setHapticFeedbackEnabled(true);
         lang = PocketKeyboardService.language(c);
@@ -315,26 +324,126 @@ public final class KeyboardView extends View {
         cardText.setTypeface(plain(PocketFonts.regular()));
         arabicSize = arabicSize();
         wear(Skin.of(getContext()));
-        int saved = p.getInt(PocketKeyboardService.KEY_DOCK, DOCK_CENTER);
-        int size = Math.max(0, Math.min(2, p.getInt(PocketKeyboardService.KEY_SIZE, 1)));
-        if (saved != dock || size != sizeStep) {
-            dock = Math.max(DOCK_CENTER, Math.min(DOCK_RIGHT, saved));
-            sizeStep = size;
-            laidOut = false;
-            litSet = false;
-        }
         String picked = PocketKeyboardService.language(getContext());
         if (!picked.equals(lang)) {
             // (picked in the settings since)
             setLanguage(picked);
         }
-        if (!moving) {
-            offX = p.getFloat(PocketKeyboardService.KEY_OFF_X, 0f) * d;
-            offY = p.getFloat(PocketKeyboardService.KEY_OFF_Y, 0f) * d;
-            clampOffset();
+        if (!moving && !sizing) {
+            usePlace(KeyboardPlace.now(getContext()));
         }
         requestLayout();
         invalidate();
+    }
+
+    /** Puts it there, that large. */
+    public void usePlace(KeyboardPlace where) {
+        if (homeAnim != null) {
+            homeAnim.cancel();
+            homeAnim = null;
+        }
+        place = where;
+        fit();
+        if (getWidth() > 0) {
+            place.move(0f, 0f, screenDpW(), screenDpH());
+        }
+        offX = place.x() * density;
+        offY = place.y() * density;
+        requestLayout();
+        invalidate();
+    }
+
+    public KeyboardPlace place() {
+        return place;
+    }
+
+    /** Keeps where it is and how large, for next time. */
+    public void savePlace() {
+        SharedPreferences.Editor e = PocketKeyboardService.prefs(getContext()).edit();
+        place.save(e);
+        e.apply();
+    }
+
+    private float screenDpW() {
+        return screenWidth() / density;
+    }
+
+    /** (its window is as tall as the screen; before it is measured, the screen itself) */
+    private float screenDpH() {
+        return (getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels) / density;
+    }
+
+    /** Everything that goes by the panel's size. */
+    private void fit() {
+        float w = place.width(screenDpW(), screenDpH()) * density;
+        float h = place.height(screenDpW(), screenDpH()) * density;
+        contentH = h + floatGap();
+        if (w == panelW && h == panelH) {
+            return;
+        }
+        panelW = w;
+        panelH = h;
+        float was = d;
+        d = density * KeyboardPlace.scale(w / density, h / density);
+        if (was != d || keyH == 0f) {
+            icons = new KeyIcons(d);
+            keyEdge.setStrokeWidth(Math.max(1f, 0.8f * d));
+            cardText.setTextSize(12.5f * d);
+        }
+        keyH = (h - keysTop() - 8 * d - (ROWS - 1) * gap()) / ROWS;
+        laidOut = false;
+        litSet = false;
+    }
+
+    /** Its size changed while it shows. */
+    private void refit() {
+        if (homeAnim != null) {
+            homeAnim.cancel();
+            homeAnim = null;
+        }
+        fit();
+        offX = place.x() * density;
+        offY = place.y() * density;
+        if (page == PAGE_EMOJI || page == PAGE_CLIPS) {
+            // As many across as there is room for now
+            build();
+        }
+        invalidate();
+    }
+
+    /** An edge or a corner is dragged by this much (px). */
+    public void dragEdges(int edges, float dx, float dy) {
+        place.drag(edges, dx / density, dy / density, screenDpW(), screenDpH());
+        refit();
+    }
+
+    /** Wider and taller by this much (px), from where it stands. */
+    public void grow(float dw, float dh) {
+        place.grow(dw / density, dh / density, screenDpW(), screenDpH());
+        refit();
+    }
+
+    /** Its size is being changed: its corners show. When that ends, the size is kept. */
+    public void setSizing(boolean on) {
+        if (sizing == on) {
+            return;
+        }
+        sizing = on;
+        haptic(on);
+        glass.setEdge(on || moving ? skin.accent : 0);
+        if (!on) {
+            savePlace();
+        }
+        invalidate();
+    }
+
+    public boolean sizing() {
+        return sizing;
+    }
+
+    /** What ends it, said beside the size (null: nothing). */
+    void setSizingHint(String hint) {
+        sizingHint = hint;
     }
 
     /** Puts a look on: the panel, the keys and the light. */
@@ -343,7 +452,7 @@ public final class KeyboardView extends View {
         glass = look.panelFace(getContext(), 20, false, true);
         // Solid whatever the glass setting says: letters are read here, not the game behind them
         glass.setVeil(0xFF);
-        glass.setEdge(moving ? look.accent : 0);
+        glass.setEdge(moving || sizing ? look.accent : 0);
         glass.setCallback(this);
         bothColours = new LinearGradient(0, 0, 1, 0, look.accent, look.accent2, Shader.TileMode.CLAMP);
         litColours = Skin.SELECT_WHITE.equals(look.select)
@@ -569,8 +678,8 @@ public final class KeyboardView extends View {
             homeAnim.cancel();
         }
         haptic(true);
-        PocketKeyboardService.prefs(getContext()).edit()
-                .remove(PocketKeyboardService.KEY_OFF_X).remove(PocketKeyboardService.KEY_OFF_Y).apply();
+        place.home();
+        savePlace();
         if (!animations || (fromX == 0 && fromY == 0)) {
             offX = 0;
             offY = 0;
@@ -594,10 +703,11 @@ public final class KeyboardView extends View {
         if (homeAnim != null) {
             homeAnim.cancel();
             homeAnim = null;
+            place.at(offX / density, offY / density);
         }
-        offX += dx;
-        offY += dy;
-        clampOffset();
+        place.move(dx / density, dy / density, screenDpW(), screenDpH());
+        offX = place.x() * density;
+        offY = place.y() * density;
         invalidate();
     }
 
@@ -608,44 +718,24 @@ public final class KeyboardView extends View {
         }
         moving = on;
         if (!on) {
-            PocketKeyboardService.prefs(getContext()).edit()
-                    .putFloat(PocketKeyboardService.KEY_OFF_X, offX / d)
-                    .putFloat(PocketKeyboardService.KEY_OFF_Y, offY / d).apply();
+            savePlace();
         }
         else {
             haptic(false);
         }
-        glass.setEdge(on ? skin.accent : 0);
+        glass.setEdge(on || sizing ? skin.accent : 0);
         invalidate();
     }
 
     /** Where the panel's top is at its usual spot (the app makes room for that much only). */
     public float homeTop() {
-        layoutPanel(getWidth(), contentH);
+        layoutPanel(contentH);
         return baseY() + panel.top;
     }
 
     /** How far down the keyboard's own box starts in its (taller) window. */
     private float baseY() {
         return Math.max(0f, getHeight() - contentH);
-    }
-
-    /** Keeps the panel on the screen, never lower than its usual spot. */
-    private void clampOffset() {
-        if (getWidth() == 0 || contentH <= 0) {
-            return;
-        }
-        layoutPanel(getWidth(), contentH);
-        float m = 6 * d;
-        float minX = m - panel.left;
-        float maxX = getWidth() - m - panel.right;
-        offX = minX > maxX ? 0f : Math.max(minX, Math.min(maxX, offX));
-        float minY = Math.min(0f, m - (baseY() + panel.top));
-        offY = Math.max(minY, Math.min(0f, offY));
-    }
-
-    public int dock() {
-        return dock;
     }
 
     private void changedPage() {
@@ -684,7 +774,7 @@ public final class KeyboardView extends View {
 
     /** The panel on the screen (the rest of the keyboard's window is see-through). */
     public RectF panelRect() {
-        layoutPanel(getWidth(), contentH);
+        layoutPanel(contentH);
         RectF r = new RectF(panel);
         r.offset(offX, baseY() + offY);
         return r;
@@ -835,7 +925,7 @@ public final class KeyboardView extends View {
     }
 
     private void buildEmoji() {
-        across = Math.max(6, Math.min(13, (int) ((panelWidth(screenWidth()) - 2 * sidePad()) / (47 * d))));
+        across = Math.max(6, Math.min(13, (int) ((panelW - 2 * sidePad()) / (47 * d))));
         cells(Emoji.recent(getContext()), 0);
         List<Emoji.Group> groups = Emoji.groups(getContext());
         for (int i = 0; i < groups.size(); i++) {
@@ -859,7 +949,7 @@ public final class KeyboardView extends View {
     }
 
     private void buildClips() {
-        across = panelWidth(screenWidth()) > 520 * d ? 3 : 2;
+        across = panelW > 440 * d ? 3 : 2;
         for (int i = 0; i < clips.size(); i += across) {
             Line line = new Line();
             line.scrolls = true;
@@ -881,10 +971,10 @@ public final class KeyboardView extends View {
         boolean lists = page == PAGE_EMOJI || page == PAGE_CLIPS;
         Line line = new Line();
         line.wide = true;
-        line.keys.add(new Key(SYMBOLS, page == PAGE_LETTERS ? "123" : ar ? "أبج" : "ABC", 1.35f));
+        line.keys.add(new Key(SYMBOLS, page == PAGE_LETTERS ? "123" : ar ? "أبج" : "ABC", 1.5f));
         line.keys.add(new Key(EMOJI, "", 0.95f));
         line.keys.add(new Key(CLIPBOARD, "", 0.95f));
-        line.keys.add(new Key(LANGUAGE, ar ? "EN" : "ع", 1.35f));
+        line.keys.add(new Key(LANGUAGE, ar ? "EN" : "ع", 1.4f));
         if (!lists && kind == Field.EMAIL) {
             line.keys.add(new Key(CHAR, "@", 0.8f));
             line.keys.add(new Key(CHAR, ".", 0.8f));
@@ -894,11 +984,11 @@ public final class KeyboardView extends View {
             line.keys.add(new Key(CHAR, ".", 0.8f));
         }
         line.keys.add(new Key(SPACE, " ", getContext().getString(ar ? R.string.pocket_kb_arabic : R.string.pocket_kb_english),
-                lists ? 2.9f : kind == Field.EMAIL || kind == Field.SITE ? 2.6f : 4.2f));
+                lists ? 2.5f : kind == Field.EMAIL || kind == Field.SITE ? 2.2f : 3.6f));
         if (lists) {
             line.keys.add(new Key(DELETE, "", 1.3f));
         }
-        line.keys.add(new Key(ENTER, enterLabel, 1.85f));
+        line.keys.add(new Key(ENTER, enterLabel, 2.05f));
         return line;
     }
 
@@ -1167,9 +1257,9 @@ public final class KeyboardView extends View {
         return 5 * d;
     }
 
-    /** Room under the panel (it floats). */
+    /** Room under the panel: it floats, and a TV may cut off the picture's foot. */
     private float floatGap() {
-        return 6 * d;
+        return place.under() * density;
     }
 
     private float sidePad() {
@@ -1180,30 +1270,10 @@ public final class KeyboardView extends View {
         return getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
     }
 
-    /**
-     * The keys' height: the size picked in the settings, but never so tall that the keyboard
-     * takes more than about half of the screen (a handheld held sideways is short).
-     */
-    static float keyHeightPx(int sizeDp, float density, int screenHeightPx, int rowCount, float fixedPx, float gapPx) {
-        float wanted = sizeDp * density;
-        float most = (screenHeightPx * 0.48f - fixedPx - (rowCount - 1) * gapPx) / rowCount;
-        return Math.max(22 * density, Math.min(wanted, most));
-    }
-
-    private float fixedHeight() {
-        return keysTop() + 8 * d + floatGap();
-    }
-
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int w = MeasureSpec.getSize(widthMeasureSpec);
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        float tall = keyHeightPx(PocketKeyboardService.SIZES[sizeStep], d, screenH, ROWS, fixedHeight(), gap());
-        if (tall != keyH) {
-            keyH = tall;
-            laidOut = false;
-        }
-        contentH = fixedHeight() + ROWS * keyH + (ROWS - 1) * gap();
         // The window takes the screen's height (only the panel takes touches), so the panel
         // can be moved anywhere in it
         int room = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
@@ -1216,35 +1286,19 @@ public final class KeyboardView extends View {
         super.onSizeChanged(w, h, oldw, oldh);
         laidOut = false;
         litSet = false;
-        clampOffset();
+        fit();
+        place.move(0f, 0f, screenDpW(), screenDpH());
+        offX = place.x() * density;
+        offY = place.y() * density;
         if (page == PAGE_EMOJI || page == PAGE_CLIPS) {
             // As many across as there is room for now
             post(this::build);
         }
     }
 
-    /** Compact like a console's keyboard; narrower when it sits to one side. */
-    private float panelWidth(float width) {
-        float most = dock == DOCK_CENTER ? PANELS[sizeStep] * d : Math.min(600 * d, width * 0.64f);
-        return Math.max(Math.min(width - 24 * d, most), Math.min(width, 280 * d));
-    }
-
-    private void layoutPanel(float width, float height) {
-        float margin = 12 * d;
-        float pw = panelWidth(width);
-        float left;
-        switch (dock) {
-            case DOCK_LEFT:
-                left = margin;
-                break;
-            case DOCK_RIGHT:
-                left = width - pw - margin;
-                break;
-            default:
-                left = (width - pw) / 2f;
-                break;
-        }
-        panel.set(left, 0, left + pw, Math.max(0, height - floatGap()));
+    private void layoutPanel(float height) {
+        float left = place.homeLeft(panelW / density, screenDpW()) * density;
+        panel.set(left, 0, left + panelW, Math.max(0, height - floatGap()));
     }
 
     private static float weights(Line line) {
@@ -1260,7 +1314,7 @@ public final class KeyboardView extends View {
             // Not measured yet: laid out once it is
             return;
         }
-        layoutPanel(getWidth(), contentH);
+        layoutPanel(contentH);
         layoutStrip();
         float g = gap();
         float left = panel.left + sidePad();
@@ -1490,6 +1544,9 @@ public final class KeyboardView extends View {
         if (forms != null) {
             busy |= drawForms(c, now);
         }
+        if (sizing) {
+            drawCorners(c);
+        }
         c.restoreToCount(placed);
         if (busy || flyText != null) {
             postInvalidateOnAnimation();
@@ -1620,7 +1677,7 @@ public final class KeyboardView extends View {
 
     /** The size of a key's letter (or its emoji), on a key this tall. */
     private float letterSize(Key k, float h) {
-        return Math.min((k.scrolls ? 21f : LETTERS[sizeStep] * (arabic(k.text) ? arabicSize : 1f)) * d, h * (k.scrolls ? 0.72f : 0.68f));
+        return Math.min((k.scrolls ? 21f : LETTER * (arabic(k.text) ? arabicSize : 1f)) * d, h * (k.scrolls ? 0.72f : 0.68f));
     }
 
     /** Where the ink of a letter is on its key, from the key's top (0) to its foot (1): for the tests. */
@@ -1674,6 +1731,54 @@ public final class KeyboardView extends View {
             fill(0x3DFFFFFF);
             c.drawRoundRect(tmp, 2 * d, 2 * d, paint);
         }
+    }
+
+    /** Its size is being changed: a bracket at each corner, a bar on each edge, and how large it is. */
+    private void drawCorners(Canvas c) {
+        float r = skin.corner(20) * d;
+        float out = 3f * density;
+        tmp.set(panel);
+        tmp.inset(-out, -out);
+        ring.setShader(over(bothColours, tmp));
+        ring.setAlpha(255);
+        ring.setStrokeWidth(3.2f * density);
+        ring.setStrokeCap(Paint.Cap.ROUND);
+        float arm = Math.min(30f * density, panel.height() * 0.2f);
+        float bend = r + out;
+        int saved = c.save();
+        // The rim shows at the corners and in the middle of each edge
+        corners.rewind();
+        corners.addRect(tmp.left - out, tmp.top - out, tmp.left + arm, tmp.top + arm, Path.Direction.CW);
+        corners.addRect(tmp.right - arm, tmp.top - out, tmp.right + out, tmp.top + arm, Path.Direction.CW);
+        corners.addRect(tmp.left - out, tmp.bottom - arm, tmp.left + arm, tmp.bottom + out, Path.Direction.CW);
+        corners.addRect(tmp.right - arm, tmp.bottom - arm, tmp.right + out, tmp.bottom + out, Path.Direction.CW);
+        float half = arm * 0.55f;
+        corners.addRect(tmp.centerX() - half, tmp.top - out, tmp.centerX() + half, tmp.top + out, Path.Direction.CW);
+        corners.addRect(tmp.centerX() - half, tmp.bottom - out, tmp.centerX() + half, tmp.bottom + out, Path.Direction.CW);
+        corners.addRect(tmp.left - out, tmp.centerY() - half, tmp.left + out, tmp.centerY() + half, Path.Direction.CW);
+        corners.addRect(tmp.right - out, tmp.centerY() - half, tmp.right + out, tmp.centerY() + half, Path.Direction.CW);
+        c.clipPath(corners);
+        c.drawRoundRect(tmp, bend, bend, ring);
+        c.restoreToCount(saved);
+        ring.setStrokeCap(Paint.Cap.BUTT);
+
+        String says = getContext().getString(R.string.pocket_kb_sizing,
+                Math.round(100f * panelW / Math.max(1f, screenWidth())),
+                Math.round(100f * panelH / (screenDpH() * density)));
+        if (sizingHint != null) {
+            says = says + "  \u00b7  " + sizingHint;
+        }
+        text.setTypeface(PocketFonts.semibold());
+        text.setTextSize(13f * density);
+        float w = text.measureText(says) + 28f * density;
+        float h = 30f * density;
+        tmp.set(panel.centerX() - w / 2f, panel.centerY() - h / 2f, panel.centerX() + w / 2f, panel.centerY() + h / 2f);
+        fill(0xF0101014);
+        c.drawRoundRect(tmp, h / 2f, h / 2f, paint);
+        outline(0x4DFFFFFF, 1f);
+        c.drawRoundRect(tmp, h / 2f, h / 2f, paint);
+        text.setColor(WHITE);
+        c.drawText(says, tmp.centerX(), middle(tmp.centerY(), text), text);
     }
 
     /** How far a key of a new page has come in (0..1): nearest to where it began, first. */
@@ -2068,9 +2173,15 @@ public final class KeyboardView extends View {
 
         // The button beside it, when there's room for both
         String button = buttonOf(k);
+        boolean globe = true;
         if (button != null) {
             float bw = badgeWidth(button);
             float gap = 5 * d;
+            if (k.type == LANGUAGE && own + gap + bw > w - 9 * d) {
+                // (the globe makes room: the letters say it too)
+                globe = false;
+                own = letters;
+            }
             if (k.type == SPACE) {
                 if (own / 2f + gap + bw + 7 * d < w / 2f) {
                     drawBadge(c, button, w - bw - 7 * d, cy, bw, faded);
@@ -2109,7 +2220,9 @@ public final class KeyboardView extends View {
                 icons.clipboard(c, cx, cy, glyph, ink);
                 break;
             case LANGUAGE:
-                icons.globe(c, cx - own / 2f + glyph * 0.45f, cy, glyph * 0.9f, ink);
+                if (globe) {
+                    icons.globe(c, cx - own / 2f + glyph * 0.45f, cy, glyph * 0.9f, ink);
+                }
                 text.setTypeface(PocketFonts.semibold());
                 text.setTextSize(11f * d);
                 text.setColor(ink);
@@ -2249,7 +2362,7 @@ public final class KeyboardView extends View {
                 {"L1 R1", ctx.getString(R.string.pocket_kb_h_cursor)},
                 {"B", ctx.getString(R.string.pocket_kb_h_close)},
                 {"A", ctx.getString(R.string.pocket_kb_h_hold)},
-                {"R3", ctx.getString(R.string.pocket_kb_h_home)},
+                {"R3", ctx.getString(R.string.pocket_kb_h_size)},
         };
         small.setTextSize(11f * d);
         small.setTextAlign(Paint.Align.LEFT);

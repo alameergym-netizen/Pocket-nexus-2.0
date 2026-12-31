@@ -104,7 +104,12 @@ public final class DockMode {
 
     /** Room at the screen's edges for TVs that crop the picture (in dp; 0 handheld). */
     public static int safeMarginDp(Context c) {
-        return isDocked(c) ? PocketPrefs.prefs(c).getInt(KEY_SAFE, 24) : 0;
+        return isDocked(c) ? safeAreaDp(c) : 0;
+    }
+
+    /** That room, whether it is docked now or not. */
+    public static int safeAreaDp(Context c) {
+        return PocketPrefs.prefs(c).getInt(KEY_SAFE, 24);
     }
 
     public static void addListener(Listener l) {

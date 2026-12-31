@@ -86,13 +86,90 @@ public class KeyboardViewTest {
     }
 
     @Test
-    public void theLettersAreAsLargeAsHalfTheScreenAllows() {
+    public void theKeysHaveANaturalShape() {
         float d = app.getResources().getDisplayMetrics().density;
-        RectF panel = v.panelRect();
         float screen = app.getResources().getDisplayMetrics().heightPixels;
-        assertTrue("it takes " + panel.height() / screen, panel.height() < screen * 0.49f);
-        assertTrue("a letter is " + v.selected().r.height() / d + " dp tall", v.selected().r.height() >= 28 * d);
-        assertTrue("and " + v.selected().r.width() / d + " wide", v.selected().r.width() >= 40 * d);
+        for (int tv = 0; tv < 2; tv++) {
+            for (int size = KeyboardPlace.SMALL; size <= KeyboardPlace.LARGE; size++) {
+                for (String language : new String[]{"en", "ar"}) {
+                    KeyboardPlace place = new KeyboardPlace(tv == 1, 24f);
+                    place.size(size);
+                    v.setLanguage(language);
+                    v.usePlace(place);
+                    lay();
+                    String what = (tv == 1 ? "TV " : "") + size + " " + language;
+                    RectF key = v.letters().get(4).r;
+                    float shape = key.width() / key.height();
+                    assertTrue(what + ": " + shape + " times as wide as tall", shape > 0.95f && shape < 1.4f);
+                    assertTrue(what + ": " + key.height() / d + " dp tall", key.height() >= 25 * d);
+                    assertTrue(what + " takes " + v.panelRect().height() / screen, v.panelRect().height() < screen * 0.6f);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void itsEdgesAreDraggedToAnySize() {
+        float d = app.getResources().getDisplayMetrics().density;
+        RectF was = v.panelRect();
+        v.dragEdges(KeyboardPlace.LEFT | KeyboardPlace.TOP, -40 * d, -30 * d);
+        RectF now = v.panelRect();
+        assertEquals("the side across stays", was.right, now.right, 1f);
+        assertEquals("and the foot", was.bottom, now.bottom, 1f);
+        assertEquals(was.left - 40 * d, now.left, 1f);
+        assertEquals(was.top - 30 * d, now.top, 1f);
+        v.dragEdges(KeyboardPlace.RIGHT, 100000, 0);
+        lay();
+        now = v.panelRect();
+        assertTrue("on the screen: " + now, now.right <= app.getResources().getDisplayMetrics().widthPixels);
+        for (KeyboardView.Key k : v.letters()) {
+            assertTrue("every key is on the panel", k.r.left >= 0 && k.r.width() > 10 * d && k.r.height() > 10 * d
+                    && k.r.bottom <= now.height());
+        }
+        v.dragEdges(KeyboardPlace.LEFT | KeyboardPlace.BOTTOM, 100000, -100000);
+        now = v.panelRect();
+        assertTrue("never too small to read: " + now, now.width() >= 295 * d && now.height() >= 139 * d);
+    }
+
+    @Test
+    public void aTvKeepsASizeOfItsOwn() {
+        android.content.SharedPreferences p = PocketKeyboardService.prefs(app);
+        KeyboardPlace tv = KeyboardPlace.read(p, true, 24f);
+        tv.drag(KeyboardPlace.TOP, 0, -50, 711, 400);
+        android.content.SharedPreferences.Editor e = p.edit();
+        tv.save(e);
+        e.commit();
+        assertEquals(KeyboardPlace.OWN, KeyboardPlace.read(p, true, 24f).size());
+        assertEquals("the handheld's stays", KeyboardPlace.MEDIUM, KeyboardPlace.read(p, false, 24f).size());
+        assertEquals(tv.height(711, 400), KeyboardPlace.read(p, true, 24f).height(711, 400), 0.01f);
+        KeyboardPlace again = KeyboardPlace.read(p, true, 24f);
+        again.reset();
+        e = p.edit();
+        again.save(e);
+        e.commit();
+        assertEquals(KeyboardPlace.MEDIUM, KeyboardPlace.read(p, true, 24f).size());
+        com.limelight.pocket.DockMode.setMode(app, com.limelight.pocket.DockMode.DOCKED);
+        assertTrue("docked, the TV's counts", KeyboardPlace.now(app).tv);
+        com.limelight.pocket.DockMode.setMode(app, com.limelight.pocket.DockMode.HANDHELD);
+        assertFalse(KeyboardPlace.now(app).tv);
+        com.limelight.pocket.DockMode.setMode(app, com.limelight.pocket.DockMode.AUTO);
+    }
+
+    @Test
+    public void onAPhoneHeldUprightItStillFits() {
+        KeyboardPlace place = new KeyboardPlace(false, 0f);
+        assertTrue(place.width(360, 800) <= 348f);
+        assertTrue("a TV with more room gets more of it", place.width(1280, 720) > 800f);
+    }
+
+    @Test
+    public void aFingerFindsTheEdges() {
+        RectF p = new RectF(100, 200, 600, 400);
+        assertEquals(KeyboardPlace.LEFT | KeyboardPlace.TOP, KeyboardSizeActivity.edgesAt(p, 95, 195, 30, 22));
+        assertEquals(KeyboardPlace.RIGHT, KeyboardSizeActivity.edgesAt(p, 610, 300, 30, 22));
+        assertEquals(KeyboardPlace.BOTTOM, KeyboardSizeActivity.edgesAt(p, 350, 390, 30, 22));
+        assertEquals("inside, it is moved", 0, KeyboardSizeActivity.edgesAt(p, 350, 300, 30, 22));
+        assertEquals("far away, nothing", 0, KeyboardSizeActivity.edgesAt(p, 350, 100, 30, 22));
     }
 
     @Test
