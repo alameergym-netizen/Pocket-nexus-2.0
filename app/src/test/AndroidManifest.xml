@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The tests' manifest is merged on its own: the same libraries for a later Android as in the
+         app's (see there), or the tests don't build -->
+    <uses-sdk tools:overrideLibrary="com.limelight.framegen, rikka.shizuku.api, rikka.shizuku.provider, rikka.shizuku.aidl, rikka.shizuku.shared" />
+</manifest>
