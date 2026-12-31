@@ -27,6 +27,8 @@ import com.limelight.BuildConfig;
 import com.limelight.KeyboardAccessibilityService;
 import com.limelight.ProfilesActivity;
 import com.limelight.R;
+import com.limelight.pocket.mouse.AndroidMouseService;
+import com.limelight.pocket.mouse.MouseShortcut;
 import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
@@ -1464,6 +1466,78 @@ public class QuickSettingsActivity extends ConsoleActivity {
 
     // ---- Keys and mouse ---------------------------------------------------------------------
 
+    /** This screen, open where the mouse for Android is set up. */
+    public static Intent mousePage(Context context) {
+        return new Intent(context, QuickSettingsActivity.class).putExtra("tab", TAB_KEYS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    }
+
+    /** The stick as a mouse in Android itself: allowing it, switching it, its shortcut and speed. */
+    private void addAndroidMouseRows() {
+        addHeader(R.string.pocket_am_header, "POINTER");
+        addAction(getString(R.string.pocket_am_allow), getString(R.string.pocket_am_allow_sub),
+                () -> getString(AndroidMouseService.allowed(this) ? R.string.pocket_service_on : R.string.pocket_service_off),
+                this::askForMouse);
+        addToggle(getString(R.string.pocket_am_now), getString(R.string.pocket_am_now_sub),
+                AndroidMouseService::isOn,
+                on -> {
+                    if (on != AndroidMouseService.isOn() && !AndroidMouseService.toggle()) {
+                        askForMouse();
+                    }
+                });
+        addChoice(getString(R.string.pocket_am_shortcut), getString(R.string.pocket_am_shortcut_sub),
+                new String[]{getString(R.string.pocket_off), getString(R.string.pocket_am_sticks),
+                        getString(R.string.pocket_am_start), getString(R.string.pocket_am_select)},
+                () -> prefs().getInt(AndroidMouseService.KEY_SHORTCUT, MouseShortcut.STICKS),
+                index -> {
+                    prefs().edit().putInt(AndroidMouseService.KEY_SHORTCUT, index).apply();
+                    AndroidMouseService.settingsChanged();
+                }, null);
+        final String[] speeds = new String[AndroidMouseService.SPEEDS.length];
+        for (int i = 0; i < speeds.length; i++) {
+            speeds[i] = AndroidMouseService.SPEEDS[i] + "%";
+        }
+        addChoice(getString(R.string.pocket_am_speed), getString(R.string.pocket_am_speed_sub), speeds,
+                () -> {
+                    int now = prefs().getInt(AndroidMouseService.KEY_SPEED, 100);
+                    for (int i = 0; i < AndroidMouseService.SPEEDS.length; i++) {
+                        if (AndroidMouseService.SPEEDS[i] >= now) {
+                            return i;
+                        }
+                    }
+                    return AndroidMouseService.SPEEDS.length - 1;
+                },
+                index -> {
+                    prefs().edit().putInt(AndroidMouseService.KEY_SPEED, AndroidMouseService.SPEEDS[index]).apply();
+                    AndroidMouseService.settingsChanged();
+                }, null);
+        addChoice(getString(R.string.pocket_am_size), null,
+                new String[]{getString(R.string.pocket_kb_size_small), getString(R.string.pocket_kb_size_medium),
+                        getString(R.string.pocket_kb_size_large)},
+                () -> prefs().getInt(AndroidMouseService.KEY_SIZE, 1),
+                index -> {
+                    prefs().edit().putInt(AndroidMouseService.KEY_SIZE, index).apply();
+                    AndroidMouseService.settingsChanged();
+                }, null);
+        addAction(getString(R.string.pocket_am_home), getString(R.string.pocket_am_home_sub), null, () ->
+                Toast.makeText(this, HomeShortcut.addMouse(this) ? R.string.pocket_home_shortcut_asked
+                        : R.string.pocket_home_shortcut_unsupported, Toast.LENGTH_LONG).show());
+    }
+
+    private void askForMouse() {
+        com.limelight.pocket.ConsoleActivity.showImmersive(new AlertDialog.Builder(this)
+                .setTitle(R.string.pocket_am_title)
+                .setMessage(R.string.pocket_am_message)
+                .setPositiveButton(R.string.pocket_a11y_open, (d, w) -> {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                    } catch (RuntimeException ignored) {
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .create());
+    }
+
     /** Typing, the mouse, and keys pressed together. */
     private void buildKeysTab() {
         addHeader(R.string.pocket_header_keyboard, "KEYBOARD");
@@ -1493,6 +1567,10 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 index -> prefs().edit().putInt(PreferenceConfiguration.MOUSE_EMULATION_SPEED_STRING,
                         MOUSE_SPEEDS[index]).apply(), null);
         showWhen(mouseRow, () -> prefs().getBoolean("checkbox_mouse_emulation", true));
+
+        if (AndroidMouseService.supported()) {
+            addAndroidMouseRows();
+        }
 
         addHeader(R.string.pocket_cat_combos, "ALT_TAB");
         beginFold(getString(R.string.pocket_header_macros), "RECORD");

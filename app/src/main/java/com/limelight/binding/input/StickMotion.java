@@ -7,6 +7,10 @@ package com.limelight.binding.input;
  * diagonal movement never steps either. Plain arithmetic, so the tests can check it.
  */
 public final class StickMotion {
+    /** A small dead zone, so a stick at rest never makes the pointer creep. */
+    static final float DEADZONE = 0.08f;
+    /** Pushed this far, the stick is held all the way over (few sticks quite reach 1). */
+    static final float EDGE = 0.95f;
     /** How closely the speed follows the stick (seconds to get most of the way there). */
     static final float EASE_S = 0.008f;
     /** Held all the way over this long, it starts to pick up speed... */
@@ -26,6 +30,28 @@ public final class StickMotion {
     private float vy;
     private float restX;
     private float restY;
+
+    /** How far the stick is pushed (0..1, its length), as a share of full speed (0..1). */
+    public static float share(float length) {
+        if (length <= DEADZONE) {
+            return 0f;
+        }
+        float t = Math.min(1f, (length - DEADZONE) / (1f - DEADZONE));
+        // Mostly a square, for precision near the centre, with a little straight part so the
+        // first push already moves
+        return 0.2f * t + 0.8f * t * t;
+    }
+
+    /** Aims it by where a stick is (-1..1 each way); full: the speed with it all the way over. */
+    public void steer(float x, float y, float full, boolean runs) {
+        float length = (float) Math.sqrt(x * x + y * y);
+        float share = share(length);
+        if (share <= 0f) {
+            aim(0f, 0f, false);
+            return;
+        }
+        aim(x / length * share * full, y / length * share * full, runs && length >= EDGE);
+    }
 
     /** The speed the stick asks for (pixels a second); edge: it is held all the way over. */
     public void aim(float x, float y, boolean edge) {

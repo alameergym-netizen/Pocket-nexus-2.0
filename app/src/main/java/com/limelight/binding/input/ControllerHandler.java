@@ -1981,19 +1981,11 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
     /** Scrolling with the stick fully pushed: high-resolution units a second (120 = one notch). */
     static final float MOUSE_FULL_SCROLL = 1440f;
     /** A small dead zone of its own, so a resting stick never makes the cursor creep. */
-    static final float MOUSE_STICK_DEADZONE = 0.08f;
-    /** Pushed this far, the stick is held all the way over (few sticks quite reach 1). */
-    static final float MOUSE_STICK_EDGE = 0.95f;
+    static final float MOUSE_STICK_DEADZONE = StickMotion.DEADZONE;
 
     /** How far the stick is pushed (0..1, its length), as a share of full speed (0..1). */
     static float mouseStickCurve(float length) {
-        if (length <= MOUSE_STICK_DEADZONE) {
-            return 0f;
-        }
-        float t = Math.min(1f, (length - MOUSE_STICK_DEADZONE) / (1f - MOUSE_STICK_DEADZONE));
-        // Mostly a square, for precision near the centre, with a little straight part so the
-        // first push already moves
-        return 0.2f * t + 0.8f * t * t;
+        return StickMotion.share(length);
     }
 
     /** Cursor speed (PC pixels a second) at full stick, for a speed setting in percent. */
@@ -3319,7 +3311,7 @@ public class ControllerHandler implements InputManager.InputDeviceListener, UsbD
                 push(move, rx, ry, full);
             }
             // Up on the stick is up on the screen (screen y grows downwards)
-            stickMouse.aim(move[0], -move[1], move[2] >= MOUSE_STICK_EDGE && !mouseEmulationXDown,
+            stickMouse.aim(move[0], -move[1], move[2] >= StickMotion.EDGE && !mouseEmulationXDown,
                     wheel[0], wheel[1]);
         }
 

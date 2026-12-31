@@ -329,6 +329,44 @@
 
 
 
+        <!-- Pocket Nexus: a mouse for Android itself, moved with the stick. A service of its own: Android
+             passes every touch and button through one that can tap, so only who wants the mouse has it -->
+        <service
+            android:name=".pocket.mouse.AndroidMouseService"
+            android:enabled="@bool/pocket_has_mouse"
+            android:exported="false"
+            android:label="@string/pocket_am_service"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/android_mouse_service" />
+        </service>
+        <service
+            android:name=".pocket.mouse.MouseTile"
+            android:enabled="@bool/pocket_has_mouse"
+            android:exported="true"
+            android:icon="@drawable/ic_pocket_mouse"
+            android:label="@string/pocket_am_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="true" />
+        </service>
+        <!-- What the mouse's icon on the home screen opens: it switches it and is gone -->
+        <activity
+            android:name=".pocket.mouse.MouseToggleActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Pocket Nexus: the radial menu and Quick Resume over any game (a task of its own, so
              closing it shows the game again, not Pocket Nexus) -->
 

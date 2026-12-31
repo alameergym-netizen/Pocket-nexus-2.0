@@ -201,7 +201,7 @@
     <string name="pocket_hotkey_reserved">That button is needed for menus. Pick another one.</string>
 
     <string name="pocket_a11y_title">Allow Pocket Nexus\'s buttons</string>
-    <string name="pocket_a11y_message">Android only gives an app the Back and Home/Guide buttons while another app is in front through an accessibility service. In the next screen, turn on \"Pocket Nexus: buttons in every game\".\n\nIt sees only those buttons and which app is in front (to leave Pocket Nexus\'s own screens alone). While streaming it also passes Home and keyboard shortcuts to your PC.</string>
+    <string name="pocket_a11y_message">Android gives an app the Home/Guide button only through an accessibility service. In the next screen, turn on \"Pocket Nexus: Home button in the stream\".\n\nIt works only while a stream is on the screen, and passes Home and a keyboard\'s own shortcuts to your PC. Everywhere else it does nothing.</string>
     <string name="pocket_a11y_open">Open settings</string>
 
     <!-- In-stream quick menu -->
@@ -1531,4 +1531,33 @@
     <string name="pocket_menu_shortcuts">Shortcuts</string>
     <string name="pocket_menu_all_games">All the games</string>
     <string name="pocket_button_test_none">What you press is listed here</string>
+    <string name="pocket_am_service">Pocket Nexus: mouse for Android</string>
+    <string name="pocket_am_service_summary">Moves a pointer with the left stick, in every app</string>
+    <string name="pocket_am_service_text">A mouse for Android itself: the left stick moves a pointer over any app, and A taps where it stands. For that it has to touch the screen for you and see which buttons you press. It reads no text and nothing that is on the screen.\n\nWhile it is allowed here, Android passes every touch and button through its own filter first, which adds a very small delay everywhere. Turn it off here when you don\'t use the mouse.</string>
+    <string name="pocket_am_header">Mouse for Android</string>
+    <string name="pocket_am_allow">Allow the mouse</string>
+    <string name="pocket_am_allow_sub">Android lets an app tap the screen for you only through this service</string>
+    <string name="pocket_am_title">Allow the mouse for Android</string>
+    <string name="pocket_am_message">In the next screen, find \"Pocket Nexus: mouse for Android\" and turn it on.\n\nIf Android calls it a restricted setting: open the app\'s info page, press the three dots at the top, choose \"Allow restricted settings\", and come back here.\n\nIt taps where you point and sees which buttons you press; it reads nothing on the screen. While it is allowed, Android passes every touch and button through its own filter first: a very small delay, everywhere.</string>
+    <string name="pocket_am_now">Mouse on the screen</string>
+    <string name="pocket_am_now_sub">Left stick moves it, A taps, A held and moved drags, X is a long press, B goes back, Y opens the keyboard, the right stick scrolls</string>
+    <string name="pocket_am_shortcut">Its shortcut</string>
+    <string name="pocket_am_shortcut_sub">Held for a moment in any app, it switches the mouse on and off. In a stream the PC has a mouse of its own: hold START there</string>
+    <string name="pocket_am_sticks">L3 + R3</string>
+    <string name="pocket_am_start">Hold START</string>
+    <string name="pocket_am_select">Hold SELECT</string>
+    <string name="pocket_am_speed">Pointer speed</string>
+    <string name="pocket_am_speed_sub">Hold L2 to go slowly and precisely, R2 to go twice as fast</string>
+    <string name="pocket_am_size">Pointer size</string>
+    <string name="pocket_am_home">Add it to the home screen</string>
+    <string name="pocket_am_home_sub">An icon that switches the mouse on and off. Android\'s quick panel has a tile for it too</string>
+    <string name="pocket_am_tile">Mouse</string>
+    <string name="pocket_am_hint_tap">Tap, drag</string>
+    <string name="pocket_am_hint_hold">Hold</string>
+    <string name="pocket_am_hint_back">Back</string>
+    <string name="pocket_am_hint_keyboard">Keyboard</string>
+    <string name="pocket_am_hint_scroll">Scroll</string>
+    <string name="pocket_am_hint_slow">Slower</string>
+    <string name="pocket_am_hint_off">Off</string>
+    <string name="pocket_am_other_keyboard">Tap a text field and its keyboard opens by itself</string>
 </resources>

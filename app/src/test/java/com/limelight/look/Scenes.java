@@ -51,6 +51,9 @@ import com.limelight.pocket.QuickSettingsActivity;
 import com.limelight.pocket.RadialEditorActivity;
 import com.limelight.pocket.ThemesActivity;
 import com.limelight.pocket.keyboard.KeyboardView;
+import com.limelight.pocket.mouse.AndroidMouseService;
+import com.limelight.pocket.mouse.MouseLayer;
+import com.limelight.pocket.mouse.MouseShortcut;
 import com.limelight.pocket.pclib.PcGame;
 import com.limelight.pocket.pclib.PcLibrary;
 import com.limelight.pocket.pclib.PcLibraryActivity;
@@ -280,6 +283,7 @@ public final class Scenes {
         s.add(new Scene("radial", false, 500, Scenes::radial));
         s.add(new Scene("keyboard", false, 400, kit -> keyboard(kit, "en")));
         s.add(new Scene("keyboard_arabic", false, 400, kit -> keyboard(kit, "ar")));
+        s.add(new Scene("android_mouse", false, 400, Scenes::androidMouse));
         s.add(new Scene("notice", false, 400, Scenes::notices));
         s.add(new Scene("connecting", true, 1500, Scenes::connecting));
         s.add(new Scene("resume", false, 300, Scenes::resume));
@@ -595,6 +599,23 @@ public final class Scenes {
         keys.setLanguage(language);
         keys.setEnterLabel("Search");
         keys.setPreview("ar".equals(language) ? "\u0645\u0631\u062d\u0628" : "neon har", "", true);
+        return a.getWindow();
+    }
+
+    /** The mouse over another app: half of it light, half dark. */
+    private static Window androidMouse(Kit kit) {
+        Stage a = kit.start(Stage.class, null);
+        View page = new View(a);
+        page.setBackgroundColor(0xFFF4F4F6);
+        FrameLayout.LayoutParams right = full();
+        right.setMarginStart(a.room.getWidth() / 2);
+        a.room.addView(page, right);
+        MouseLayer mouse = new MouseLayer(a, null);
+        a.room.addView(mouse, full());
+        kit.run(32);
+        mouse.hint(600000, AndroidMouseService.hints(a, MouseShortcut.STICKS));
+        mouse.pointer.setSize(1.1f);
+        mouse.pointer.place(a.room.getWidth() / 2f - 20, a.room.getHeight() * 0.4f);
         return a.getWindow();
     }
 

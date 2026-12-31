@@ -167,6 +167,10 @@ public final class PocketIcons {
                 rect(c, p, 6.5f, 3f, 17.5f, 21f, 5.5f, false);
                 c.drawLine(12f, 3f, 12f, 9f, stroke(p));
                 break;
+            case "POINTER":
+                poly(c, p, true, false, new float[]{6.5f, 3f, 6.5f, 18.6f, 10.2f, 15.4f, 12.8f, 21.2f, 15.6f, 20f,
+                        13.1f, 14.4f, 18f, 14.4f});
+                break;
             case "ANDROID_HOME":
                 poly(c, p, false, false, new float[]{3.5f, 11f, 12f, 3.8f, 20.5f, 11f});
                 poly(c, p, false, false, new float[]{6f, 9f, 6f, 20f, 18f, 20f, 18f, 9f});
@@ -597,6 +601,7 @@ public final class PocketIcons {
             case "TOUCH_KEYBOARD":
             case "GYRO":
             case "MOUSE":
+            case "POINTER":
             case "ANDROID_HOME":
             case "DISCONNECT":
             case "QUIT":

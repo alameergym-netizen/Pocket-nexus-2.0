@@ -2119,6 +2119,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         sceneForeground = true;
         // Home reaches the stream only while it is in front: no key delay in other apps
         KeyboardAccessibilityService.setStreamInFront(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            com.limelight.pocket.mouse.AndroidMouseService.setStreamInFront(true);
+        }
         if (connected) startDisplayScene();
     }
 
@@ -2130,6 +2133,9 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         }
         sceneForeground = false;
         KeyboardAccessibilityService.setStreamInFront(false);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            com.limelight.pocket.mouse.AndroidMouseService.setStreamInFront(false);
+        }
         stopDisplayScene();
         finishBenchmark(false);
         // The frame you leave on: the PC's card on Streaming shows it (where you left off)

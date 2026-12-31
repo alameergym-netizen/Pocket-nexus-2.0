@@ -95,6 +95,31 @@ public final class HomeShortcut {
         }
     }
 
+    /** The Android mouse as an icon: a tap switches it on, another one off. */
+    public static boolean addMouse(Activity a) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return false;
+        }
+        try {
+            ShortcutManager sm = a.getSystemService(ShortcutManager.class);
+            if (sm == null || !sm.isRequestPinShortcutSupported()) {
+                return false;
+            }
+            android.content.Intent i = new android.content.Intent(a, com.limelight.pocket.mouse.MouseToggleActivity.class);
+            i.setAction(android.content.Intent.ACTION_VIEW);
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            ShortcutInfo info = new ShortcutInfo.Builder(a, "android-mouse")
+                    .setIntent(i)
+                    .setShortLabel(a.getString(R.string.pocket_am_tile))
+                    .setLongLabel(a.getString(R.string.pocket_am_header))
+                    .setIcon(Icon.createWithAdaptiveBitmap(com.limelight.pocket.mouse.PointerView.icon(a, 432)))
+                    .build();
+            return sm.requestPinShortcut(info, null);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** A square from the middle of the art (a cover's upper part, where its title is). */
     static Bitmap square(Bitmap src, int size) {
         try {

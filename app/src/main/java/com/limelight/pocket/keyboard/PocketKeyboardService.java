@@ -59,7 +59,44 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         return SIZES[Math.max(0, Math.min(SIZES.length - 1, i))];
     }
 
-    /** True when the keyboard is on in Android's settings (it can be picked). */
+    /** Asks it to show itself for the text field that is chosen now (the Android mouse's Y). */
+    public static final String ACTION_SHOW = "com.limelight.pocket.keyboard.SHOW";
+    /** It says so when it comes up and when it goes away. */
+    public static final String ACTION_STATE = "com.limelight.pocket.keyboard.STATE";
+    public static final String EXTRA_SHOWN = "shown";
+
+    private final android.content.BroadcastReceiver asked = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, android.content.Intent intent) {
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                requestShowSelf(0);
+            }
+        }
+    };
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        androidx.core.content.ContextCompat.registerReceiver(this, asked, new android.content.IntentFilter(ACTION_SHOW),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    @Override
+    public void onDestroy() {
+        tell(false);
+        try {
+            unregisterReceiver(asked);
+        } catch (RuntimeException ignored) {
+        }
+        super.onDestroy();
+    }
+
+    /** The Android mouse leaves the sticks and buttons to it while it is up. */
+    private void tell(boolean shown) {
+        sendBroadcast(new android.content.Intent(ACTION_STATE).setPackage(getPackageName())
+                .putExtra(EXTRA_SHOWN, shown).addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND));
+    }
+
     /** The controller keyboard is the keyboard Android opens now (not just switched on). */
     public static boolean current(Context c) {
         try {
@@ -71,6 +108,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
     }
 
+    /** True when the keyboard is on in Android's settings (it can be picked). */
     public static boolean enabled(Context c) {
         try {
             InputMethodManager imm = (InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -237,10 +275,17 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        tell(true);
         edgeToEdge();
         if (view != null) {
             view.animateIn();
         }
+    }
+
+    @Override
+    public void onWindowHidden() {
+        super.onWindowHidden();
+        tell(false);
     }
 
     /**
