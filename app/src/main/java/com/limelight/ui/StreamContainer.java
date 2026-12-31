@@ -223,6 +223,8 @@ public class StreamContainer extends FrameLayout implements SurfaceHolder.Callba
 
     @Override
     public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+        // Our own keyboard: this goes to a PC, and can't be read back
+        outAttrs.privateImeOptions = com.limelight.pocket.keyboard.PocketKeyboardService.STREAM_FIELD;
         if (!commitTextEnabled) {
             return super.onCreateInputConnection(outAttrs);
         }

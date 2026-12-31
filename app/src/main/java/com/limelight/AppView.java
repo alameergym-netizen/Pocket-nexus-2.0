@@ -1374,8 +1374,12 @@ public class AppView extends ConsoleActivity implements CarouselAdapter.Listener
             return false;
         }
         com.limelight.pocket.PocketSounds.play(this, com.limelight.pocket.PocketSounds.OPEN);
-        com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_pclib_search_title),
-                getString(R.string.pocket_lib_search_help), pocketLastSearch, getString(R.string.pocket_pclib_search_hint),
+        List<String> known = new ArrayList<>();
+        for (int i = 0; i < appGridAdapter.getCount(); i++) {
+            known.add(((AppObject) appGridAdapter.getItem(i)).app.getAppName());
+        }
+        com.limelight.pocket.ui.TextPrompt.search(this, getString(R.string.pocket_pclib_search_title),
+                getString(R.string.pocket_lib_search_help), pocketLastSearch, getString(R.string.pocket_pclib_search_hint), known,
                 text -> {
                     String q = text != null ? text.trim() : "";
                     if (q.isEmpty() || appGridAdapter == null) {

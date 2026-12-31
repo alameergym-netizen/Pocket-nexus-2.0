@@ -1282,6 +1282,20 @@ public class QuickSettingsActivity extends ConsoleActivity {
                         "ar".equals(java.util.Locale.getDefault().getLanguage()) ? "ar" : "en")) ? 1 : 0,
                 index -> prefs().edit().putString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
                         index == 1 ? "ar" : "en").apply(), null);
+        addChoice(getString(R.string.pocket_kb_suggest), getString(R.string.pocket_kb_suggest_sub),
+                new String[]{getString(R.string.pocket_kb_suggest_off), getString(R.string.pocket_kb_suggest_on),
+                        getString(R.string.pocket_kb_suggest_learn)},
+                () -> Math.max(0, Math.min(2, prefs().getInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SUGGEST,
+                        com.limelight.pocket.keyboard.PocketKeyboardService.SUGGEST_LEARN))),
+                index -> prefs().edit().putInt(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_SUGGEST, index).apply(),
+                null);
+        addAction(getString(R.string.pocket_kb_forget), getString(R.string.pocket_kb_forget_sub), null, () -> {
+            com.limelight.pocket.keyboard.PocketKeyboardService.forgetWords(this);
+            Toast.makeText(this, R.string.pocket_kb_forget_done, Toast.LENGTH_SHORT).show();
+        });
+        addToggle(getString(R.string.pocket_kb_clips), getString(R.string.pocket_kb_clips_sub),
+                () -> prefs().getBoolean(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_CLIPS, true),
+                on -> prefs().edit().putBoolean(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_CLIPS, on).apply());
         addChoice(getString(R.string.pocket_kb_size), null,
                 new String[]{getString(R.string.pocket_kb_size_small), getString(R.string.pocket_kb_size_medium),
                         getString(R.string.pocket_kb_size_large)},
@@ -2477,6 +2491,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_set_deadzone, "GUIDE", R.string.pocket_set_mouse, "MOUSE",
                     R.string.pocket_set_mouse_speed, "SPEED", R.string.pocket_kb_turn_on, "KEYBOARD",
                     R.string.pocket_kb_use, "TOUCH_KEYBOARD", R.string.pocket_kb_language, "GLOBE",
+                    R.string.pocket_kb_suggest, "SPARKLE", R.string.pocket_kb_forget, "TRASH",
+                    R.string.pocket_kb_clips, "LAYERS",
                     R.string.pocket_kb_size, "EXPAND", R.string.pocket_kb_position, "SLIDERS",
                     R.string.pocket_set_button_test, "GAMEPAD", R.string.pocket_set_feedback, "INFO",
                     R.string.pocket_set_guide_help, "GUIDE", R.string.pocket_set_buttons_reset, "TRASH",

@@ -2112,6 +2112,35 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         streamContainer.onDestroy();
     }
 
+    /** Copy or Cut was picked on the controller keyboard: what the PC copied comes over (once it has). */
+    private final android.content.BroadcastReceiver pcCopied = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (connected) {
+                getClipboard(350);
+            }
+        }
+    };
+    private boolean hearsCopies;
+
+    private void hearCopies(boolean on) {
+        if (on == hearsCopies) {
+            return;
+        }
+        hearsCopies = on;
+        try {
+            if (on) {
+                androidx.core.content.ContextCompat.registerReceiver(this, pcCopied,
+                        new IntentFilter(com.limelight.pocket.keyboard.PocketKeyboardService.ACTION_PC_COPIED),
+                        androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+            }
+            else {
+                unregisterReceiver(pcCopied);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -2122,6 +2151,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             com.limelight.pocket.mouse.AndroidMouseService.setStreamInFront(true);
         }
+        hearCopies(true);
         if (connected) startDisplayScene();
     }
 
@@ -2136,6 +2166,7 @@ public class Game extends AppCompatActivity implements SurfaceHolder.Callback,
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             com.limelight.pocket.mouse.AndroidMouseService.setStreamInFront(false);
         }
+        hearCopies(false);
         stopDisplayScene();
         finishBenchmark(false);
         // The frame you leave on: the PC's card on Streaming shows it (where you left off)

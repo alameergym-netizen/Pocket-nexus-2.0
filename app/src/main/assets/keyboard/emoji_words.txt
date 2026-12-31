@@ -1,0 +1,74 @@
+# Words and the emoji they bring up
+love loved lover حب بحبك احبك: ❤️ 😍
+heart قلب قلبي: ❤️
+lol lmao haha hahaha funny هههه ههههه هههههه لول: 😂
+laugh laughing ضحك: 😂
+happy سعيد مبسوط فرحان: 😊
+sad حزين زعلان: 😢
+cry crying بكي ببكي: 😭
+angry mad معصب غاضب: 😡
+cool كول: 😎
+ok okay اوكي تمام ماشي: 👌
+yes good nice great منيح كويس ممتاز: 👍
+no لا: 👎
+thanks thank please شكرا مشكور لوسمحت: 🙏
+hello hi hey bye مرحبا هلا باي السلام: 👋
+wow omg واو: 😮
+fire hot lit نار: 🔥
+game games gaming play لعبة العاب نلعب: 🎮
+win winner won فوز فزت بطل: 🏆
+party congratulations congrats مبروك حفلة: 🎉
+birthday ميلاد: 🎂
+cake كعك كيك: 🍰
+pizza بيتزا: 🍕
+burger برجر: 🍔
+coffee قهوة: ☕
+tea شاي: 🍵
+food eat hungry اكل جوعان: 🍽️
+sleep sleepy tired night نوم نعسان تعبان: 😴
+moon قمر: 🌙
+ramadan رمضان: 🌙
+sun sunny شمس: ☀️
+rain مطر: 🌧️
+snow ثلج: ❄️
+star نجمة: ⭐
+money cash فلوس مصاري: 💰
+phone جوال موبايل هاتف: 📱
+computer pc laptop كمبيوتر لابتوب: 💻
+music song اغنية موسيقى: 🎵
+movie film فيلم: 🎬
+photo picture camera صورة كاميرا: 📷
+car سيارة: 🚗
+plane flight travel طيارة سفر: ✈️
+home house بيت دار: 🏠
+work office شغل عمل دوام: 💼
+school study book مدرسة دراسة كتاب: 📚
+football soccer كرة: ⚽
+basketball سلة: 🏀
+strong gym power قوي رياضة: 💪
+think thinking فكر بفكر: 🤔
+idea فكرة: 💡
+time clock وقت ساعة: ⏰
+eyes look see شوف: 👀
+dead died killed موت: 💀
+ghost شبح: 👻
+king ملك: 👑
+queen ملكة: 👸
+baby طفل بيبي: 👶
+dog كلب: 🐶
+cat قطة بسة: 🐱
+lion اسد: 🦁
+rose flower وردة ورد: 🌹
+kiss بوسة: 😘
+hug حضن: 🤗
+sorry اسف: 😔
+scared خايف: 😨
+crazy مجنون: 🤪
+clap bravo برافو: 👏
+rocket fast سريع صاروخ: 🚀
+warning تحذير انتبه: ⚠️
+sick مريض: 🤒
+gift present هدية: 🎁
+palestine فلسطين: 🇵🇸
+jordan الاردن اردن: 🇯🇴
+saudi السعودية: 🇸🇦

@@ -100,7 +100,8 @@ public class LookShots {
 
     /** What only moves on while it is being drawn (its springs step with every frame). */
     private static final List<String> DRAWN_TO_MOVE = Arrays.asList("stream_menu", "radial", "keyboard",
-            "keyboard_arabic", "notice", "resume", "radial_editor", "button_test");
+            "keyboard_arabic", "keyboard_first", "keyboard_clips", "keyboard_emoji", "keyboard_held", "keyboard_symbols",
+            "notice", "resume", "radial_editor", "button_test");
 
     /** A few small frames, so it is where it comes to rest. */
     private static void settle(Scenes.Kit kit, View all) {

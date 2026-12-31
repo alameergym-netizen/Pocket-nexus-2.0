@@ -1092,8 +1092,12 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
     @Override
     protected boolean onButtonX() {
         PocketSounds.play(this, PocketSounds.OPEN);
-        com.limelight.pocket.ui.TextPrompt.show(this, getString(R.string.pocket_pclib_search_title),
-                getString(R.string.pocket_pclib_search_help), query, getString(R.string.pocket_pclib_search_hint), this::search);
+        List<String> names = new ArrayList<>();
+        for (PcGame game : all) {
+            names.add(game.name);
+        }
+        com.limelight.pocket.ui.TextPrompt.search(this, getString(R.string.pocket_pclib_search_title),
+                getString(R.string.pocket_pclib_search_help), query, getString(R.string.pocket_pclib_search_hint), names, this::search);
         return true;
     }
 

@@ -1,32 +1,47 @@
 package com.limelight.pocket.keyboard;
 
+import android.content.ClipData;
+import android.content.ClipDescription;
+import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.inputmethodservice.InputMethodService;
 import android.media.AudioManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
+import android.os.PersistableBundle;
+import android.os.SystemClock;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.inputmethod.CompletionInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 
 import com.limelight.R;
-import com.limelight.pocket.PocketPrefs;
+import com.limelight.pocket.ui.PocketMotion;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Pocket Nexus's keyboard for the controller, for every app (switch to it in Android's keyboard
  * settings): English and Arabic, laid out like the iPhone's, typed with the D-pad or the stick
- * and A, the way consoles do it. X deletes, Y is a space (twice: a full stop), L1 / R1 move the
- * cursor, L2 is shift, R2 the numbers and symbols, R3 moves the keyboard (middle, left, right),
- * Select the language, Start the field's own action (search, go, send...), B closes it. A
- * keyboard plugged in still types as usual.
+ * and A, the way consoles do it. It suggests the word being typed and the next one (L3 takes the
+ * first), and keeps what was copied so it can be pasted again. A held opens a letter's number and
+ * its other forms. X deletes (held: whole words), Y is a space (twice: a full stop), L1 / R1 move
+ * the cursor, L2 is shift, R2 the numbers and symbols, the right stick moves the keyboard and R3
+ * puts it back, Select the language, Start the field's own action (search, go, send...), B closes
+ * it. A keyboard plugged in still types as usual.
  */
-public class PocketKeyboardService extends InputMethodService implements KeyboardView.Listener {
+public class PocketKeyboardService extends InputMethodService implements KeyboardView.Listener, Field.Phone {
 
     public static final String KEY_LANG = "pocket_kb_lang";
     public static final String KEY_SIZE = "pocket_kb_size";
@@ -35,6 +50,22 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     /** Where it was moved to with the right stick (dp from its usual spot). */
     public static final String KEY_OFF_X = "pocket_kb_off_x";
     public static final String KEY_OFF_Y = "pocket_kb_off_y";
+    /** Suggestions: SUGGEST_OFF, SUGGEST_ON, or SUGGEST_LEARN (from what is typed, too). */
+    public static final String KEY_SUGGEST = "pocket_kb_suggest";
+    public static final int SUGGEST_OFF = 0;
+    public static final int SUGGEST_ON = 1;
+    public static final int SUGGEST_LEARN = 2;
+    /** Keeps what is copied, to paste it again. */
+    public static final String KEY_CLIPS = "pocket_kb_clips";
+
+    /** Its own things, never part of a backup of the settings: emoji used, words learned, texts pinned. */
+    private static final String OWN = "pocket_keyboard";
+    private static final String OWN_WORDS = "pocket_keyboard_words";
+    private static final String OWN_CLIPS = "pocket_keyboard_clips";
+    private static final String KEY_SAVED = "saved";
+    private static final String KEY_GREETED = "greeted";
+    /** The first few times it says what the buttons do. */
+    private static final int GREETINGS = 6;
     /** The right stick past this moves the panel; full over, it crosses the screen in about a second. */
     static final float MOVE_DEADZONE = 0.2f;
     static final float MOVE_SPEED_DP = 900f;
@@ -49,26 +80,41 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
      * screens never waits on itself), so they're read fresh from the file each time.
      */
     @SuppressWarnings("deprecation")
-    static android.content.SharedPreferences prefs(Context c) {
+    static SharedPreferences prefs(Context c) {
         return c.getSharedPreferences(c.getPackageName() + "_preferences", Context.MODE_MULTI_PROCESS);
     }
 
-    /** The keys' height in dp (small, medium, large). */
-    public static int keySizeDp(Context c) {
-        int i = prefs(c).getInt(KEY_SIZE, 1);
-        return SIZES[Math.max(0, Math.min(SIZES.length - 1, i))];
+    static SharedPreferences own(Context c) {
+        return c.getSharedPreferences(OWN, Context.MODE_PRIVATE);
+    }
+
+    /** Forgets every word it learned (called from the settings: the keyboard's own process is told). */
+    @SuppressWarnings("deprecation")
+    public static void forgetWords(Context c) {
+        c.getSharedPreferences(OWN_WORDS, Context.MODE_MULTI_PROCESS).edit().clear().commit();
+        c.sendBroadcast(new Intent(ACTION_FORGET).setPackage(c.getPackageName()));
     }
 
     /** Asks it to show itself for the text field that is chosen now (the Android mouse's Y). */
     public static final String ACTION_SHOW = "com.limelight.pocket.keyboard.SHOW";
+    /** The words it learned were cleared in the settings. */
+    private static final String ACTION_FORGET = "com.limelight.pocket.keyboard.FORGET";
+    /** Copy or cut went to the PC: the stream brings what was copied over. */
+    public static final String ACTION_PC_COPIED = "com.limelight.pocket.keyboard.PC_COPIED";
+    /** What our stream writes into its text box's private options: what is typed goes to a PC. */
+    public static final String STREAM_FIELD = Field.STREAM;
     /** It says so when it comes up and when it goes away. */
     public static final String ACTION_STATE = "com.limelight.pocket.keyboard.STATE";
     public static final String EXTRA_SHOWN = "shown";
 
     private final android.content.BroadcastReceiver asked = new android.content.BroadcastReceiver() {
         @Override
-        public void onReceive(Context context, android.content.Intent intent) {
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
+        public void onReceive(Context context, Intent intent) {
+            if (ACTION_FORGET.equals(intent.getAction())) {
+                suggester.learned.forget();
+                refresh();
+            }
+            else if (Build.VERSION.SDK_INT >= 28) {
                 requestShowSelf(0);
             }
         }
@@ -77,13 +123,35 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     @Override
     public void onCreate() {
         super.onCreate();
-        androidx.core.content.ContextCompat.registerReceiver(this, asked, new android.content.IntentFilter(ACTION_SHOW),
+        android.content.IntentFilter filter = new android.content.IntentFilter(ACTION_SHOW);
+        filter.addAction(ACTION_FORGET);
+        androidx.core.content.ContextCompat.registerReceiver(this, asked, filter,
                 androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED);
+        suggester.learned.load(saved(OWN_WORDS));
+        clips.load(saved(OWN_CLIPS));
+        clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.addPrimaryClipChangedListener(copied);
+        }
+        readSettings();
+    }
+
+    private String saved(String file) {
+        return getSharedPreferences(file, MODE_PRIVATE).getString(KEY_SAVED, "");
+    }
+
+    private void save(String file, String what) {
+        getSharedPreferences(file, MODE_PRIVATE).edit().putString(KEY_SAVED, what).apply();
     }
 
     @Override
     public void onDestroy() {
         tell(false);
+        saveWords();
+        if (clipboard != null) {
+            clipboard.removePrimaryClipChangedListener(copied);
+        }
+        main.removeCallbacksAndMessages(null);
         try {
             unregisterReceiver(asked);
         } catch (RuntimeException ignored) {
@@ -93,8 +161,8 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     /** The Android mouse leaves the sticks and buttons to it while it is up. */
     private void tell(boolean shown) {
-        sendBroadcast(new android.content.Intent(ACTION_STATE).setPackage(getPackageName())
-                .putExtra(EXTRA_SHOWN, shown).addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND));
+        sendBroadcast(new Intent(ACTION_STATE).setPackage(getPackageName())
+                .putExtra(EXTRA_SHOWN, shown).addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
     }
 
     /** The controller keyboard is the keyboard Android opens now (not just switched on). */
@@ -124,6 +192,34 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     private KeyboardView view;
     private final Handler main = new Handler(Looper.getMainLooper());
+
+    /** The text box that is typed into; null while the keyboard is down. */
+    private Field field;
+    private final Suggester suggester = new Suggester();
+    private boolean suggests;
+    private boolean learns;
+    private boolean reading;
+    /** The space before the cursor came with a suggestion: a full stop takes its place. */
+    private boolean spaced;
+    private long typedAt;
+    /** What the app itself offers for this box (the games, in our own search). */
+    private List<String> names = Collections.emptyList();
+
+    private final Clips clips = new Clips();
+    private boolean keepsClips;
+    private ClipboardManager clipboard;
+    private final ClipboardManager.OnPrimaryClipChangedListener copied = () -> readClipboard(true);
+
+    /** A is held on this key: its other forms open over it. */
+    private static final int HOLD_MS = 340;
+    /** Delete held this long (in repeats) takes whole words. */
+    private static final int WORDS_AFTER = 14;
+    private KeyboardView.Key pressed;
+    private final Runnable held = () -> {
+        if (view != null && pressed != null) {
+            view.openForms(pressed);
+        }
+    };
     private int stickX;
     private int stickY;
     /** The D-pad when the controller reports it as a hat (the Retroid's does). */
@@ -151,13 +247,13 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             if (view == null || (moveX == 0f && moveY == 0f)) {
                 return;
             }
-            long now = android.os.SystemClock.uptimeMillis();
-            float dt = moveLast == 0 ? 0.016f : Math.min(0.05f, (now - moveLast) / 1000f);
+            // A step with every frame the screen shows (where it takes touches is settled when it stops)
+            long now = PocketMotion.now();
+            float dt = moveLast == 0 ? 0.008f : Math.max(0f, Math.min(0.05f, (now - moveLast) / 1000f));
             moveLast = now;
             float speed = MOVE_SPEED_DP * getResources().getDisplayMetrics().density;
             view.nudge(moveX * speed * dt, moveY * speed * dt);
-            refreshInsets();
-            main.postDelayed(this, 16);
+            view.postOnAnimation(this);
         }
     };
 
@@ -190,8 +286,8 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         if (now && !was) {
             moveLast = 0;
             view.setMoving(true);
-            main.removeCallbacks(mover);
-            main.post(mover);
+            view.removeCallbacks(mover);
+            view.postOnAnimation(mover);
         }
         else if (!now && was) {
             stopMoving();
@@ -201,8 +297,8 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     private void stopMoving() {
         moveX = 0f;
         moveY = 0f;
-        main.removeCallbacks(mover);
         if (view != null) {
+            view.removeCallbacks(mover);
             view.setMoving(false);
             refreshInsets();
         }
@@ -253,10 +349,10 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             }
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
             w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
+            if (Build.VERSION.SDK_INT >= 29) {
                 w.setNavigationBarContrastEnforced(false);
             }
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 30) {
                 w.setDecorFitsSystemWindows(false);
                 android.view.WindowInsetsController ic = w.getInsetsController();
                 if (ic != null) {
@@ -322,19 +418,78 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         return false;
     }
 
+    /** What the settings say (they can change between two times it comes up). */
+    private void readSettings() {
+        SharedPreferences p = prefs(this);
+        int suggest = p.getInt(KEY_SUGGEST, SUGGEST_LEARN);
+        suggests = suggest != SUGGEST_OFF;
+        learns = suggest == SUGGEST_LEARN;
+        boolean keeps = p.getBoolean(KEY_CLIPS, true);
+        if (keeps && !keepsClips) {
+            keepsClips = true;
+            readClipboard(false);
+        }
+        keepsClips = keeps;
+        if (suggests && !reading) {
+            // The word lists, read once, beside everything else
+            reading = true;
+            Thread reader = new Thread(() -> {
+                try {
+                    suggester.read(name -> getAssets().open("keyboard/" + name));
+                } catch (IOException | RuntimeException ignored) {
+                    // (they are part of the app; without them it types as before)
+                }
+                main.post(this::refresh);
+            }, "keyboard words");
+            reader.setPriority(Thread.NORM_PRIORITY - 1);
+            reader.start();
+        }
+    }
+
+    @Override
+    public void onStartInput(EditorInfo info, boolean restarting) {
+        super.onStartInput(info, restarting);
+        if (!restarting) {
+            names = Collections.emptyList();
+        }
+    }
+
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
         if (view == null) {
             return;
         }
+        readSettings();
         view.reloadPrefs();
+        Field was = field;
+        field = new Field(this, info, getPackageName());
+        boolean again = was != null && was.same(info);
+        if (again) {
+            field.keep(was);
+        }
+        else {
+            spaced = false;
+            if (field.kind == Field.NUMBER) {
+                view.showNumbers();
+            }
+            else {
+                view.showLetters();
+            }
+            int greeted = own(this).getInt(KEY_GREETED, 0);
+            view.setGreeting(greeted < GREETINGS);
+            if (greeted < GREETINGS) {
+                own(this).edit().putInt(KEY_GREETED, greeted + 1).apply();
+            }
+        }
+        view.setKind(field.kind);
         view.setEnterLabel(enterLabel(info));
         view.setPlaceholder(info != null ? info.hintText : null);
+        view.setOffers((suggests && field.words) || field.kind == Field.EMAIL || field.kind == Field.SITE);
+        view.setClips(clips.shown(System.currentTimeMillis()));
         // A sentence starts with a capital where the field asks for it
-        boolean caps = info != null && (info.inputType & InputType.TYPE_TEXT_FLAG_CAP_SENTENCES) != 0;
-        view.setShift(caps && before(1).length() == 0);
-        refreshPreview();
+        view.setShift(field.capital());
+        refresh();
     }
 
     @Override
@@ -345,14 +500,45 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         hatX = 0;
         hatY = 0;
         main.removeCallbacks(stickRepeat);
+        main.removeCallbacks(held);
+        pressed = null;
+        if (view != null) {
+            view.closeForms();
+        }
         stopMoving();
+        field = null;
+        saveWords();
+    }
+
+    private void saveWords() {
+        if (suggester.learned.changed()) {
+            save(OWN_WORDS, suggester.learned.save());
+        }
     }
 
     @Override
     public void onUpdateSelection(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                                   int candidatesStart, int candidatesEnd) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
-        refreshPreview();
+        if (view != null && field != null && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+            view.setShift(field.capital());
+        }
+        refresh();
+    }
+
+    /** The app's own suggestions for its box (Android's "completions"): our search offers its games so. */
+    @Override
+    public void onDisplayCompletions(CompletionInfo[] completions) {
+        List<String> all = new ArrayList<>();
+        if (completions != null) {
+            for (CompletionInfo one : completions) {
+                if (one != null && one.getText() != null) {
+                    all.add(one.getText().toString());
+                }
+            }
+        }
+        names = all;
+        refresh();
     }
 
     private String enterLabel(EditorInfo info) {
@@ -386,41 +572,222 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
     }
 
-    private CharSequence before(int n) {
-        InputConnection ic = getCurrentInputConnection();
-        CharSequence s = ic != null ? ic.getTextBeforeCursor(n, 0) : null;
-        return s != null ? s : "";
+    /** It is on the screen: the controller is its own. */
+    boolean up() {
+        return isInputViewShown();
     }
 
-    private boolean isPassword() {
-        EditorInfo info = getCurrentInputEditorInfo();
-        if (info == null) {
-            return false;
-        }
-        int cls = info.inputType & InputType.TYPE_MASK_CLASS;
-        int var = info.inputType & InputType.TYPE_MASK_VARIATION;
-        return (cls == InputType.TYPE_CLASS_TEXT && (var == InputType.TYPE_TEXT_VARIATION_PASSWORD
-                || var == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || var == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
-                || (cls == InputType.TYPE_CLASS_NUMBER && var == InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+    /** The word lists are read. */
+    boolean wordsReady() {
+        return suggester.ready();
     }
 
-    private void refreshPreview() {
+    // ---- What the box says, and what could come next ------------------------------------------
+
+    @Override
+    public InputConnection connection() {
+        return getCurrentInputConnection();
+    }
+
+    @Override
+    public void key(int code) {
+        sendDownUpKeyEvents(code);
+    }
+
+    /** The text and the suggestions, as they are now. */
+    private void refresh() {
         if (view == null) {
             return;
         }
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) {
+        if (field == null || !field.there()) {
             view.setPreview("", "", false);
+            view.setSuggestions(Collections.emptyList());
             return;
         }
-        CharSequence b = ic.getTextBeforeCursor(64, 0);
-        CharSequence a = ic.getTextAfterCursor(32, 0);
-        if (isPassword()) {
+        String before = field.before();
+        String after = field.after();
+        view.setSuggestions(think(before, after));
+        if (field.secret) {
             // A password shows as dots here too
-            b = b != null ? dots(b.length()) : "";
-            a = a != null ? dots(a.length()) : "";
+            before = dots(before.length());
+            after = dots(after.length());
         }
-        view.setPreview(b, a, true);
+        view.setPreview(before, after, true);
+    }
+
+    private List<Suggestion> think(String before, String after) {
+        List<Suggestion> list = new ArrayList<>();
+        boolean inside = !after.isEmpty() && Words.inWord(after.charAt(0));
+        if (field.kind == Field.EMAIL) {
+            if (after.isEmpty()) {
+                list.addAll(Suggester.mail(before));
+            }
+        }
+        else if (field.kind == Field.SITE) {
+            if (after.isEmpty()) {
+                list.addAll(Suggester.site(before));
+            }
+        }
+        else if (!inside) {
+            if (!names.isEmpty() && after.isEmpty()) {
+                list.addAll(Suggester.names(names, before));
+            }
+            int action = field.info.imeOptions & EditorInfo.IME_MASK_ACTION;
+            boolean silent = before.isEmpty() && (field.blind || action == EditorInfo.IME_ACTION_SEARCH
+                    || action == EditorInfo.IME_ACTION_GO);
+            if (suggests && field.words && !silent) {
+                list.addAll(suggester.suggest(before, view.language(), view.shifted()));
+            }
+        }
+        // Something copied just now: to paste it is what it was copied for
+        Clips.Clip clip = keepsClips ? clips.fresh(System.currentTimeMillis()) : null;
+        if (clip != null && Words.chunk(before).isEmpty()) {
+            Suggestion paste = Suggestion.clip(clip.text, clip.hidden || field.secret);
+            if (before.isEmpty() || list.isEmpty()) {
+                list.add(0, paste);
+            }
+            else {
+                list.add(Math.min(list.size(), Suggester.MOST - 1), paste);
+            }
+        }
+        return list.size() > Suggester.MOST ? new ArrayList<>(list.subList(0, Suggester.MOST)) : list;
+    }
+
+    /** Types something that was offered. */
+    private void accept(Suggestion s) {
+        if (s == null || field == null) {
+            return;
+        }
+        String before = field.before();
+        switch (s.kind) {
+            case Suggestion.WORD: {
+                String after = field.after();
+                boolean space = after.isEmpty() || !Character.isWhitespace(after.charAt(0));
+                field.over(s.over, space ? s.text + " " : s.text);
+                spaced = space;
+                if (learns && field.learns) {
+                    suggester.picked(before, s.text);
+                }
+                break;
+            }
+            case Suggestion.EMOJI:
+                field.over(s.over, s.text);
+                spaced = false;
+                Emoji.used(this, s.text);
+                break;
+            case Suggestion.CLIP:
+                field.type(s.text);
+                clips.passed();
+                spaced = false;
+                break;
+            case Suggestion.APP:
+                field.replaceAll(s.text);
+                spaced = false;
+                break;
+            default:
+                field.over(s.over, s.text);
+                spaced = false;
+                break;
+        }
+        typedAt = SystemClock.uptimeMillis();
+        view.setGreeting(false);
+        view.setShift(field.capital());
+        click(AudioManager.FX_KEYPRESS_STANDARD);
+    }
+
+    /** The word before the cursor is finished: it is one of yours, if words are learned here. */
+    private void learn() {
+        if (learns && field.learns) {
+            suggester.finished(field.before());
+        }
+    }
+
+    // ---- What was copied -----------------------------------------------------------------------
+
+    /** Reads what is on Android's clipboard (now: it has just been copied). */
+    private void readClipboard(boolean now) {
+        if (!keepsClips || clipboard == null) {
+            return;
+        }
+        try {
+            ClipData data = clipboard.getPrimaryClip();
+            CharSequence text = data != null && data.getItemCount() > 0 ? data.getItemAt(0).getText() : null;
+            if (text == null || text.length() == 0) {
+                clips.emptied();
+            }
+            else {
+                ClipDescription about = data.getDescription();
+                boolean hidden = false;
+                long at = System.currentTimeMillis();
+                if (Build.VERSION.SDK_INT >= 24) {
+                    PersistableBundle extras = about.getExtras();
+                    // (ClipDescription.EXTRA_IS_SENSITIVE; apps set it on older versions too)
+                    hidden = extras != null && extras.getBoolean("android.content.extra.IS_SENSITIVE", false);
+                }
+                if (!now) {
+                    at = Build.VERSION.SDK_INT >= 26 ? Math.min(at, about.getTimestamp()) : 0;
+                }
+                boolean pc = com.limelight.Game.CLIPBOARD_IDENTIFIER.contentEquals(
+                        about.getLabel() != null ? about.getLabel() : "");
+                clips.copied(text.toString(), hidden, pc, at);
+            }
+        } catch (RuntimeException ignored) {
+            // (Android only lets the keyboard that is in use read it)
+        }
+        clipsChanged();
+        refresh();
+    }
+
+    private void clipsChanged() {
+        if (view != null) {
+            view.setClips(clips.shown(System.currentTimeMillis()));
+        }
+    }
+
+    private void paste(Clips.Clip clip) {
+        if (clip == null) {
+            return;
+        }
+        field.type(clip.text);
+        clips.passed();
+        spaced = false;
+        view.showLetters();
+        click(AudioManager.FX_KEYPRESS_STANDARD);
+    }
+
+    private void pin(Clips.Clip clip) {
+        if (clip != null) {
+            clips.pin(clip);
+            save(OWN_CLIPS, clips.save());
+            clipsChanged();
+            click(AudioManager.FX_KEYPRESS_STANDARD);
+        }
+    }
+
+    private void remove(Clips.Clip clip) {
+        if (clip != null) {
+            clips.remove(clip);
+            save(OWN_CLIPS, clips.save());
+            clipsChanged();
+            click(AudioManager.FX_KEYPRESS_DELETE);
+        }
+    }
+
+    /** The card the light is on; null: it is on something else. */
+    private Clips.Clip card() {
+        KeyboardView.Key k = view.onClips() ? view.selected() : null;
+        return k != null && k.type == KeyboardView.CLIP ? k.clip : null;
+    }
+
+    /** Select all, copy, cut, paste. */
+    private void edit(int action) {
+        field.edit(action);
+        spaced = false;
+        if (field.pc && (action == android.R.id.copy || action == android.R.id.cut)) {
+            // The PC copies it on its side: the stream brings it here
+            sendBroadcast(new Intent(ACTION_PC_COPIED).setPackage(getPackageName()));
+        }
+        click(AudioManager.FX_KEYPRESS_STANDARD);
     }
 
     private static String dots(int n) {
@@ -442,6 +809,9 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     @Override
     public void onKey(KeyboardView.Key key) {
+        if (field == null) {
+            return;
+        }
         try {
             type(key);
         } catch (RuntimeException e) {
@@ -449,21 +819,32 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
     }
 
+    /** A finger held a letter and chose another form of it. */
+    @Override
+    public void onForm(String form) {
+        if (field != null) {
+            character(form);
+            refresh();
+        }
+    }
+
+    /** A finger held something that was copied: it is pinned. */
+    @Override
+    public void onHeld(KeyboardView.Key key) {
+        pin(key.clip);
+    }
+
     private void type(KeyboardView.Key key) {
-        InputConnection ic = getCurrentInputConnection();
+        boolean answered = false;
         switch (key.type) {
             case KeyboardView.CHAR:
-                if (ic != null) {
-                    ic.commitText(key.text, 1);
-                }
-                view.typed();
-                click(AudioManager.FX_KEYPRESS_STANDARD);
+                character(key.text);
                 break;
             case KeyboardView.SPACE:
                 space();
                 break;
             case KeyboardView.DELETE:
-                delete();
+                delete(false);
                 break;
             case KeyboardView.ENTER:
                 enter();
@@ -482,91 +863,140 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 break;
             case KeyboardView.EMOJI:
                 view.toggleEmoji();
+                view.press(KeyboardView.EMOJI);
+                answered = true;
+                click(AudioManager.FX_KEYPRESS_STANDARD);
+                break;
+            case KeyboardView.CLIPBOARD:
+                clipsChanged();
+                view.toggleClips();
+                view.press(KeyboardView.CLIPBOARD);
+                answered = true;
+                click(AudioManager.FX_KEYPRESS_STANDARD);
+                break;
+            case KeyboardView.GROUP:
+                view.openGroup(key.index);
+                answered = true;
                 click(AudioManager.FX_KEYPRESS_STANDARD);
                 break;
             case KeyboardView.LANGUAGE:
                 switchLanguage();
                 break;
             case KeyboardView.LEFT:
-                sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT);
+                move(-1);
                 break;
             case KeyboardView.RIGHT:
-                sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT);
+                move(1);
+                break;
+            case KeyboardView.CHIP:
+                accept(view.suggestion(key.index));
+                refresh();
+                break;
+            case KeyboardView.CLIP:
+                paste(key.clip);
+                answered = true;
+                break;
+            case KeyboardView.EDIT:
+                edit(key.index);
                 break;
             default:
                 break;
         }
-        view.press();
-        refreshPreview();
+        if (!answered) {
+            view.press();
+        }
+        refresh();
+    }
+
+    /** What it typed into a box that can't be read is only good for so long (someone clicked elsewhere). */
+    private void typing() {
+        long now = SystemClock.uptimeMillis();
+        if (field.blind && now - typedAt > 45000) {
+            field.forget();
+        }
+        typedAt = now;
+    }
+
+    /** A letter, a number, a mark or an emoji. */
+    private void character(String s) {
+        typing();
+        boolean emoji = view.onEmoji();
+        char first = s.charAt(0);
+        if (!emoji && !Words.inWord(first) && !Character.isDigit(first)) {
+            learn();
+        }
+        if (spaced && ".,!?:;)\u2026\u060C\u061B\u061F".indexOf(first) >= 0 && field.before().endsWith(" ")) {
+            // The space that came with the suggestion goes after the mark, not before it
+            field.over(1, s);
+        }
+        else {
+            field.type(s);
+        }
+        spaced = false;
+        if (emoji) {
+            Emoji.used(this, s);
+        }
+        view.typed();
+        view.setShift(field.capital());
+        click(AudioManager.FX_KEYPRESS_STANDARD);
     }
 
     /** A space; twice after a word, a full stop and a space (as on the iPhone). */
     private void space() {
-        InputConnection ic = getCurrentInputConnection();
+        typing();
         click(AudioManager.FX_KEYPRESS_SPACEBAR);
-        if (ic == null) {
+        if (spaced) {
+            // The suggestion brought it already
+            spaced = false;
             return;
         }
-        CharSequence two = ic.getTextBeforeCursor(2, 0);
-        if (two != null && two.length() == 2 && two.charAt(1) == ' ' && Character.isLetterOrDigit(two.charAt(0))
-                && plainText()) {
-            ic.deleteSurroundingText(1, 0);
-            ic.commitText(". ", 1);
+        learn();
+        String before = field.before();
+        int n = before.length();
+        if (n >= 2 && before.charAt(n - 1) == ' ' && Character.isLetterOrDigit(before.charAt(n - 2))
+                && !field.secret && field.kind == Field.TEXT) {
+            field.over(1, ". ");
         }
         else {
-            ic.commitText(" ", 1);
+            field.type(" ");
         }
+        view.setGreeting(false);
+        view.setShift(field.capital());
     }
 
-    /** Words (not a password, an address or a number): a double space can be a full stop. */
-    private boolean plainText() {
-        EditorInfo info = getCurrentInputEditorInfo();
-        if (info == null || isPassword()) {
-            return false;
-        }
-        int cls = info.inputType & InputType.TYPE_MASK_CLASS;
-        int var = info.inputType & InputType.TYPE_MASK_VARIATION;
-        return cls == InputType.TYPE_CLASS_TEXT && var != InputType.TYPE_TEXT_VARIATION_URI
-                && var != InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-                && var != InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS;
-    }
-
-    private void delete() {
-        InputConnection ic = getCurrentInputConnection();
-        if (ic == null) {
-            return;
-        }
-        CharSequence selected = ic.getSelectedText(0);
-        if (selected != null && selected.length() > 0) {
-            ic.commitText("", 1);
+    private void delete(boolean word) {
+        typing();
+        if (word) {
+            field.deleteWord();
         }
         else {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+            field.delete();
         }
+        spaced = false;
+        view.setShift(field.capital());
         click(AudioManager.FX_KEYPRESS_DELETE);
     }
 
     private void enter() {
-        InputConnection ic = getCurrentInputConnection();
-        EditorInfo info = getCurrentInputEditorInfo();
+        learn();
         click(AudioManager.FX_KEYPRESS_RETURN);
-        if (ic == null) {
-            return;
-        }
-        int action = info != null ? info.imeOptions & EditorInfo.IME_MASK_ACTION : EditorInfo.IME_ACTION_NONE;
-        boolean noAction = info == null || (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
-                || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED;
-        if (noAction) {
-            sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
-        }
-        else {
-            ic.performEditorAction(action);
-        }
+        field.enter();
+        spaced = false;
+        view.setShift(field.capital());
+    }
+
+    /** The cursor. */
+    private void move(int way) {
+        field.move(way);
+        spaced = false;
     }
 
     private void switchLanguage() {
         String next = "ar".equals(view.language()) ? "en" : "ar";
         view.setLanguage(next);
+        if (field != null) {
+            view.setShift(field.capital());
+        }
         prefs(this).edit().putString(KEY_LANG, next).apply();
         click(AudioManager.FX_KEYPRESS_STANDARD);
     }
@@ -581,7 +1011,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     /** The controller's buttons while the keyboard shows (a real keyboard's keys pass on). */
     private boolean ours(int keyCode, KeyEvent e) {
-        if (view == null || !isInputViewShown()) {
+        if (view == null || field == null || !up()) {
             return false;
         }
         switch (keyCode) {
@@ -647,33 +1077,80 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             case KeyEvent.KEYCODE_BUTTON_A:
             case KeyEvent.KEYCODE_DPAD_CENTER: {
                 KeyboardView.Key k = view.selected();
-                if (k != null && (first || k.type == KeyboardView.CHAR || k.type == KeyboardView.DELETE
-                        || k.type == KeyboardView.SPACE || k.type == KeyboardView.LEFT || k.type == KeyboardView.RIGHT)) {
+                if (k == null || view.formsOpen()) {
+                    break;
+                }
+                if (first) {
+                    main.removeCallbacks(held);
+                    pressed = k;
+                    onKey(k);
+                    if (view.hasForms(k)) {
+                        main.postDelayed(held, HOLD_MS);
+                    }
+                }
+                else if (k.type == KeyboardView.DELETE) {
+                    hold(event);
+                }
+                else if (k.type == KeyboardView.SPACE || k.type == KeyboardView.LEFT || k.type == KeyboardView.RIGHT
+                        || (k.type == KeyboardView.CHAR && !view.hasForms(k))) {
                     onKey(k);
                 }
                 break;
             }
             case KeyEvent.KEYCODE_BUTTON_X:
-                delete();
-                view.press(KeyboardView.DELETE);
-                refreshPreview();
+                if (card() != null) {
+                    if (first) {
+                        remove(card());
+                    }
+                }
+                else if (first) {
+                    delete(false);
+                    view.press(KeyboardView.DELETE);
+                    refresh();
+                }
+                else {
+                    hold(event);
+                }
                 break;
             case KeyEvent.KEYCODE_BUTTON_Y:
-                space();
-                view.press(KeyboardView.SPACE);
-                refreshPreview();
+                if (card() != null) {
+                    if (first) {
+                        pin(card());
+                    }
+                }
+                else {
+                    space();
+                    view.press(KeyboardView.SPACE);
+                    refresh();
+                }
                 break;
             case KeyEvent.KEYCODE_BUTTON_L1:
-                sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT);
+            case KeyEvent.KEYCODE_BUTTON_R1: {
+                int way = keyCode == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1;
+                if (view.onEmoji()) {
+                    view.jumpGroup(way);
+                    click(AudioManager.FX_FOCUS_NAVIGATION_RIGHT);
+                }
+                else {
+                    move(way);
+                    refresh();
+                }
                 break;
-            case KeyEvent.KEYCODE_BUTTON_R1:
-                sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_RIGHT);
-                break;
-            case KeyEvent.KEYCODE_BUTTON_L2:
+            }
             case KeyEvent.KEYCODE_BUTTON_THUMBL:
+                if (first && view.best() != null) {
+                    // The likeliest suggestion
+                    accept(view.best());
+                    refresh();
+                    view.press(KeyboardView.CHIP);
+                    break;
+                }
+                // (nothing is offered: shift, as L2)
+            case KeyEvent.KEYCODE_BUTTON_L2:
                 if (first) {
                     view.toggleShift();
                     view.press(KeyboardView.SHIFT);
+                    refresh();
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_R2:
@@ -700,12 +1177,12 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
                 if (first) {
                     enter();
                     view.press(KeyboardView.ENTER);
-                    refreshPreview();
+                    refresh();
                 }
                 break;
             case KeyEvent.KEYCODE_BUTTON_B:
                 if (first) {
-                    requestHideSelf(0);
+                    back();
                 }
                 break;
             default:
@@ -714,8 +1191,50 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         return true;
     }
 
+    /** Delete is held: letter after letter, then whole words. */
+    private void hold(KeyEvent event) {
+        int n = event.getRepeatCount();
+        if (n < WORDS_AFTER || n % 4 == 0) {
+            delete(n >= WORDS_AFTER);
+            view.press(KeyboardView.DELETE);
+            refresh();
+        }
+    }
+
+    /** B: what is open over the letters closes first, then the keyboard. */
+    private void back() {
+        if (view.formsOpen()) {
+            view.closeForms();
+        }
+        else if (view.onEmoji() || view.onClips()) {
+            view.showLetters();
+        }
+        else {
+            requestHideSelf(0);
+        }
+    }
+
+    /** A was let go: the form that was chosen takes the place of the letter that was typed. */
+    private void letGo() {
+        main.removeCallbacks(held);
+        String form = view != null ? view.takeForm() : null;
+        if (form != null && field != null && pressed != null) {
+            field.over(pressed.text.length(), form);
+            click(AudioManager.FX_KEYPRESS_STANDARD);
+            refresh();
+        }
+        pressed = null;
+    }
+
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_A || keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+            try {
+                letGo();
+            } catch (RuntimeException ignored) {
+                // (the field went away)
+            }
+        }
         if (ours(keyCode, event)) {
             return true;
         }
@@ -725,7 +1244,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     /** The left stick moves round the keys too (and keeps moving while it's held); the right one moves the keyboard. */
     @Override
     public boolean onGenericMotionEvent(MotionEvent event) {
-        if (view == null || !isInputViewShown()
+        if (view == null || !up()
                 || (event.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK) {
             return super.onGenericMotionEvent(event);
         }

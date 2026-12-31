@@ -1,0 +1,169 @@
+# What tends to come after a word (the first is the likeliest; _ is a space). "." : the start of a sentence.
+.: I the what how thanks hey can hi please where when why yes no
+i: am have don't think want was will can know love need would just like got should
+i'm: not going sorry at so here on good fine playing
+you: are can have want know need should do guys too
+we: are can have should need will were
+they: are have were will can don't
+he: is was has said will can
+she: is was has said will can
+it: is was works has will doesn't can
+is: it the a there this that not your he she
+are: you we they there not the
+am: I not going so
+was: a the it not so just
+do: you it not we they that this
+did: you it he she they not
+does: it this that not the he
+can: you I we it be do play help
+could: you be I we have
+would: you be like have it
+will: be do you it the not
+have: a to you been the no fun it
+has: been a to the no
+to: the do be play get see you make go
+of: the a course my this it
+in: the a my this game your
+on: the my a your it this
+for: the a me you your this it
+at: the home least my all night
+with: the a me you my it friends
+from: the my a here you
+and: the I then you it a my
+or: not the something you
+but: I it the not you
+the: game best same first other new last pc one next
+a: lot new good few game bit little
+my: name pc friend phone game account mom house
+your: name pc phone game account house
+what: is are time do about the happened game
+how: are to much do is long many about
+where: are is do can the
+when: will are is do you I
+who: is are wants was
+why: not is are do did
+which: one game is
+this: is game one was week time
+that: is was one I would the
+there: is are was will
+let: me us it
+let's: go play do see try start
+want: to it a you the
+need: to a help it you the
+going: to on well out home
+go: to back home out on
+got: it a to the my
+get: it the a in back out
+good: morning luck night job game idea evening
+bad: luck idea game
+thank: you you_so_much god
+thanks: for a_lot so_much man bro
+please: help send wait let can
+see: you it the if
+talk: to later about
+call: me you back
+send: me it the you
+tell: me him her them
+wait: for a_minute me what
+play: with again it the a now games
+playing: with now the games
+game: is on with was over pass
+wanna: play go see
+try: again to it this
+start: the a with playing
+stop: the it that
+turn: on off it the
+log: in out
+sign: in up out
+set: up the it
+more: than time of and
+better: than now
+very: good much nice well
+so: much good I we what
+too: much many late bad
+not: working sure yet now bad really
+no: problem worries one idea thanks
+yes: please I it
+hey: man bro how what
+hi: how there everyone
+hello: how everyone there
+sorry: for I about bro
+don't: know worry have want need think
+doesn't: work matter have
+can't: wait play see find open hear
+didn't: work know see get
+right: now here after click
+just: a got want like now for
+be: there a the able back
+been: a playing there
+back: to in home soon
+be right: back
+last: night time week one year
+next: time week one to level
+first: time one of person
+every: day time one night
+best: game of way friend
+new: game update one version pc
+happy: birthday new_year for to
+of course: I you
+as: well soon much a
+one: of more day time
+minute: please
+is it: working possible
+working: on now fine well
+update: the is to it
+download: the it and
+controller: is not doesn't settings
+open: the it a
+close: the it
+connect: to the it with
+stream: is the from quality
+search: for the
+frame: rate generation
+low: latency battery quality
+high: quality latency score
+full: screen game
+wi: fi
+elden: ring
+red: dead_redemption
+grand: theft_auto
+god: of_war
+call of: duty
+spider: man
+dark: souls mode
+resident: evil
+baldur's: gate
+counter: strike
+mortal: kombat
+street: fighter
+final: fantasy
+minecraft: server
+hollow: knight
+assassin's: creed
+cyberpunk: 2077
+forza: horizon
+rocket: league
+stardew: valley
+rainbow: six
+apex: legends
+ghost: of_tsushima
+monster: hunter
+the last: of_us
+dead: redemption space island
+red dead: redemption
+theft: auto
+grand theft: auto
+black: myth_wukong ops
+need for: speed
+horizon: zero_dawn forbidden_west
+death: stranding
+epic: games
+lies of: p
+silent: hill
+space: marine
+marvel: rivals
+split: fiction
+ring: nightreign
+duty: warzone mobile
+frame generation: on off
+low latency: mode

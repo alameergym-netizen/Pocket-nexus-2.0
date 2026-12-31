@@ -1,0 +1,179 @@
+# English for the controller keyboard's suggestions, most used first; written for this app.
+# word/codes: s plural or he-form, d past, g -ing, r -er, t -est, y -ly, n -en (a capital doubles the last letter).
+# =N: the rank goes on from N.
+=1
+the to and I you a of in it is that for on my me this with be have are was not but so we what your can just do if like/sdg at all
+get/sG or no from they up out don't how when about one good now he go/g there want/sdg some here time/sdrg see/s then it's I'm think/sg
+as will know/s by she would an need/sd people right been yes his her him them us our their who which has had did does were am more
+really much very well back make/sg take/sg come/sg could should too over also only because why where thanks please ok okay let's any
+thank/sd new play/sdgr game/sr work/sdgr today day/s love/sdrg look/sdg way/s say/sg said tell/sg down off got first even into than after
+before still something nothing anything everything someone anyone everyone never always maybe I'll I've I'd you're can't didn't that's
+=170
+hi hello hey yeah yep nope sure great nice cool awesome best better thing/s two three four five six seven eight nine ten
+again another other/s same such most many little big/RT small/rt long/rt last next night/s morning/s week/s month/s year/s hour/s minute/s
+second/s tomorrow yesterday tonight later soon already yet once ever around through home house/s name/sdg number/s help/sdgr
+try/sdg give/sg gave given find/sgr found use/sdgr call/sdgr ask/sdg feel/sg felt leave/sg left keep/sgr kept start/sdgr stop/sDGR
+show/sdg wait/sdg talk/sdg speak/sgr read/sgr write/sgr wrote written send/sgr sent buy/sgr bought sell/sgr sold pay/sgr paid
+open/sdgry close/sdgr run/sGR walk/sdgr move/sdgr turn/sdg put/sG set/sG bring/sg brought hold/sgr held hear/sg heard
+won't doesn't isn't aren't wasn't weren't haven't hasn't hadn't couldn't wouldn't shouldn't you'll you've you'd we're we'll we've they're
+they'll they've he's she's there's what's where's who's how's it'll that'll
+=420
+school/s friend/sy family/s man men woman women guy/s girl/s boy/s kid/s child children baby/s mom dad mother/s father/s brother/s sister/s son/s
+daughter/s wife husband/s uncle/s aunt/s cousin/s parent/s person life live/sdg world/s country/s city/s town/s street/s place/sdg room/s door/s window/s
+car/s bus phone/s computer/s laptop/s tablet/s screen/s keyboard/s mouse mouses controller/s button/s stick/s click/sdg press/dg tap/sDG swipe/dg
+food/s eat/sgr ate eaten drink/sgr drank water coffee/s tea milk juice/s bread rice meat chicken/s fish egg/s fruit/s apple/s orange/s banana/s
+sugar salt cheese pizza/s burger/s sandwich dinner/s lunch breakfast/s snack/s cake/s chocolate/s ice cream/s hungry thirsty
+money price/s cost/s cheap/rty expensive free/dyg dollar/s euro/s card/s bank/s cash account/s password/s email/sdg message/sdg text/sdg chat/sDG
+job/s boss office/s company/s meeting/s project/s idea/s problem/s question/s answer/sdg reason/s example/s part/sy side/s end/sdg point/sdg line/s word/s
+story/s letter/s book/s page/s paper/s picture/s photo/s video/s music song/s movie/s film/s series episode/s season/s news sport/s
+happy/rty sad/RTy angry/rty tired sick busy ready/y late/rt early/rt fast/rt slow/rtyd quick/rty easy/rty hard/rty simple/rt strong/rty weak/rt
+=720
+beautiful/y pretty ugly cute/rt lovely perfect/y amazing/y wonderful/y terrible/y horrible bad worse worst funny/rt interesting boring
+important/y different/y difficult possible/y impossible real/y true/y wrong/y correct/sdgy sorry fine/y full/y empty clean/sdgry dirty hot/RT cold/rt
+warm/rty wet dry/dg new/rty old/rt young/rt high/rty low/rt short/rty tall/rt wide/ry deep/rty light/sr dark/r heavy/rty loud/rty quiet/rty soft/ry bright/rty
+black white red blue green yellow pink purple brown gray gold silver color/sd colour/s
+finish/dg begin/sG began begun continue/sdg change/sdrg choose/sg chose chosen decide/sdg remember/sdg forget/sG forgot forgotten understand/sg
+understood learn/sdgr teach/gr taught study/sdg explain/sdg mean/sg meant believe/sdrg hope/sdg wish/dg care/sdg worry/sdg agree/sdg disagree/dg
+win/sGR won lose/sr lost beat/s fight/sgr fought kill/sdgr die/sdg dying hit/sGR shoot/sgr shot/s jump/sdgr drive/srn drove driving ride/sr riding fly/sg flew
+sleep/sgr slept wake/s woke waking dream/sdgr rest/sdg sit/sGR sat stand/sg stood fall/sg fell fallen break/sg broke broken fix/dgr cut/sGR
+build/sgr built create/sdg design/sdgr draw/sg drew drawn paint/sdgr cook/sdgr wash/dg wear/sg wore carry/sdr throw/sg threw catch/gr caught
+pick/sdg pull/sdg push/dg drop/sDG lift/sdg reach/dg touch/dg check/sdgr test/sdgr join/sdgr meet/sg met visit/sdg visitor/s follow/sdgr share/sdg
+add/sdg remove/sdg delete/sdg save/sdrg copy/sdg paste/sdg search/dgr download/sdg upload/sdg install/sdgr update/sdrg upgrade/sdg restart/sdg reset/sG
+connect/sdg disconnect/sdg sync/sdg stream/sdgr record/sdgr capture/sdg screenshot/s volume/s sound/sd audio mic microphone/s headset/s
+=1100
+actually basically exactly probably definitely certainly finally especially usually often sometimes rarely almost quite enough less least
+though although however instead unless until while whether during without within between against across along behind above below under near
+beside inside outside upon toward towards since ago far away together alone else both each every either neither few several half whole
+Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April May June July August September October November December
+spring summer/s autumn winter/s weekend/s holiday/s vacation/s birthday/s party/s present/sdy gift/s wedding/s trip/s travel/sdgr flight/s airport/s hotel/s
+train/sdgr station/s ticket/s passport/s road/s map/s bridge/s beach sea ocean/s river/s lake/s mountain/s island/s park/sdg garden/s tree/s flower/s
+sun sunny moon star/s sky rain/sdg rainy snow/sdg snowy wind/s windy storm/s cloud/s cloudy weather
+dog/s cat/s bird/s horse/s lion/s tiger/s bear/s wolf wolves snake/s mice rabbit/s animal/s pet/s
+head/s face/sdg eye/s ear/s nose/s mouth/s tooth teeth hair hand/s finger/s arm/s leg/s foot feet body heart/s brain/s blood skin bone/s
+doctor/s nurse/s hospital/s medicine/s pain health healthy headache/s fever cough gym exercise/sdg training workout/s diet
+teacher/s student/s university college/s class classes lesson/s exam/s homework grade/s degree/s math science history English Arabic language/s
+shirt/s pants shoe/s dress/dg jacket/s hat/s bag/s watch/dg glasses ring/s size/sdg clothes
+table/s chair/s bed/s sofa/s kitchen/s bathroom/s bedroom/s floor/s wall/s roof/s key/s box boxes bottle/s cup/s plate/s knife spoon/s fork/s
+=1500
+player/s gamer/s gaming team/s level/s bosses quest/s mission/s weapon/s gun/s sword/s shield/s armor magic spell/s skill/s item/s loot inventory
+mana damage/sdg attack/sdgr defend/sdgr defense heal/sdgr tank/s sniper/s assassin/s warrior/s mage/s archer/s hunter/s knight/s dragon/s zombie/s
+monster/s enemy/s ally battery/s guild/s clan/s lobby server/s match/dg round/s rank/sd ranked casual/y score/sdrg death/s assist/s combo/s crit/s
+load/sdgr checkpoint/s respawn/sdg spawn/sdg lag/sG laggy ping/s FPS frame/s rate/sdg latency bitrate resolution/s settings option/s graphics quality
+performance batteries charge/sdrg charging power/sd energy fan/s temperature/s heat/sd cable/s adapter/s port/s router/s WiFi network/s internet
+online offline website/s site/s link/sdg browser/s app/s application/s program/sD software hardware driver/s system/s file/sdg folder/s desktop
+icon/s menu/s wireless bluetooth USB HDMI monitor/sd display/sdg speaker/s headphone/s camera/s printer/s
+Steam Epic Xbox PlayStation Nintendo switch/dg PC console/s emulator/s retro mod/sD patch/dg bug/s buggy glitch/sdg glitchy crash/dg error/s issue/sdg
+code/sdrg coding script/s database/s data version/s release/sdg beta alpha user/s admin profile/s login logout signup register/sdg
+lol lmao omg btw idk brb gg wp afk ez noob/s pro/s bro/s dude/s buddy mate/s bruh sup yo haha hahaha hehe wow oops ouch ugh damn
+=1900
+welcome bye goodbye congratulations congrats cheers luck lucky/ry luckily pleasure excuse/sdg pardon regards sincerely dear sir madam Mr Mrs miss
+sense/s mind/s minded matter/sd fact/s truth lie/sdg lying secret/sy surprise/sdg surprised fear/s afraid scared scary danger dangerous/y safe/rty
+safety trust/sdg promise/sdg deal/sgr dealt offer/sdg accept/sdg refuse/sdg allow/sdg forbid/s invite/sdg invitation/s plan/sDGR prepare/sdg
+order/sdg deliver/sdg delivery deliveries receive/sdrg return/sdg refund/sdg shop/sDGR store/sdg market/s mall/s customer/s service/s support/sdgr
+sale/s discount/s product/s brand/s review/sdgr rating/s comment/sdg post/sdgr subscriber/s subscribe/sdrg channel/s
+business businesses manager/s worker/s employee/s employer/s salary interview/sdgr career/s experience/sdg resume contract/s report/sdgr
+government/s president/s minister/s law/s police army armies war/s peace freedom right/s vote/sdrg election/s
+religion/s god church mosque/s prayer/s pray/sdg fasting Ramadan Eid Christmas Easter
+group/sd member/s leader/s crowd/sd society societies community communities public/y private/y personal/y social/y local/y national/y international/y foreign/r
+area/s region/s north south east west center middle corner/s top bottom front edge/s distance direction/s straight
+speed/s weight/s height/s length/s width amount/s total/y percent average maximum minimum extra
+=2300
+able ability abilities accident/s achieve/sdg achievement/s action/sd active/y activity activities actor/s address addresses adult/s advantage/s adventure/s advice advise/sdg
+affect/sdg afford/sdg age/sdg agent/s air alarm/sd album/s alive amazed ancient angel/s announce/sdg annoy/sdg anymore anyway anywhere apartment/s
+apologize/sdg appear/sdg apply/sdg appointment/s appreciate/sdg approach/dg argue/sdg argument/s arrive/sdg art/s article/s artist/s asleep assume/sdg
+attempt/sdg attention attitude/s author/s automatic automatically available avoid/sdg award/sd aware awful background/s balance/sdg ball/s band/s bar/s
+base/sdg basic/s basket/s basketball bath battle/sdg beauty become/s became becoming behave/sdg behavior belief/s belong/sdg benefit/sdg bet/sG
+bill/s birth bit/s bite/s blame/sdg blind/y block/sdgr blow/sg board/sdg boat/s bomb/sdgr boost/sdgr border/s borrow/sdg bother/sdg bowl/s
+brave/ry breath breathe/sdg breathing brief/y broadcast/sg budget/s burn/sdgr calm/sdy camp/sdgr cancel/sdg candy capital/s captain/s
+careful/y careless carefully case/s castle/s category/s cause/sdg celebrate/sdg celebration/s central century certain chain/s challenge/sdrg chance/s chapter/s
+character/s charming chase/sdg cheat/sdgr cheer/sdg chef/s chemical/s chess choice/s circle/sdg citizen/s claim/sdg classic classical clear/sdgry clever/ry climb/sdgr
+clock/s club/s coach/dg coast coat/s collect/sdg collector/s collection/s combat combine/sdg comedy comfort/s comfortable/y command/sdgr common/ry communicate/sdg
+compare/sdg comparison compete/sdg competition/s competitive complain/sdg complaint/s complete/sdyg completely complex compliment/s concern/sdg concert/s
+condition/s conference/s confidence confident/y confirm/sdg conflict/s confuse/sdg confused confusing confusion congratulate/dg consider/sdg contact/sdg contain/sdgr
+content/s contest/s control/sDG conversation/s convince/sdg cookie/s cool/rtsd copyright couple/s courage course/s court/s cover/sdg crazy/rty creative creature/s
+credit/s crew/s crime/s criminal/s crisis critical/y cross crossed crossing cry/sdg culture/s curious/y current/y currently curse/sdg custom/s cycle/sdg
+=2750
+daily dance/sdrg dancing date/sdg dating dead deadly deaf decent decision/s deck/s decorate/sdg defeat/sdg definition/s delay/sdg delicious demand/sdg
+demo/s department/s depend/sdg dependent depressed depression describe/sdg description/s desert/sd deserve/sdg desire/sdg desk/s destroy/sdgr destruction
+detail/sd detect/sdg determine/sdg develop/sdgr development device/s devil/s dialog dictionary difference/s digital/y direct/sdgy directly director/s disappear/sdg
+disappoint/sdg disappointed disappointing disaster/s discover/sdg discovery discuss/dg discussion/s disease/s disgusting disk/s distract/sdg divide/sdg divorce/dg
+document/s double/sdg doubt/sdg downtown drag/sDG drama drug/s dual due dumb dungeon/s dust dusty duty eager/y earn/sdg earth
+earthquake/s eastern economy edit/sdg editor/s education effect/s effective/y effort/s electric electricity electronic/s elevator/s emergency emotion/s emotional/y
+encourage/sdg endless engine/s engineer/sg enjoy/sdg enjoyable enormous enter/sdg entertain/sdgr entertainment entire/y entrance environment/s equal/sy
+equipment escape/sdg essay/s establish/dg event/s eventually evidence evil exact/y examine/sdg excellent/y except exchange/sdg excited excitement exciting
+exist/sdg exit/sdg expect/sdg expectation/s experiment/s expert/s explode/sdg explore/sdrg explosion/s export/sdg expose/dg express expression/s extreme/y
+=3150
+factory fail/sdg failure/s fair/r fairly faith fake/sdrg familiar famous fancy fantastic fantasy farm/sdgr fashion fat/RT fault/s favor/s favorite/s favourite/s
+feature/sdg feedback feeling/s female/s fence/s festival/s fiction field/s figure/sdg fill/sdg final/sy finance financial/y fire/sdg fireplace firm/sy
+fit/sGR fitness flag/s flash/dgr flat/RT flavor/s float/sdgr flood/sdg flow/sdg focus/dg fold/sdgr fool/sdg foolish football soccer force/sdg forest/s
+forever forgive/sn form/sdg formal/y former/y fortune forward/sdg foundation frequent/y fresh/ry fridge friendly friendship/s frighten/sdg frozen
+frustrated frustrating fuel function/sdg fund/sdg funeral/s furniture further future gain/sdg gallery gang/s gap/s gas gate/s gather/sdg general/sy
+generate/sdg generation/s generous/y gentle gentleman ghost/s giant/s glad/y glass global/y glory goal/s golden golf goodness goods govern/s grab/sDG grace
+gradually graduate/sdg graduation grammar grand grandfather grandma grandmother grandpa grass grateful/y grave/s ground/sd grow/sgr grew grown growth
+guarantee/sdg guard/sdg guess/dgr guest/s guide/sdg guilty guitar/s habit/s hack/sdgr hall/s handle/sdrg handsome hang/sgr happen/sdg happiness harbor/s
+harm/sdg harmful hate/sdrg headline/s healthier heaven heel/s hell helmet/s helpful/y hero heroes hidden hide/sr hiding hike/sdrg hill/s hire/sdg
+historical/y hobby hobbies hole/s holy honest/y honesty honey honor/sd horror host/sdg hostile huge/y human/s humor hundred/s hunt/sdgr hurry/sd hurt/sg
+=3550
+identify/sd identity identities illegal/y illness image/s imagination imagine/sdg immediate/y impact/s import/sdg importance impress/dg impression/s impressive improve/sdrg
+improvement/s include/sdg including income increase/sdg incredible/y indeed independent/y individual/sy industry industries infect/sdg infection/s influence/sdg inform/sdg
+information initial/sy injure/dg injury injuries innocent input/s insect/s insert/sdg inspect/sdg inspector/s inspire/sdg instance/s instant/y instruction/s instrument/s insurance
+intelligent/y intelligence intend/sdg intense/y intention/s interact/sdg interest/sd interested interface/s interrupt/sdg introduce/sdg introduction invent/sdg inventor/s
+invention/s investigate/sdg investment/s involve/sdg iron jail jealous jewelry joke/sdrg journey/s joy judge/sdg jungle/s junior/s justice keen kick/sdgr
+kidding kind/srty kindness king/s kingdom/s kiss/dg knock/sdgr knowledge label/s lack/s lady ladies lamp/s land/sdg landscape/s lane/s large/rty laser laugh/dg
+laughter launch/dgr lazy lead/sgr leaf leaves leak/sdg lean/sdg leather legal/y legend/s legendary lend/sgr lens lent liberty library license/sdg lifestyle
+limit/sdg limited lip/s liquid/s list/sdg listen/sdgr literally literature loan/s location/s lock/sdgr logic logical/y lonely loose loss losses loser/s
+lover/s loyal loyalty machine/s mad/y magazine/s magical mail/sdg main/y maintain/sdgr major/s makeup male/s manage/sdrg manual/sy mark/sdgr marriage/s married
+marry/sd mask/sd mass massive/y master/s material/s meal/s measure/sdg mechanic/s medal/s media medical/y medium melt/sdg memory memories mental/y mention/sdg
+mess messy metal/s method/s mild military million/s minor mirror/s mistake/sn mix/dgr mixture mobile mode/s model/s modern moment/s mood/s moral motion
+motivate/sdg motivation motor/s motorcycle/s movement/s multiple multiplayer muscle/s museum/s mystery mysterious
+=4050
+narrow nation/s native/s natural/y nature nearby nearly neat/y necessary neck needle/s negative/y neighbor/s neighborhood nerve/s nervous/y neutral nightmare/s
+nobody noise/s noisy none noon normal/y northern note/sdg notebook/s notice/sdg notification/s novel/s nowhere nuclear nut/s obey/sdg object/sg objective/s
+observe/sdrg obtain/sdg obvious/y occasion/s occur/sDG odd/sy officer/s official/sy oil older operate/sdg operation/s operator/s opinion/s opponent/s opportunity opportunities
+opposite ordinary organization/s organize/sdrg origin/s original/sy otherwise outcome/s outfit/s output/s outstanding oven/s overall overcome owe/sdg own/sdgr
+owner/s oxygen pack/sdgr package/s painful/y pair/sdg palace/s pale pan/s panel/s panic paradise parking participate/sdg partner/s pass/dg passage/s
+passenger/s passion passionate past path/s patience patient/sy pattern/s pause/sdg peaceful/y peak/s peanut/s pen/s pencil/s pepper perform/sdgr perhaps period/s
+permanent/y permission/s permit/sD personality phase/s philosophy photograph/sr phrase/s physical/y physics piano piece/s pile/s pill/s pilot/s pin/sDG pirate/s pitch
+planet/s plant/sdgr plastic platform/s pleasant/y pleased plenty plug/sD pocket/s poem/s poet/s poetry poison/sdg poisonous policy policies polite/y political/y politics
+pollution pool/s poor/rty pop/sD popular popularity population portable position/s positive/y possess/d possibility possibilities postpone/dg pot/s potato potatoes potential/y
+pound/s pour/sdg poverty powerful/y practical/y practice/sdg praise/dg precious precise/y predict/sdg prefer/sD preference/s pregnant presence presentation/s
+preserve/dg pressure prevent/sdg previous/y pride priest/s primary prime prince/s princess principle/s print/sdgr prior priority priorities prison/sr prize/s procedure/s process
+processor/s produce/sdrg production profession/s professional/sy professor/s profit/s progress promote/sdg promotion/s proof proper/y property/s proposal/s propose/sdg
+protect/sdg protector/s protection protest/sdr proud/ry prove/sdng provide/sdrg psychology pump/sdg punch/dg punish/dg punishment purchase/sdrg pure/y purpose/s pursue/dg puzzle/s
+=4600
+qualify/sd quarter/s queen/s queue/sdg quit/sGR quote/sdg race/sdrg racing radio/s rage/d raid/sdgr rail/s raise/sdg random/y range/drg rapid/y rare/rty raw reaction/s react/sdg
+reader/s reading realistic reality realize/sdg rear reasonable/y rebuild/sg recent/y recipe/s recognize/sdg recommend/sdg recommendation/s recover/sdg recovery reduce/sdg
+refer/sD reference/s reflect/sdg reflection/s refresh/dg regret/sD regular/y reject/sdg relate/sdg relation/s relationship/s relative/sy relax/dg relief rely/sd
+remain/sdg remarkable/y remind/sdgr remote/y rent/sdg repair/sdgr repeat/sdg repeatedly replace/sdrg replacement/s reply/sdg reporter/s represent/sdg representative/s reputation
+request/sdg require/sdg requirement/s rescue/sdrg research/dgr reserve/sdg residence resident/s resist/sdg resource/s respect/sdg respond/sdgr response/s responsibility responsibilities
+responsible restaurant/s restore/sdg result/sdg retire/dg reveal/sdg revenge revolution/s reward/sdg rhythm rich/ry rid risk/s risky rival/s rob/sDGR robot/s rock/sdgr
+rocket/s role/s roll/sdgr romance romantic rope/s rough/ry route/s routine/s row/s royal rude/y ruin/sdg rule/sdrg rumor/s rural rush/dgr sacrifice/sdg sail/sdg sailor/s
+salad/s sample/s sand satellite/s satisfaction satisfy/sd sauce/s scale/s scan/sDGR scare/sdg scene/s schedule/sdg scholarship/s scream/sdg seal/s seat/s section/s secure/dyg
+security seek/sgr select/sdg selection/s self selfish senior/s sensitive sentence/s separate/dyg sequence/s serious/y servant/s serve/sdrg session/s settle/sdrg severe/y
+shade/s shadow/s shake/sr shaking shallow shame shape/sdg sharp/rty shell/s shelter/s shift/sdg shine/sdg shiny ship/sDG shock/sdg shoulder/s shout/sdg shower/s shut/s
+shy sight/s sign/sdgr signal/s signature/s significant/y silence silent/y silly similar/y simply sing/sgr sang sung single/s sink/sg situation/s skip/sDG
+=5150
+slide/sr slight/y slip/sD slippery slot/s smart/rty smell/sdg smelly smile/sdg smoke/sdrg smooth/ry soldier/s solid solo solution/s solve/sdrg somebody somehow somewhat somewhere
+soul/s soup/s source/s southern space/s spare special/y specific/y spend/sgr spent spicy spider/s spin/sGR spirit/s spiritual/y split/sG spot/sD spread/sg
+square/s stable stadium/s staff stage/s stair/s stamp/s standard/s stare/dg state/sdg statement/s statue/s status stay/sdg steady steal/sg stole stolen steel steep step/sDG
+sticker/s stomach stone/s storage strange/ry stranger/s strategy strategies strength stress stressed stressful stretch/dg strict/y strike/sr string/s strip/s stuck studio/s
+stuff stupid/y style/s subject/s submit/sDG substance/s success successful/y suck/s sudden/y suffer/sdg suggest/sdg suggestion/s suit/sdg suitable summary super supply/sdr
+suppose/sdg supposed surface/s surgery surround/sdg survey/s survival survive/sdg survivor/s suspect/sdg sweet/rtysn swim/sGR swing/s sympathy symptom/s tail/s
+talent/s talented target/sdg task/s taste/sdrg tasty tax/dg taxes taxi/s tear/s technical/y technique/s technology technologies teenager/s telephone/s television
+temple/s temporary temporarily tend/sdg tennis tension tent/s term/s terrific terrify/d territory territories terror theater/s theme/s theory therapy therefore thick/r thief thieves thin/R
+thought/s thousand/s threat/sn throat throne/s thumb/s thunder tie/sdg tying tight/ry tiny tip/sD tire/sdg title/s tone/s tongue tool/s topic/s torch tough/rt tour/sdg
+tourist/s tournament/s tower/s toy/s track/sdgr trade/sdrg tradition/s traditional/y traffic tragedy trailer/s transfer/sDG transform/sdgr translate/sdg translation/s
+transport/sdr trap/sD trash treasure/s treat/sdg treatment/s trend/sg trial/s tribe/s trick/sd tricky trigger/sdg triple troop/s trophy trophies trouble/sdg truck/s tube/s
+tune/s tunnel/s tutorial/s twice twin/s twist/sdg type/sdg typing typical/y ultimate/y unable unbelievable uncomfortable unfortunately unhappy uniform/s union/s unique/y unit/s
+universe unknown unlike unlikely unlimited unlock/sdg unusual/y upcoming upset upstairs urban urgent/y useful/y useless usual valley/s valuable value/sdg van/s
+variety various vast vegetable/s vehicle/s verify/d verse/s vertical/y victim/s victory victories view/sdgr village/r violence violent/y virtual/y virus viruses visible vision visual/y vital
+vocabulary voice/sdg volunteer/s vulnerable wage/s wander/sdg warn/sdg warning/s waste/sdg wave/sdg weakness wealth wealthy weird/ry western whatever whenever
+wherever whichever whoever whose wild/ry willing/y wing/s winner/s wire/sdg wisdom wise/ry witch witness witnessed wizard/s wonder/sdg wood/sn wooden wool workshop/s
+worldwide worth worthy wound/sdg wrap/sD yard/s yell/sdg youth zero zone/s zoom/dg
+=6200
+Saudi Arabia Riyadh Jeddah Dubai Jordan Amman Palestine Jerusalem Gaza Egypt Cairo Kuwait Qatar Doha Bahrain Oman Lebanon Beirut Syria Iraq Baghdad Morocco Algeria Tunisia Turkey Istanbul
+America American London England Britain British France French Paris Germany German Spain Spanish Italy Italian Canada China Chinese Japan Japanese Korea Korean India Indian Russia Russian Africa Asia Europe European
+Google YouTube Android Windows Discord Netflix WhatsApp Instagram Facebook Twitter TikTok Snapchat Telegram Spotify Amazon Apple Microsoft Samsung Sony Nvidia Intel Reddit GitHub Twitch Apollo Sunshine Moonlight Artemis Retroid Cocoon
+Minecraft Fortnite Roblox Valorant Overwatch Warzone Battlefield Halo FIFA Elden Ring Witcher Cyberpunk Skyrim Fallout Zelda Mario Pokemon Sonic Tekken Hades Terraria Stardew Hollow Knight Spider Assassin's Creed Resident Evil Dark Souls Bloodborne Horizon Uncharted Diablo Baldur's Gate Portal Counter Strike Dota League Legends Genshin Impact Palworld Rust Forza Gran Turismo
+=2700
+redemption theft Nightreign Wukong stranding rivals fighter Tsushima Mohammed Ahmed Omar Ali Khaled Yousef Sarah John Alex Adam Michael David Laila Noor Hassan Ibrahim

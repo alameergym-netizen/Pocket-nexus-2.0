@@ -1560,4 +1560,21 @@
     <string name="pocket_am_hint_slow">Slower</string>
     <string name="pocket_am_hint_off">Off</string>
     <string name="pocket_am_other_keyboard">Tap a text field and its keyboard opens by itself</string>
+    <string name="pocket_kb_suggest">Word suggestions</string>
+    <string name="pocket_kb_suggest_sub">The word you are typing and the next one, over the keys: L3 takes the first. It all stays on the handheld</string>
+    <string name="pocket_kb_suggest_off">Off</string>
+    <string name="pocket_kb_suggest_on">On</string>
+    <string name="pocket_kb_suggest_learn">On, and learns my words</string>
+    <string name="pocket_kb_forget">Forget learned words</string>
+    <string name="pocket_kb_forget_sub">Clears the words the keyboard learned from what you type (it never learns from passwords, addresses or a stream)</string>
+    <string name="pocket_kb_forget_done">Learned words cleared</string>
+    <string name="pocket_kb_clips">Clipboard on the keyboard</string>
+    <string name="pocket_kb_clips_sub">Keeps what you copy for an hour so you can paste it again, and what you pin for good. Passwords marked private are never kept</string>
+    <string name="pocket_kb_clips_none">Nothing copied yet</string>
+    <string name="pocket_kb_clips_none_sub">What you copy waits here for an hour. A pastes it, Y pins it</string>
+    <string name="pocket_kb_all">Select all</string>
+    <string name="pocket_kb_copy">Copy</string>
+    <string name="pocket_kb_cut">Cut</string>
+    <string name="pocket_kb_paste">Paste</string>
+    <string name="pocket_kb_h_hold">Hold: more signs</string>
 </resources>

@@ -180,10 +180,10 @@ public final class Skin {
         panelHi = hsl(hue, sat, 0.125f * lift);
         card = hsl(hue, sat, 0.108f * lift);
         tile = hsl(hue, sat, 0.175f * lift);
-        key = hsl(hue, sat, 0.195f * lift);
-        keyHi = hsl(hue, sat, 0.245f * lift);
-        special = hsl(hue, sat, 0.128f * lift);
-        specialHi = hsl(hue, sat, 0.165f * lift);
+        key = hsl(hue, sat, 0.262f * lift);
+        keyHi = hsl(hue, sat, 0.312f * lift);
+        special = hsl(hue, sat, 0.148f * lift);
+        specialHi = hsl(hue, sat, 0.188f * lift);
         well = hsl(hue, sat, 0.045f * lift);
 
         // Dark or white over the two colours: whichever reads better on the worse of the two

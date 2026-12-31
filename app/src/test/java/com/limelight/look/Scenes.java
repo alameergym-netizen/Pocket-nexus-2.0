@@ -50,6 +50,7 @@ import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.QuickSettingsActivity;
 import com.limelight.pocket.RadialEditorActivity;
 import com.limelight.pocket.ThemesActivity;
+import com.limelight.pocket.keyboard.KeyboardScenes;
 import com.limelight.pocket.keyboard.KeyboardView;
 import com.limelight.pocket.mouse.AndroidMouseService;
 import com.limelight.pocket.mouse.MouseLayer;
@@ -281,8 +282,14 @@ public final class Scenes {
         List<Scene> s = new ArrayList<>();
         s.add(new Scene("stream_menu", false, 500, Scenes::streamMenu));
         s.add(new Scene("radial", false, 500, Scenes::radial));
-        s.add(new Scene("keyboard", false, 400, kit -> keyboard(kit, "en")));
-        s.add(new Scene("keyboard_arabic", false, 400, kit -> keyboard(kit, "ar")));
+        s.add(new Scene("keyboard", false, 400, kit -> keyboard(kit, v -> KeyboardScenes.typing(v, "en", "What do you w"))));
+        s.add(new Scene("keyboard_arabic", false, 400, kit -> keyboard(kit,
+                v -> KeyboardScenes.typing(v, "ar", "\u0645\u0631\u062d\u0628\u0627 \u0643\u064a\u0641 \u062d"))));
+        s.add(new Scene("keyboard_first", false, 400, kit -> keyboard(kit, KeyboardScenes::greeting)));
+        s.add(new Scene("keyboard_clips", false, 400, kit -> keyboard(kit, KeyboardScenes::clipboard)));
+        s.add(new Scene("keyboard_emoji", false, 400, kit -> keyboard(kit, KeyboardScenes::emoji)));
+        s.add(new Scene("keyboard_held", false, 400, kit -> keyboard(kit, KeyboardScenes::held)));
+        s.add(new Scene("keyboard_symbols", false, 400, kit -> keyboard(kit, KeyboardScenes::symbols)));
         s.add(new Scene("android_mouse", false, 400, Scenes::androidMouse));
         s.add(new Scene("notice", false, 400, Scenes::notices));
         s.add(new Scene("connecting", true, 1500, Scenes::connecting));
@@ -591,14 +598,19 @@ public final class Scenes {
         return a.getWindow();
     }
 
-    private static Window keyboard(Kit kit, String language) {
+    private interface Typing { void on(KeyboardView keys) throws Exception; }
+
+    /** At its own size (not the app's scale: it runs beside the app), over a picture of a game. */
+    private static Window keyboard(Kit kit, Typing typing) throws Exception {
         Stage a = kit.start(Stage.class, null);
-        KeyboardView keys = new KeyboardView(a, key -> { });
+        android.widget.ImageView game = new android.widget.ImageView(a);
+        game.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        game.setImageBitmap(art(5, 1280, 720));
+        a.room.addView(game, full());
+        KeyboardView keys = new KeyboardView(kit.app, key -> { });
         a.room.addView(keys, full());
         kit.run(32);
-        keys.setLanguage(language);
-        keys.setEnterLabel("Search");
-        keys.setPreview("ar".equals(language) ? "\u0645\u0631\u062d\u0628" : "neon har", "", true);
+        typing.on(keys);
         return a.getWindow();
     }
 

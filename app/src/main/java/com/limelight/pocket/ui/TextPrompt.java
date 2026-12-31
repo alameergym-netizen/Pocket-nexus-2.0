@@ -11,6 +11,7 @@ import android.view.KeyEvent;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.CompletionInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -19,6 +20,8 @@ import android.widget.TextView;
 
 import com.limelight.pocket.PocketPrefs;
 import com.limelight.pocket.PocketSounds;
+
+import java.util.List;
 
 /**
  * One line to type, over the screen: a small glass card with a title, a line of help, and the
@@ -30,15 +33,40 @@ public final class TextPrompt {
         void onText(String text);
     }
 
+    /** As many names as are handed to the keyboard at once. */
+    private static final int MOST_NAMES = 600;
+
     private TextPrompt() {
     }
 
     public static void show(Activity a, String title, String help, String initial, String hint, final Done done) {
-        show(a, title, help, initial, hint, false, done);
+        show(a, title, help, initial, hint, false, null, done);
     }
 
     public static void show(Activity a, String title, String help, String initial, String hint, boolean secret,
                             final Done done) {
+        show(a, title, help, initial, hint, secret, null, done);
+    }
+
+    /** To find one of these names: the controller keyboard offers those that go with what is typed. */
+    public static void search(Activity a, String title, String help, String initial, String hint, List<String> names,
+                              final Done done) {
+        show(a, title, help, initial, hint, false, names, done);
+    }
+
+    private static void offer(InputMethodManager imm, EditText field, List<String> names) {
+        if (imm == null || names == null || names.isEmpty()) {
+            return;
+        }
+        CompletionInfo[] all = new CompletionInfo[Math.min(MOST_NAMES, names.size())];
+        for (int i = 0; i < all.length; i++) {
+            all[i] = new CompletionInfo(i, i, names.get(i));
+        }
+        imm.displayCompletions(field, all);
+    }
+
+    private static void show(Activity a, String title, String help, String initial, String hint, boolean secret,
+                             final List<String> names, final Done done) {
         final float d = a.getResources().getDisplayMetrics().density;
         final Dialog dialog = new Dialog(a);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -82,7 +110,8 @@ public final class TextPrompt {
         field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         field.setInputType(secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
                 : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+        field.setImeOptions((names != null ? EditorInfo.IME_ACTION_SEARCH : EditorInfo.IME_ACTION_DONE)
+                | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         if (secret && android.os.Build.VERSION.SDK_INT >= 26) {
             field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
             field.setImeOptions(field.getImeOptions() | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
@@ -134,8 +163,14 @@ public final class TextPrompt {
                 InputMethodManager imm = (InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE);
                 if (imm != null) {
                     imm.showSoftInput(field, InputMethodManager.SHOW_IMPLICIT);
+                    offer(imm, field, names);
                 }
             }, 120);
+            if (names != null) {
+                // (once more when it is surely up)
+                field.postDelayed(() -> offer((InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE),
+                        field, names), 700);
+            }
         });
         PocketSounds.play(a, PocketSounds.OPEN);
         dialog.show();
