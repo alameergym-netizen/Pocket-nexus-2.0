@@ -7,6 +7,8 @@ import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
@@ -162,6 +164,7 @@ public final class KeyboardView extends View {
     private final Paint keyEdge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pool = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fade = new Paint();
     private final Matrix stretched = new Matrix();
     private final RectF tmp = new RectF();
     private final RectF at = new RectF();
@@ -171,6 +174,9 @@ public final class KeyboardView extends View {
     private final RectF field = new RectF();
     /** What scrolls is seen here. */
     private final RectF area = new RectF();
+    /** It fades out at its top and its foot, where there is more of it. */
+    private Shader fadeUp;
+    private Shader fadeDown;
     /** The look that is on in the app (read again each time the keyboard shows). */
     private Skin skin;
     /** The panel's glass. */
@@ -286,8 +292,9 @@ public final class KeyboardView extends View {
         small.setTypeface(plain(PocketFonts.medium()));
         cardText.setTypeface(plain(PocketFonts.regular()));
         cardText.setTextSize(12.5f * d);
+        fade.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
         setHapticFeedbackEnabled(true);
-        lang = PocketKeyboardService.prefs(c).getString(PocketKeyboardService.KEY_LANG, "en");
+        lang = PocketKeyboardService.language(c);
         reloadPrefs();
         build();
     }
@@ -309,6 +316,11 @@ public final class KeyboardView extends View {
             sizeStep = size;
             laidOut = false;
             litSet = false;
+        }
+        String picked = PocketKeyboardService.language(getContext());
+        if (!picked.equals(lang)) {
+            // (picked in the settings since)
+            setLanguage(picked);
         }
         if (!moving) {
             offX = p.getFloat(PocketKeyboardService.KEY_OFF_X, 0f) * d;
@@ -1249,6 +1261,8 @@ public final class KeyboardView extends View {
         float width = panel.width() - 2 * sidePad();
         float foot = keysTop() + (ROWS - 1) * (keyH + g);
         area.set(left, keysTop(), left + width, foot - g);
+        fadeUp = new LinearGradient(0, area.top - 3 * d, 0, area.top + 11 * d, 0xFF000000, 0, Shader.TileMode.CLAMP);
+        fadeDown = new LinearGradient(0, area.bottom + 2.5f * d, 0, area.bottom - 11 * d, 0xFF000000, 0, Shader.TileMode.CLAMP);
         // The letters' width: from the widest row that doesn't fill the panel
         float most = 10;
         for (Line line : lines) {
@@ -1272,7 +1286,8 @@ public final class KeyboardView extends View {
                 k.r.set(x, line.top, x + w, line.top + line.height);
                 x += w + g;
                 if (k.clip != null) {
-                    k.body = card(k.clip, w - 34 * d);
+                    // (room at its end for what X and Y do with it)
+                    k.body = card(k.clip, w - 49 * d);
                 }
             }
             if (line.scrolls) {
@@ -1456,19 +1471,7 @@ public final class KeyboardView extends View {
             }
         }
         if (page == PAGE_EMOJI || page == PAGE_CLIPS) {
-            int clip = c.save();
-            c.clipRect(area.left - 5 * d, area.top - 3 * d, area.right + 5 * d, area.bottom + 2.5f * d);
-            for (Line line : lines) {
-                if (line.scrolls && line.top - scroll < area.bottom + 4 * d && line.top + line.height - scroll > area.top - 4 * d) {
-                    for (Key k : line.keys) {
-                        busy |= drawKey(c, k, k == sel, now);
-                    }
-                }
-            }
-            if (sel != null && sel.scrolls) {
-                drawChosen(c, sel, now);
-            }
-            c.restoreToCount(clip);
+            busy |= drawScrolled(c, sel, now);
             if (page == PAGE_CLIPS && clips.isEmpty()) {
                 drawNothing(c);
             }
@@ -1489,6 +1492,47 @@ public final class KeyboardView extends View {
             // The cursor blinks
             postInvalidateDelayed(BLINK_MS - Math.max(0, now - lastTyped) % BLINK_MS);
         }
+    }
+
+    /** What scrolls, fading where there is more of it, and the light over the chosen one. True while it moves. */
+    private boolean drawScrolled(Canvas c, Key sel, long now) {
+        boolean busy = false;
+        float left = area.left - 5 * d;
+        float top = area.top - 3 * d;
+        float right = area.right + 5 * d;
+        float bottom = area.bottom + 2.5f * d;
+        boolean above = scroll > 0.5f;
+        boolean below = scroll < scrollMost - 0.5f;
+        tmp.set(left, top, right, bottom);
+        int saved = above || below ? c.saveLayer(tmp, null) : c.save();
+        c.clipRect(left, top, right, bottom);
+        for (Line line : lines) {
+            if (line.scrolls && line.top - scroll < bottom + 2 * d && line.top + line.height - scroll > top - 2 * d) {
+                for (Key k : line.keys) {
+                    busy |= drawKey(c, k, k == sel, now);
+                }
+            }
+        }
+        if (above) {
+            fade.setShader(fadeUp);
+            c.drawRect(left, top, right, area.top + 11 * d, fade);
+        }
+        if (below) {
+            fade.setShader(fadeDown);
+            c.drawRect(left, area.bottom - 11 * d, right, bottom, fade);
+        }
+        c.restoreToCount(saved);
+        if (sel != null && sel.scrolls) {
+            place(sel, at);
+            saved = c.save();
+            if (at.top < area.top - d || at.bottom > area.bottom + d) {
+                // (on its way in or out; at rest all of its light shows)
+                c.clipRect(left, top, right, bottom);
+            }
+            drawChosen(c, sel, now);
+            c.restoreToCount(saved);
+        }
+        return busy;
     }
 
     /** One step of the scrolling; false when it is where it goes. */
@@ -1956,7 +2000,13 @@ public final class KeyboardView extends View {
         float size = Math.min(13f * d, h * 0.5f);
         text.setTypeface(PocketFonts.semibold());
         text.setTextSize(size);
-        float own = words ? text.measureText(k.label) : k.type == LANGUAGE ? glyph * 2.1f : glyph * 1.2f;
+        float own = words ? text.measureText(k.label) : glyph * 1.2f;
+        float letters = 0f;
+        if (k.type == LANGUAGE) {
+            text.setTextSize(11f * d);
+            letters = text.measureText(k.label);
+            own = glyph * 0.9f + 4.5f * d + letters;
+        }
 
         // The button beside it, when there's room for both
         String button = buttonOf(k);
@@ -2001,11 +2051,11 @@ public final class KeyboardView extends View {
                 icons.clipboard(c, cx, cy, glyph, ink);
                 break;
             case LANGUAGE:
-                icons.globe(c, cx - glyph * 0.55f, cy, glyph * 0.9f, ink);
+                icons.globe(c, cx - own / 2f + glyph * 0.45f, cy, glyph * 0.9f, ink);
                 text.setTypeface(PocketFonts.semibold());
                 text.setTextSize(11f * d);
                 text.setColor(ink);
-                c.drawText(k.label, cx + glyph * 0.6f, middle(cy, text), text);
+                c.drawText(k.label, cx + own / 2f - letters / 2f, middle(cy, text), text);
                 break;
             default:
                 icons.enter(c, cx, cy, glyph, ink);

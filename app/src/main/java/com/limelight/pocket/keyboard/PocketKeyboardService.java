@@ -84,6 +84,12 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         return c.getSharedPreferences(c.getPackageName() + "_preferences", Context.MODE_MULTI_PROCESS);
     }
 
+    /** The language it opens in ("ar" or "en"): the one picked last, or else the handheld's own. */
+    public static String language(Context c) {
+        String own = "ar".equals(java.util.Locale.getDefault().getLanguage()) ? "ar" : "en";
+        return "ar".equals(prefs(c).getString(KEY_LANG, own)) ? "ar" : "en";
+    }
+
     static SharedPreferences own(Context c) {
         return c.getSharedPreferences(OWN, Context.MODE_PRIVATE);
     }

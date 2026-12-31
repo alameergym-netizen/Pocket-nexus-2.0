@@ -248,6 +248,7 @@ public final class Scenes {
         }));
         s.add(new Scene("settings_picture", false, 400, kit -> settings(kit, 0)));
         s.add(new Scene("settings_buttons", false, 400, kit -> settings(kit, 3)));
+        s.add(new Scene("settings_keys", false, 400, kit -> settings(kit, 4)));
         s.add(new Scene("settings_look", false, 400, kit -> settings(kit, 6)));
         s.add(new Scene("setup", false, 600, kit -> kit.start(OnboardingActivity.class,
                 new Intent(kit.app, OnboardingActivity.class).putExtra(OnboardingActivity.EXTRA_RERUN, true)).getWindow()));

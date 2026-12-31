@@ -64,6 +64,7 @@ public class LookShots {
                 PocketTheme.applyTheme(app, theme);
                 shoot(app, dir, Scenes.games().get(0), "_theme" + theme);
                 shoot(app, dir, Scenes.overlays().get(0), "_theme" + theme);
+                shoot(app, dir, Scenes.overlays().get(2), "_theme" + theme); // (the keyboard)
             }
         }
         try (PrintWriter out = new PrintWriter(new File(dir, "nothing_in_focus.txt"))) {

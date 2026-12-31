@@ -1278,8 +1278,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
         });
         addChoice(getString(R.string.pocket_kb_language), null,
                 new String[]{getString(R.string.pocket_kb_english), getString(R.string.pocket_kb_arabic)},
-                () -> "ar".equals(prefs().getString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
-                        "ar".equals(java.util.Locale.getDefault().getLanguage()) ? "ar" : "en")) ? 1 : 0,
+                () -> "ar".equals(com.limelight.pocket.keyboard.PocketKeyboardService.language(this)) ? 1 : 0,
                 index -> prefs().edit().putString(com.limelight.pocket.keyboard.PocketKeyboardService.KEY_LANG,
                         index == 1 ? "ar" : "en").apply(), null);
         addChoice(getString(R.string.pocket_kb_suggest), getString(R.string.pocket_kb_suggest_sub),
@@ -2492,8 +2491,11 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_set_mouse_speed, "SPEED", R.string.pocket_kb_turn_on, "KEYBOARD",
                     R.string.pocket_kb_use, "TOUCH_KEYBOARD", R.string.pocket_kb_language, "GLOBE",
                     R.string.pocket_kb_suggest, "SPARKLE", R.string.pocket_kb_forget, "TRASH",
-                    R.string.pocket_kb_clips, "LAYERS",
+                    R.string.pocket_kb_clips, "CLIPBOARD",
                     R.string.pocket_kb_size, "EXPAND", R.string.pocket_kb_position, "SLIDERS",
+                    R.string.pocket_am_allow, "SHIELD", R.string.pocket_am_now, "POINTER",
+                    R.string.pocket_am_shortcut, "BOLT", R.string.pocket_am_speed, "SPEED",
+                    R.string.pocket_am_size, "EXPAND", R.string.pocket_am_home, "HOME",
                     R.string.pocket_set_button_test, "GAMEPAD", R.string.pocket_set_feedback, "INFO",
                     R.string.pocket_set_guide_help, "GUIDE", R.string.pocket_set_buttons_reset, "TRASH",
                     // Connection

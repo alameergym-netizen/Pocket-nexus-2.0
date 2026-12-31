@@ -311,6 +311,18 @@ public class KeyboardServiceTest {
     }
 
     @Test
+    public void theLanguagePickedInTheSettingsCounts() throws Exception {
+        openText();
+        assertEquals("en", view.language());
+        PocketKeyboardService.prefs(RuntimeEnvironment.getApplication()).edit()
+                .putString(PocketKeyboardService.KEY_LANG, "ar").commit();
+        assertEquals("ar", PocketKeyboardService.language(RuntimeEnvironment.getApplication()));
+        start(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_DONE, null);
+        assertEquals("ar", view.language());
+        assertTrue(view.onLetters());
+    }
+
+    @Test
     public void bLeavesThePagesFirst() throws Exception {
         openText();
         keyboard.onKey(new KeyboardView.Key(KeyboardView.EMOJI, "", 1f));
