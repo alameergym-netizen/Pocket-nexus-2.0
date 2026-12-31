@@ -35,8 +35,9 @@ import java.util.List;
  * Pocket Nexus's keyboard for the controller, for every app (switch to it in Android's keyboard
  * settings): English and Arabic, laid out like the iPhone's, typed with the D-pad or the stick
  * and A, the way consoles do it. It suggests the word being typed and the next one (L3 takes the
- * first), and keeps what was copied so it can be pasted again. A held opens a letter's number and
- * its other forms. X deletes (held: whole words), Y is a space (twice: a full stop), L1 / R1 move
+ * first, X right after it brings back what was typed), and keeps what was copied so it can be
+ * pasted again. A held opens a letter's number and its other forms. X deletes (held: whole words),
+ * Y is a space (twice: a full stop), L1 / R1 move
  * the cursor, L2 is shift, R2 the numbers and symbols, the right stick moves the keyboard and R3
  * puts it back, Select the language, Start the field's own action (search, go, send...), B closes
  * it. A keyboard plugged in still types as usual.
@@ -207,6 +208,24 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     private boolean reading;
     /** The space before the cursor came with a suggestion: a full stop takes its place. */
     private boolean spaced;
+    /** The suggestion that was just taken; null once anything else is done. */
+    private Taken taken;
+
+    /** A suggestion that was taken: what it put there, and what stood there before it. */
+    private static final class Taken {
+        final Suggestion what;
+        final String puts;
+        final String typed;
+        final String before;
+
+        Taken(Suggestion what, String puts, String typed, String before) {
+            this.what = what;
+            this.puts = puts;
+            this.typed = typed;
+            this.before = before;
+        }
+    }
+
     private long typedAt;
     /** What the app itself offers for this box (the games, in our own search). */
     private List<String> names = Collections.emptyList();
@@ -318,6 +337,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         if (view == null || (x == 0 && y == 0)) {
             return false;
         }
+        movesOn();
         if (x != 0) {
             view.moveH(x);
         }
@@ -326,6 +346,13 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
         click(AudioManager.FX_FOCUS_NAVIGATION_UP);
         return true;
+    }
+
+    /** The light goes on to another key: A, still down, is not a hold on the last one any more. */
+    private void movesOn() {
+        if (!view.formsOpen()) {
+            main.removeCallbacks(held);
+        }
     }
 
     /** A direction changed: a step now, then steps while it's held. */
@@ -476,6 +503,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
         else {
             spaced = false;
+            taken = null;
             if (field.kind == Field.NUMBER) {
                 view.showNumbers();
             }
@@ -513,6 +541,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         }
         stopMoving();
         field = null;
+        taken = null;
         saveWords();
     }
 
@@ -665,40 +694,59 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             return;
         }
         String before = field.before();
+        String after = field.after();
+        String typed = before.substring(before.length() - Math.min(before.length(), s.over));
+        String puts = s.text;
+        boolean space = false;
         switch (s.kind) {
-            case Suggestion.WORD: {
-                String after = field.after();
-                boolean space = after.isEmpty() || !Character.isWhitespace(after.charAt(0));
-                field.over(s.over, space ? s.text + " " : s.text);
-                spaced = space;
+            case Suggestion.WORD:
+                space = after.isEmpty() || !Character.isWhitespace(after.charAt(0));
+                puts = space ? s.text + " " : s.text;
+                field.over(s.over, puts);
                 if (learns && field.learns) {
                     suggester.picked(before, s.text);
                 }
                 break;
-            }
             case Suggestion.EMOJI:
-                field.over(s.over, s.text);
-                spaced = false;
-                Emoji.used(this, s.text);
+                field.over(s.over, puts);
+                Emoji.used(this, puts);
                 break;
             case Suggestion.CLIP:
-                field.type(s.text);
+                field.type(puts);
                 clips.passed();
-                spaced = false;
                 break;
             case Suggestion.APP:
-                field.replaceAll(s.text);
-                spaced = false;
+                typed = before + after;
+                field.replaceAll(puts);
                 break;
             default:
-                field.over(s.over, s.text);
-                spaced = false;
+                field.over(s.over, puts);
                 break;
         }
+        spaced = space;
+        taken = new Taken(s, puts, typed, before);
         typedAt = SystemClock.uptimeMillis();
         view.setGreeting(false);
         view.setShift(field.capital());
         click(AudioManager.FX_KEYPRESS_STANDARD);
+    }
+
+    /** Delete right after a suggestion was taken: what was typed comes back in its place. */
+    private boolean takeBack() {
+        Taken last = taken;
+        if (last == null || !field.before().endsWith(last.puts)) {
+            return false;
+        }
+        if (last.what.kind == Suggestion.APP) {
+            field.replaceAll(last.typed);
+        }
+        else {
+            field.over(last.puts.length(), last.typed);
+        }
+        if (last.what.kind == Suggestion.WORD && learns && field.learns) {
+            suggester.unpicked(last.before, last.what.text);
+        }
+        return true;
     }
 
     /** The word before the cursor is finished: it is one of yours, if words are learned here. */
@@ -757,6 +805,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         field.type(clip.text);
         clips.passed();
         spaced = false;
+        taken = null;
         view.showLetters();
         click(AudioManager.FX_KEYPRESS_STANDARD);
     }
@@ -789,6 +838,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     private void edit(int action) {
         field.edit(action);
         spaced = false;
+        taken = null;
         if (field.pc && (action == android.R.id.copy || action == android.R.id.cut)) {
             // The PC copies it on its side: the stream brings it here
             sendBroadcast(new Intent(ACTION_PC_COPIED).setPackage(getPackageName()));
@@ -939,6 +989,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
             field.type(s);
         }
         spaced = false;
+        taken = null;
         if (emoji) {
             Emoji.used(this, s);
         }
@@ -950,6 +1001,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     /** A space; twice after a word, a full stop and a space (as on the iPhone). */
     private void space() {
         typing();
+        taken = null;
         click(AudioManager.FX_KEYPRESS_SPACEBAR);
         if (spaced) {
             // The suggestion brought it already
@@ -975,10 +1027,11 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         if (word) {
             field.deleteWord();
         }
-        else {
+        else if (!takeBack()) {
             field.delete();
         }
         spaced = false;
+        taken = null;
         view.setShift(field.capital());
         click(AudioManager.FX_KEYPRESS_DELETE);
     }
@@ -988,6 +1041,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
         click(AudioManager.FX_KEYPRESS_RETURN);
         field.enter();
         spaced = false;
+        taken = null;
         view.setShift(field.capital());
     }
 
@@ -995,6 +1049,7 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
     private void move(int way) {
         field.move(way);
         spaced = false;
+        taken = null;
     }
 
     private void switchLanguage() {
@@ -1063,6 +1118,9 @@ public class PocketKeyboardService extends InputMethodService implements Keyboar
 
     private boolean button(int keyCode, KeyEvent event) {
         boolean first = event.getRepeatCount() == 0;
+        if (keyCode >= KeyEvent.KEYCODE_DPAD_UP && keyCode <= KeyEvent.KEYCODE_DPAD_RIGHT) {
+            movesOn();
+        }
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 view.moveV(-1);

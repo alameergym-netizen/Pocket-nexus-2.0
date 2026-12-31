@@ -323,6 +323,12 @@ final class Suggester {
         learned.finished(at.last, plain(word, at.opens));
     }
 
+    /** It was taken by mistake. */
+    void unpicked(CharSequence before, String word) {
+        Words.Place at = Words.at(before);
+        learned.unsaid(at.last, plain(word, at.opens));
+    }
+
     /** Without the big letter a sentence gave it (a name keeps its own). */
     private String plain(String word, boolean opens) {
         if (!opens || word.length() < 2 || !Character.isUpperCase(word.charAt(0)) || Character.isUpperCase(word.charAt(1))) {

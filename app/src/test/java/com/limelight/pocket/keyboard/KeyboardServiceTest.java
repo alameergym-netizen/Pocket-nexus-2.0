@@ -166,6 +166,36 @@ public class KeyboardServiceTest {
     }
 
     @Test
+    public void xRightAfterASuggestionTakesItBack() throws Exception {
+        openText();
+        type("redem");
+        press(KeyEvent.KEYCODE_BUTTON_THUMBL);
+        assertEquals("redemption ", text());
+        press(KeyEvent.KEYCODE_BUTTON_X);
+        assertEquals("what was typed is back", "redem", text());
+        press(KeyEvent.KEYCODE_BUTTON_X);
+        assertEquals("then it deletes as ever", "rede", text());
+
+        // Once something else was typed the suggestion stays
+        type("m");
+        press(KeyEvent.KEYCODE_BUTTON_THUMBL);
+        type("a");
+        press(KeyEvent.KEYCODE_BUTTON_X);
+        press(KeyEvent.KEYCODE_BUTTON_X);
+        assertEquals("redemption", text());
+
+        // In a stream it goes back key by key
+        open(InputType.TYPE_NULL, 0, PocketKeyboardService.STREAM_FIELD);
+        type("wat");
+        press(KeyEvent.KEYCODE_BUTTON_THUMBL);
+        assertEquals("water ", text());
+        keyboard.box.take();
+        press(KeyEvent.KEYCODE_BUTTON_X);
+        assertEquals("key 67 key 67 key 67", keyboard.box.take());
+        assertEquals("wat", text());
+    }
+
+    @Test
     public void aSuggestionCanBePickedWithTheDPad() throws Exception {
         openText();
         type("cyberp");
@@ -210,6 +240,20 @@ public class KeyboardServiceTest {
         down(KeyEvent.KEYCODE_BUTTON_A, 1);
         lift(KeyEvent.KEYCODE_BUTTON_A);
         assertEquals("3egg", text());
+    }
+
+    @Test
+    public void aQuickThumbOpensNothing() throws Exception {
+        // On to the next letter with A still down: no bubble over the last one
+        openText();
+        choose("e");
+        down(KeyEvent.KEYCODE_BUTTON_A, 0);
+        press(KeyEvent.KEYCODE_DPAD_RIGHT);
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS);
+        assertFalse(view.formsOpen());
+        lift(KeyEvent.KEYCODE_BUTTON_A);
+        press(KeyEvent.KEYCODE_BUTTON_A);
+        assertEquals("er", text());
     }
 
     @Test

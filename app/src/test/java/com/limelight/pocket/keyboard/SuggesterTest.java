@@ -157,6 +157,18 @@ public class SuggesterTest {
     }
 
     @Test
+    public void aWordTakenBackIsNotLearned() {
+        words.picked("my zorb", "zorblax");
+        words.picked("my zorb", "zorblax");
+        assertEquals(Arrays.asList("zorblax"), words.learned.after("my"));
+        words.unpicked("my zorb", "zorblax");
+        assertEquals(1, words.learned.count("zorblax"));
+        assertTrue(words.learned.after("my").isEmpty());
+        words.unpicked("my zorb", "zorblax");
+        assertEquals(0, words.learned.count("zorblax"));
+    }
+
+    @Test
     public void aSentencesCapitalIsNotLearned() {
         words.finished("Zorblax");
         words.finished("Fine. Zorblax");

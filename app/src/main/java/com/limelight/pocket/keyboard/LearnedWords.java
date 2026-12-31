@@ -34,6 +34,16 @@ final class LearnedWords {
             put(key, Math.min(9999, (old != null ? old : 0) + count));
         }
 
+        void less(String key) {
+            int n = of(key);
+            if (n > 1) {
+                put(key, n - 1);
+            }
+            else {
+                remove(key);
+            }
+        }
+
         int of(String key) {
             Integer n = get(key);
             return n != null ? n : 0;
@@ -74,6 +84,13 @@ final class LearnedWords {
         if (!last.isEmpty() && last.length() <= 24) {
             pairs.add(Words.fold(last) + " " + word, 1);
         }
+        changed = true;
+    }
+
+    /** A word that wasn't meant: it counts once less. */
+    void unsaid(String last, String word) {
+        words.less(word);
+        pairs.less(Words.fold(last) + " " + word);
         changed = true;
     }
 
