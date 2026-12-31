@@ -26,13 +26,15 @@ import org.robolectric.annotation.GraphicsMode;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 /** Arabic letters come from the font that is made for them, in every weight; the others stay Inter's. */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 33, application = Application.class)
 public class ArabicFontTest {
-    private static final String HELLO = "\u0645\u0631\u062d\u0628\u0627";
+    private static final String[] WORDS = {"\u0645\u0631\u062d\u0628\u0627", "\u0627\u0644\u0639\u0631\u0628\u064a\u0629",
+            "\u0643\u064a\u0641", "\u0645\u0643\u062a\u0628\u0629 \u0627\u0644\u0623\u0644\u0639\u0627\u0628", "\u0634", "\u0644\u0627"};
     private final Application app = RuntimeEnvironment.getApplication();
 
     @Before public void load() {
@@ -60,8 +62,13 @@ public class ArabicFontTest {
         int[] arabic = {R.font.plex_arabic_regular, R.font.plex_arabic_medium, R.font.plex_arabic_semibold,
                 R.font.plex_arabic_bold, R.font.plex_arabic_semibold};
         for (int i = 0; i < ours.length; i++) {
-            assertEquals("Arabic, weight " + i, width(alone(arabic[i]), HELLO), width(ours[i], HELLO), 0.5f);
-            assertNotEquals("not the device's, weight " + i, width(alone(latin[i]), HELLO), width(ours[i], HELLO), 0.5f);
+            float apart = 0;
+            for (String word : WORDS) {
+                assertEquals("Arabic, weight " + i, width(alone(arabic[i]), word), width(ours[i], word), 0.5f);
+                apart += Math.abs(width(alone(latin[i]), word) - width(ours[i], word));
+            }
+            // (one word alone can be as wide in both)
+            assertTrue("not the device's, weight " + i + ": " + apart, apart > 5f);
             assertEquals("English, weight " + i, width(alone(latin[i]), "Settings 1920"), width(ours[i], "Settings 1920"), 0.5f);
         }
     }

@@ -68,6 +68,8 @@ final class RowWords extends LinearLayout {
         t.setIncludeFontPadding(false);
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
+        // A name in Arabic starts where the line under it does, not at the row's other end
+        t.setTextAlignment(TEXT_ALIGNMENT_VIEW_START);
         return t;
     }
 
