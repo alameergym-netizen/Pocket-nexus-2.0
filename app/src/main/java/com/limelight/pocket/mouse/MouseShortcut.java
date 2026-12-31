@@ -23,6 +23,21 @@ public final class MouseShortcut {
         return which == STICKS ? STICKS_MS : ONE_MS;
     }
 
+    /** Whether this button is part of that shortcut. */
+    static boolean uses(int which, MouseButton b) {
+        switch (b) {
+            case L3:
+            case R3:
+                return which == STICKS;
+            case START:
+                return which == START;
+            case SELECT:
+                return which == SELECT;
+            default:
+                return false;
+        }
+    }
+
     /** A button went down or up. */
     void key(int code, boolean down) {
         switch (code) {

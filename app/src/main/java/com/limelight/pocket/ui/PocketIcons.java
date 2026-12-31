@@ -548,6 +548,22 @@ public final class PocketIcons {
                 poly(c, p, false, false, new float[]{4.5f, 8.5f, 4.5f, 20f, 19.5f, 20f, 19.5f, 8.5f});
                 c.drawLine(10f, 12f, 14f, 12f, stroke(p));
                 break;
+            case "ARROW_UP":
+                c.drawLine(12f, 4.5f, 12f, 19.5f, stroke(p));
+                poly(c, p, false, false, new float[]{6f, 10.5f, 12f, 4.5f, 18f, 10.5f});
+                break;
+            case "ARROW_DOWN":
+                c.drawLine(12f, 4.5f, 12f, 19.5f, stroke(p));
+                poly(c, p, false, false, new float[]{6f, 13.5f, 12f, 19.5f, 18f, 13.5f});
+                break;
+            case "ARROW_LEFT":
+                c.drawLine(4.5f, 12f, 19.5f, 12f, stroke(p));
+                poly(c, p, false, false, new float[]{10.5f, 6f, 4.5f, 12f, 10.5f, 18f});
+                break;
+            case "ARROW_RIGHT":
+                c.drawLine(4.5f, 12f, 19.5f, 12f, stroke(p));
+                poly(c, p, false, false, new float[]{13.5f, 6f, 19.5f, 12f, 13.5f, 18f});
+                break;
         }
         c.restore();
     }
@@ -666,6 +682,10 @@ public final class PocketIcons {
             case "DROP":
             case "BOX":
             case "UNDO":
+            case "ARROW_UP":
+            case "ARROW_DOWN":
+            case "ARROW_LEFT":
+            case "ARROW_RIGHT":
                 return true;
             default:
                 return false;

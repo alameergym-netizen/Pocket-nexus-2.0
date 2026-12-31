@@ -1689,6 +1689,16 @@ public final class KeyboardView extends View {
         return new float[]{(base + inkBox.top) / k.r.height(), (base + inkBox.bottom) / k.r.height()};
     }
 
+    /** The keys of the strip along the top, for the tests. */
+    List<Key> onStrip() {
+        return strip.keys;
+    }
+
+    /** How wide a word stands on a key of the strip, for the tests. */
+    float widthOn(Key k) {
+        return text.measureText(shownOn(k, k.r.width(), 0f));
+    }
+
     /** The letters there are now, for the tests. */
     List<Key> letters() {
         List<Key> all = new ArrayList<>();
@@ -2234,25 +2244,41 @@ public final class KeyboardView extends View {
         }
     }
 
+    /** What a key of the strip says in the room it has (beside: what else is on it); the text is set for it. */
+    String shownOn(Key k, float w, float beside) {
+        chipText(k);
+        if (k.type == GROUP) {
+            // A sign can't be cut short: with little room it is drawn smaller
+            float own = text.measureText(k.label);
+            float room = w - 4 * d;
+            if (own > room && room > 0f) {
+                text.setTextSize(text.getTextSize() * room / own);
+            }
+            return k.label;
+        }
+        float room = w - 10 * d - beside;
+        if (text.measureText(k.label) <= room) {
+            return k.label;
+        }
+        small.setTypeface(text.getTypeface());
+        small.setTextSize(text.getTextSize());
+        String cut = TextUtils.ellipsize(k.label, small, Math.max(0f, room), TextUtils.TruncateAt.END).toString();
+        small.setTypeface(plain(PocketFonts.medium()));
+        return cut;
+    }
+
     /** A suggestion, a group of emoji, or one of copy and paste. */
     private void drawChip(Canvas c, Key k, float w, float cy, int ink, int faded) {
         String button = buttonOf(k);
         float bw = button != null ? badgeWidth(button) : 0f;
-        chipText(k);
         Suggestion s = k.type == CHIP ? suggestion(k.index) : null;
         boolean clip = s != null && s.kind == Suggestion.CLIP;
-        float side = 8 * d;
-        float beside = (button != null ? bw + 5 * d : 0f) + (clip ? 17 * d : 0f);
-        String shown = k.label;
-        small.setTypeface(text.getTypeface());
-        small.setTextSize(text.getTextSize());
-        if (text.measureText(shown) > w - 2 * side - beside + 6 * d) {
-            shown = TextUtils.ellipsize(shown, small, Math.max(0f, w - 2 * side - beside + 6 * d), TextUtils.TruncateAt.END).toString();
-        }
+        float before = clip ? 17 * d : 0f;
+        float after = button != null ? bw + 5 * d : 0f;
+        String shown = shownOn(k, w, before + after);
         float own = text.measureText(shown);
-        small.setTypeface(plain(PocketFonts.medium()));
         text.setColor(ink);
-        float cx = (w - (button != null ? bw + 5 * d : 0f) + (clip ? 17 * d : 0f)) / 2f;
+        float cx = (w - after + before) / 2f;
         c.drawText(shown, cx, middle(cy, text, shown), text);
         if (clip) {
             icons.clipboard(c, cx - own / 2f - 10 * d, cy, 12 * d, ink);

@@ -28,7 +28,11 @@ import com.limelight.KeyboardAccessibilityService;
 import com.limelight.ProfilesActivity;
 import com.limelight.R;
 import com.limelight.pocket.mouse.AndroidMouseService;
+import com.limelight.pocket.mouse.MouseAction;
+import com.limelight.pocket.mouse.MouseButton;
+import com.limelight.pocket.mouse.MouseButtons;
 import com.limelight.pocket.mouse.MouseShortcut;
+import com.limelight.pocket.mouse.RealMouse;
 import com.limelight.preferences.AddComputerManually;
 import com.limelight.preferences.PreferenceConfiguration;
 import com.limelight.preferences.StreamSettings;
@@ -1474,7 +1478,7 @@ public class QuickSettingsActivity extends ConsoleActivity {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
     }
 
-    /** The stick as a mouse in Android itself: allowing it, switching it, its shortcut and speed. */
+    /** A mouse for Android itself: allowing it, switching it, what it is and what each button does. */
     private void addAndroidMouseRows() {
         addHeader(R.string.pocket_am_header, "POINTER");
         addAction(getString(R.string.pocket_am_allow), getString(R.string.pocket_am_allow_sub),
@@ -1487,6 +1491,19 @@ public class QuickSettingsActivity extends ConsoleActivity {
                         askForMouse();
                     }
                 });
+        addChoice(getString(R.string.pocket_am_kind), getString(R.string.pocket_am_kind_sub),
+                new String[]{getString(R.string.pocket_am_kind_real), getString(R.string.pocket_am_kind_touch)},
+                () -> prefs().getInt(AndroidMouseService.KEY_KIND, AndroidMouseService.KIND_REAL),
+                index -> {
+                    prefs().edit().putInt(AndroidMouseService.KEY_KIND, index).apply();
+                    AndroidMouseService.settingsChanged();
+                    rowsContainer.post(this::refreshRows); // (each has its own buttons)
+                }, null);
+        int from = mark();
+        addAction(getString(R.string.pocket_am_from), getString(R.string.pocket_am_from_sub),
+                () -> RealMouse.says(this), this::aboutRealMouse);
+        showWhen(from, this::realMouse);
+        addMouseButtonRows();
         addChoice(getString(R.string.pocket_am_shortcut), getString(R.string.pocket_am_shortcut_sub),
                 new String[]{getString(R.string.pocket_off), getString(R.string.pocket_am_sticks),
                         getString(R.string.pocket_am_start), getString(R.string.pocket_am_select)},
@@ -1513,6 +1530,14 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     prefs().edit().putInt(AndroidMouseService.KEY_SPEED, AndroidMouseService.SPEEDS[index]).apply();
                     AndroidMouseService.settingsChanged();
                 }, null);
+        addChoice(getString(R.string.pocket_am_stick), getString(R.string.pocket_am_stick_sub),
+                new String[]{getString(R.string.pocket_am_stick_left), getString(R.string.pocket_am_stick_right)},
+                () -> prefs().getInt(AndroidMouseService.KEY_STICK, 0),
+                index -> {
+                    prefs().edit().putInt(AndroidMouseService.KEY_STICK, index).apply();
+                    AndroidMouseService.settingsChanged();
+                }, null);
+        int ours = mark();
         addChoice(getString(R.string.pocket_am_size), null,
                 new String[]{getString(R.string.pocket_kb_size_small), getString(R.string.pocket_kb_size_medium),
                         getString(R.string.pocket_kb_size_large)},
@@ -1521,9 +1546,154 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     prefs().edit().putInt(AndroidMouseService.KEY_SIZE, index).apply();
                     AndroidMouseService.settingsChanged();
                 }, null);
+        showWhen(ours, () -> !realMouse());
+        int androids = mark();
+        icon("EXPAND");
+        addAction(getString(R.string.pocket_am_size_android), getString(R.string.pocket_am_size_android_sub), null,
+                () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        showWhen(androids, this::realMouse);
         addAction(getString(R.string.pocket_am_home), getString(R.string.pocket_am_home_sub), null, () ->
                 Toast.makeText(this, HomeShortcut.addMouse(this) ? R.string.pocket_home_shortcut_asked
                         : R.string.pocket_home_shortcut_unsupported, Toast.LENGTH_LONG).show());
+    }
+
+    private boolean realMouse() {
+        return AndroidMouseService.wantsReal(this);
+    }
+
+    private void open(Intent page) {
+        try {
+            startActivity(page);
+        } catch (RuntimeException e) {
+            Toast.makeText(this, R.string.pocket_am_no_page, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Every button of the handheld and what it does with the mouse on: pressed, and held a moment. */
+    private void addMouseButtonRows() {
+        beginFold(getString(R.string.pocket_am_buttons), "GAMEPAD");
+        for (MouseButton b : MouseButton.values()) {
+            addMouseButtonRow(b, false);
+        }
+        endFold(() -> {
+            int n = MouseButtons.changed(prefs(), realMouse());
+            return n == 0 ? getString(R.string.pocket_am_buttons_usual) : getString(R.string.pocket_am_buttons_changed, n);
+        });
+        beginFold(getString(R.string.pocket_am_held), "TIMER");
+        for (MouseButton b : MouseButton.values()) {
+            addMouseButtonRow(b, true);
+        }
+        endFold();
+        int changed = mark();
+        icon("RESTART");
+        press(R.string.pocket_det_reset);
+        addAction(getString(R.string.pocket_am_reset), getString(R.string.pocket_am_reset_sub), null, () -> {
+            MouseButtons.reset(prefs(), realMouse());
+            AndroidMouseService.settingsChanged();
+            PocketSounds.play(this, PocketSounds.TOGGLE_ON);
+            refreshRows();
+        });
+        showWhen(changed, () -> MouseButtons.changed(prefs(), realMouse()) > 0);
+    }
+
+    private void addMouseButtonRow(final MouseButton b, final boolean whenHeld) {
+        final String name = getString(b.onPad() ? R.string.pocket_am_dpad : R.string.pocket_am_button, b.cap);
+        int from = mark();
+        final Row r = addAction(whenHeld ? getString(R.string.pocket_am_hold_button, name) : name,
+                getString(whenHeld ? R.string.pocket_am_held_sub : R.string.pocket_am_button_sub),
+                () -> getString(MouseButtons.get(prefs(), realMouse(), b, whenHeld).label(realMouse())),
+                () -> pickMouseAction(name, b, whenHeld));
+        // Its icon is that of what it does
+        final Runnable tile = () -> r.tile.setIcon(MouseButtons.get(prefs(), realMouse(), b, whenHeld).icon);
+        tile.run();
+        rowRefreshers.add(tile);
+        if (whenHeld) {
+            // One that clicks for as long as it is down has nothing left to do when it is held
+            showWhen(from, () -> !MouseButtons.get(prefs(), realMouse(), b, false).whileDown());
+        }
+    }
+
+    private void pickMouseAction(String name, final MouseButton b, final boolean whenHeld) {
+        final boolean real = realMouse();
+        MouseAction now = MouseButtons.get(prefs(), real, b, whenHeld);
+        List<StreamMenuView.Item> items = new ArrayList<>();
+        int group = 0;
+        for (final MouseAction a : MouseAction.choices(real, whenHeld)) {
+            if (a.group != group) {
+                group = a.group;
+                items.add(StreamMenuView.Item.header(getString(MouseAction.GROUPS[group])));
+            }
+            items.add(StreamMenuView.Item.action((a == now ? "\u2713  " : "") + getString(a.label(real)), () -> {
+                MouseButtons.set(prefs(), real, b, whenHeld, a);
+                AndroidMouseService.settingsChanged();
+                hideConsolePanel();
+                PocketSounds.play(this, PocketSounds.TOGGLE_ON);
+                refreshRows();
+            }).withIcon(a.icon));
+        }
+        PocketSounds.play(this, PocketSounds.OPEN);
+        showConsolePanel(name, getString(whenHeld ? R.string.pocket_am_pick_held : R.string.pocket_am_pick), null, items);
+    }
+
+    // What a real mouse needs on this handheld, step by step
+
+    private void aboutRealMouse() {
+        switch (RealMouse.source(this)) {
+            case RealMouse.MAKER:
+                aboutRealMouse(R.string.pocket_am_maker_text, R.string.pocket_am_try, this::tryRealMouse, true);
+                break;
+            case RealMouse.SHIZUKU:
+                aboutRealMouse(R.string.pocket_am_shizuku_text, R.string.pocket_am_try, this::tryRealMouse, false);
+                break;
+            case RealMouse.SHIZUKU_ASK:
+                aboutRealMouse(R.string.pocket_am_ask_text, R.string.pocket_am_ask, () -> RealMouse.ask(() -> {
+                    if (!isFinishing()) {
+                        refreshRows();
+                        AndroidMouseService.tryAgain();
+                    }
+                }), false);
+                break;
+            case RealMouse.SHIZUKU_ASLEEP:
+                aboutRealMouse(R.string.pocket_am_asleep_text, R.string.pocket_am_open_shizuku,
+                        () -> open(RealMouse.shizuku(this)), false);
+                break;
+            default:
+                aboutRealMouse(R.string.pocket_am_nothing_text, R.string.pocket_am_get_shizuku,
+                        () -> open(RealMouse.shizuku(this)), false);
+                break;
+        }
+    }
+
+    /** otherWay: Shizuku is offered beside it. */
+    private void aboutRealMouse(int text, int button, final Runnable next, boolean otherWay) {
+        AlertDialog.Builder box = new AlertDialog.Builder(this)
+                .setTitle(R.string.pocket_am_from)
+                .setMessage(text)
+                .setPositiveButton(button, (d, w) -> next.run())
+                .setNegativeButton(android.R.string.cancel, null);
+        if (otherWay) {
+            box.setNeutralButton(R.string.pocket_am_shizuku, (d, w) -> open(RealMouse.shizuku(this)));
+        }
+        ConsoleActivity.showImmersive(box.create());
+    }
+
+    private void tryRealMouse() {
+        Toast.makeText(this, R.string.pocket_am_trying, Toast.LENGTH_SHORT).show();
+        RealMouse.test(this, wrong -> {
+            if (isFinishing()) {
+                return;
+            }
+            refreshRows();
+            boolean well = wrong.isEmpty();
+            if (well) {
+                AndroidMouseService.tryAgain();
+            }
+            ConsoleActivity.showImmersive(new AlertDialog.Builder(this)
+                    .setTitle(well ? R.string.pocket_am_try_good : R.string.pocket_am_try_bad)
+                    .setMessage(well ? getString(R.string.pocket_am_try_good_text) : getString(R.string.pocket_am_try_bad_text, wrong))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .create());
+        });
     }
 
     private void askForMouse() {
@@ -2485,6 +2655,8 @@ public class QuickSettingsActivity extends ConsoleActivity {
                     R.string.pocket_am_allow, "SHIELD", R.string.pocket_am_now, "POINTER",
                     R.string.pocket_am_shortcut, "BOLT", R.string.pocket_am_speed, "SPEED",
                     R.string.pocket_am_size, "EXPAND", R.string.pocket_am_home, "HOME",
+                    R.string.pocket_am_kind, "MOUSE", R.string.pocket_am_from, "SHIELD",
+                    R.string.pocket_am_stick, "GAMEPAD",
                     R.string.pocket_set_button_test, "GAMEPAD", R.string.pocket_set_feedback, "INFO",
                     R.string.pocket_set_guide_help, "GUIDE", R.string.pocket_set_buttons_reset, "TRASH",
                     // Connection

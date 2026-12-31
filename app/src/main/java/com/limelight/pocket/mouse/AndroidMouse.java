@@ -7,13 +7,11 @@ import android.graphics.Point;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
-import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.ViewConfiguration;
+import android.view.View;
 import android.view.WindowManager;
 
 import androidx.annotation.RequiresApi;
@@ -24,48 +22,57 @@ import com.limelight.binding.input.StickMotion;
 import com.limelight.pocket.PocketPrefs;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * A mouse for Android itself: the left stick moves a pointer over whatever is on the screen, and
- * the buttons do there what a finger would.
+ * every button does what it was given to do (MouseButtons). How that reaches the screen is one of
+ * two ways: a real mouse, where the handheld lets one be made, or a finger (see Way).
  *
- * Android tells where the sticks are only to the window that has the focus, so the pointer's
- * window (which lets every touch through) takes it. The app underneath needs the focus only for a
- * moment: when a tap ends (a text field then opens its keyboard, whichever that is), for Back,
- * and for the keyboard. It is lent the focus then, and the pointer keeps the way it was going.
+ * Android tells where the sticks are only to the window that has the focus, so a window of ours
+ * (which lets every touch through) takes it. The app underneath needs the focus only for a
+ * moment: when a click ends (a text field then opens its keyboard, whichever that is), for Back,
+ * for keys and for the keyboard. It is lent the focus then, and the pointer keeps the way it was
+ * going.
  */
 @RequiresApi(Build.VERSION_CODES.O)
-final class AndroidMouse implements MouseLayer.Ears {
+final class AndroidMouse implements MouseLayer.Ears, Way.Focus {
 
     /** What Android lets the service do. */
     interface Hands extends VirtualFinger.Touch {
-        void back();
+        /** Something Android has a button or a gesture for: back, home, the volume... */
+        void does(MouseAction action);
 
         /** Asks the controller keyboard to show itself; false when another keyboard is in use. */
         boolean keyboard();
 
-        /** The shortcut that switches it off, in words. */
+        /** The shortcut that switches it off, in words; null: none. */
         String offWith();
+
+        /** Switches it off. */
+        void off();
+
+        /** The other kind of mouse. */
+        void swap();
     }
 
     /** The stick all the way over, at 100%: this share of the screen's width a second. */
     private static final float SPEED = 0.55f;
     private static final float SLOW = 0.3f;
     private static final float FAST = 2f;
-    /** Scrolling with the stick all the way over: this many screen heights a second. */
-    private static final float PAGE_SPEED = 1.9f;
-    /** The D-pad scrolls like the stick pushed this far. */
-    private static final float DPAD = 0.72f;
-    /** The pointer goes this far with the button down before it is a drag and not a tap. */
-    private static final float DRAG_DP = 11f;
-    /** A page's finger starts with a jump this long: Android holds a page still for the first bit. */
-    private static final float SLOP_DP = 9f;
-    /** The finger rests this long before it leaves a page, so the page stops where it is. */
-    private static final float PAGE_REST_S = 0.07f;
+
+    /** A real mouse is there within this; until then nothing shows, after that the finger does. */
+    static final int WAIT_MS = 1300;
+    /** A button that does something else when it is held does it after this. */
+    static final int HOLD_MS = 420;
+    private static final int REPEAT_AFTER_MS = 400;
+    private static final int REPEAT_MS = 95;
 
     /** Android moves the focus within a frame or two; if it doesn't say so, go on after this. */
     private static final int LENT_MS = 90;
-    private static final int AFTER_TAP_MS = 60;
     private static final int AFTER_BACK_MS = 140;
     private static final int AFTER_KEYBOARD_MS = 450;
     /** It is never lent for longer than this. */
@@ -74,74 +81,51 @@ final class AndroidMouse implements MouseLayer.Ears {
     private static final int COAST_MS = 250;
     /** Back in focus with a stick pushed, it is let go if nothing is heard of it for this long. */
     private static final int SILENT_MS = 170;
-    private static final int FADE_AFTER_MS = 4000;
-
-    private static final int NOTHING = 0;
-    private static final int TAP = 1;
-    private static final int LONG = 2;
 
     private final Context context;
     private final Hands hands;
     private final WindowManager windows;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final StickMotion motion = new StickMotion();
-    private final PageDrag drag = new PageDrag();
-    private final int[] corner = new int[2];
 
     private MouseLayer layer;
     private WindowManager.LayoutParams params;
-    private VirtualFinger finger;
-    private float d;
-    private int w;
-    private int h;
-    /** Where the pointer is; kept, so it comes back where it left. */
-    private float x = -1f;
-    private float y = -1f;
+    /** null while a real mouse is waited for. */
+    private Way way;
+    private boolean real;
+    /** Where the finger's pointer was last. */
+    private final float[] place = {-1f, -1f};
+    private int width;
     private int speed;
+    private int shortcut;
+    private boolean rightHand;
 
-    private float lx;
-    private float ly;
-    private float rx;
-    private float ry;
-    private float padX;
-    private float padY;
-    private boolean slow;
-    private boolean slowKey;
-    private boolean fast;
-    private boolean fastKey;
+    private float px;
+    private float py;
+    private float sx;
+    private float sy;
 
-    private boolean ticking;
-    private long last;
+    /** The buttons that are down, as their keys say and as their axes do (some tell both). */
+    private final Set<MouseButton> byKey = EnumSet.noneOf(MouseButton.class);
+    private final Set<MouseButton> byAxis = EnumSet.noneOf(MouseButton.class);
+    /** Buttons whose turn is over though they are still down: they were part of the shortcut. */
+    private final Set<MouseButton> spent = EnumSet.noneOf(MouseButton.class);
+    /** Pressed, and not known yet whether it is held. */
+    private MouseButton undecided;
+    private MouseAction repeating;
 
     /** The window asks for the focus (not lent, not left to the keyboard). */
     private boolean ours;
     /** The window has it. */
     private boolean here;
-    private long leftAt;
-    /** The stick must be heard of by then (0: it was). */
-    private long heardBy;
     private final ArrayDeque<Runnable> waiting = new ArrayDeque<>();
     private boolean asleep;
 
-    private int held = NOTHING;
-    private float pressX;
-    private float pressY;
-    private long stayUntil;
-    private boolean dragging;
-
-    private float pageX;
-    private float pageY;
-    private boolean paging;
-    private float pageRest;
-
-    private long movedAt;
-    private boolean faded;
-
-    private final Choreographer.FrameCallback frame = this::onFrame;
     private final Runnable handOver = this::handOver;
     private final Runnable takeBack = this::takeBack;
-    private final Runnable letGo = this::letGo;
-    private final Runnable fade = this::fadeWhenStill;
+    private final Runnable unheard = this::rest;
+    private final Runnable noReal = () -> begin(null, 0);
+    private final Runnable longer = this::heldLonger;
+    private final Runnable again = this::again;
 
     AndroidMouse(Context context, Hands hands) {
         this.context = context;
@@ -153,20 +137,25 @@ final class AndroidMouse implements MouseLayer.Ears {
         return layer != null;
     }
 
+    boolean isReal() {
+        return layer != null && real;
+    }
+
     /** Whether its window asks for the focus now (it is not lent). */
     boolean hasFocus() {
         return ours;
     }
 
     float pointerX() {
-        return x;
+        return place[0];
     }
 
     float pointerY() {
-        return y;
+        return place[1];
     }
 
-    boolean start() {
+    /** realSoon: a real mouse is on its way (use); without one it is the finger's. */
+    boolean start(boolean realSoon) {
         if (layer != null) {
             return true;
         }
@@ -183,6 +172,7 @@ final class AndroidMouse implements MouseLayer.Ears {
         else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         }
+        l.pointer.setVisibility(View.INVISIBLE);
         try {
             windows.addView(l, params);
         } catch (RuntimeException e) {
@@ -190,44 +180,96 @@ final class AndroidMouse implements MouseLayer.Ears {
             return false;
         }
         layer = l;
-        finger = new VirtualFinger(hands);
-        d = context.getResources().getDisplayMetrics().density;
         ours = true;
         here = false;
         asleep = false;
-        faded = false;
-        leftAt = movedAt = SystemClock.uptimeMillis();
-        measure();
-        if (x < 0f) {
-            x = w / 2f;
-            y = h / 2f;
+        if (realSoon) {
+            main.postDelayed(noReal, WAIT_MS);
         }
-        SharedPreferences prefs = PocketPrefs.prefs(context);
-        readPrefs(prefs);
-        layer.pointer.place(x, y);
-        // What the buttons do: long enough to read the first times, a glance after that
-        int seen = prefs.getInt(AndroidMouseService.KEY_SEEN, 0);
-        if (seen < 5) {
-            prefs.edit().putInt(AndroidMouseService.KEY_SEEN, seen + 1).apply();
+        else {
+            begin(null, 0);
         }
-        layer.hint(seen < 5 ? 7000 : 2600, hints(context, hands.offWith()));
-        main.postDelayed(fade, FADE_AFTER_MS);
         return true;
     }
 
-    /** The buttons and what they do, as the note at the foot shows them. */
-    static String[] hints(Context c, String off) {
-        String[] all = {"A", c.getString(R.string.pocket_am_hint_tap), "X", c.getString(R.string.pocket_am_hint_hold),
-                "B", c.getString(R.string.pocket_am_hint_back), "Y", c.getString(R.string.pocket_am_hint_keyboard),
-                "RS", c.getString(R.string.pocket_am_hint_scroll), "L2", c.getString(R.string.pocket_am_hint_slow),
-                off, c.getString(R.string.pocket_am_hint_off)};
-        return off != null ? all : java.util.Arrays.copyOf(all, all.length - 2);
+    /** The real mouse is there; null: there is none (any more), and why, in words to show (0: no need). */
+    void use(RealMouse.Link link, int why) {
+        if (layer == null) {
+            return;
+        }
+        if (link != null || real || way == null) {
+            begin(link, why);
+        }
+        else if (why != 0) {
+            layer.say(context.getString(why), 5200);
+        }
+    }
+
+    private void begin(RealMouse.Link link, int why) {
+        main.removeCallbacks(noReal);
+        if (way != null) {
+            way.stop();
+        }
+        real = link != null;
+        layer.pointer.setVisibility(real ? View.INVISIBLE : View.VISIBLE);
+        way = real ? new RealWay(link, this) : new TouchWay(context, windows, layer, hands, this, place);
+        SharedPreferences prefs = PocketPrefs.prefs(context);
+        readPrefs(prefs);
+        // What the buttons do: long enough to read the first times, a glance after that
+        String key = real ? AndroidMouseService.KEY_SEEN_REAL : AndroidMouseService.KEY_SEEN;
+        int seen = prefs.getInt(key, 0);
+        if (seen < 5) {
+            prefs.edit().putInt(key, seen + 1).apply();
+        }
+        if (why != 0) {
+            layer.say(context.getString(why), 5200);
+        }
+        else if (!asleep) {
+            layer.hint(seen < 5 ? 8000 : 2600, hints(context, real, hands.offWith(), false));
+        }
+        aim();
+    }
+
+    /**
+     * The buttons and what they do, as the note at the foot shows them: each thing once, and the
+     * ones that are used most; or everything.
+     */
+    static String[] hints(Context c, boolean real, String off, boolean all) {
+        SharedPreferences prefs = PocketPrefs.prefs(c);
+        List<String> pairs = new ArrayList<>();
+        Set<MouseAction> said = EnumSet.of(MouseAction.NONE);
+        MouseButton[] some = {MouseButton.A, MouseButton.B, MouseButton.X, MouseButton.Y, MouseButton.L1, MouseButton.R1,
+                MouseButton.L2, MouseButton.M1, MouseButton.M2};
+        for (MouseButton b : all ? MouseButton.values() : some) {
+            MouseAction does = MouseButtons.get(prefs, real, b, false);
+            MouseAction held = all && !does.whileDown() ? MouseButtons.get(prefs, real, b, true) : MouseAction.NONE;
+            if (all ? does == MouseAction.NONE && held == MouseAction.NONE : !said.add(does)) {
+                continue;
+            }
+            String words = c.getString(does.label(real));
+            pairs.add(b.cap);
+            pairs.add(held == MouseAction.NONE ? words
+                    : c.getString(R.string.pocket_am_hint_held, words, c.getString(held.label(real))));
+        }
+        pairs.add(rightHanded(prefs) ? "LS" : "RS");
+        pairs.add(c.getString(real ? R.string.pocket_am_hint_wheel : R.string.pocket_am_hint_scroll));
+        if (off != null) {
+            pairs.add(off);
+            pairs.add(c.getString(R.string.pocket_am_hint_off));
+        }
+        return pairs.toArray(new String[0]);
+    }
+
+    private static boolean rightHanded(SharedPreferences prefs) {
+        return prefs.getInt(AndroidMouseService.KEY_STICK, 0) == 1;
     }
 
     void readPrefs(SharedPreferences prefs) {
         speed = prefs.getInt(AndroidMouseService.KEY_SPEED, 100);
-        if (layer != null) {
-            layer.pointer.setSize(AndroidMouseService.sizeOf(prefs.getInt(AndroidMouseService.KEY_SIZE, 1)));
+        shortcut = prefs.getInt(AndroidMouseService.KEY_SHORTCUT, MouseShortcut.STICKS);
+        rightHand = rightHanded(prefs);
+        if (way != null) {
+            way.size(AndroidMouseService.sizeOf(prefs.getInt(AndroidMouseService.KEY_SIZE, 1)));
         }
     }
 
@@ -237,18 +279,18 @@ final class AndroidMouse implements MouseLayer.Ears {
         }
         final MouseLayer l = layer;
         main.removeCallbacksAndMessages(null);
-        Choreographer.getInstance().removeFrameCallback(frame);
-        ticking = false;
-        last = 0;
-        if (held != NOTHING || paging) {
-            finger.up(null);
+        if (way != null) {
+            way.stop();
+            way = null;
         }
-        held = NOTHING;
-        paging = false;
-        rest();
-        motion.stop();
-        slowKey = fastKey = false;
+        px = py = sx = sy = 0f;
+        byKey.clear();
+        byAxis.clear();
+        spent.clear();
+        undecided = null;
+        repeating = null;
         waiting.clear();
+        real = false;
         layer = null;
         params.flags = flags(false);
         try {
@@ -274,21 +316,6 @@ final class AndroidMouse implements MouseLayer.Ears {
                 | (focus ? WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM : WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
     }
 
-    @SuppressWarnings("deprecation")
-    private void measure() {
-        if (layer.getWidth() > 0) {
-            w = layer.getWidth();
-            h = layer.getHeight();
-            layer.getLocationOnScreen(corner);
-            return;
-        }
-        Point size = new Point();
-        windows.getDefaultDisplay().getRealSize(size);
-        w = size.x;
-        h = size.y;
-        corner[0] = corner[1] = 0;
-    }
-
     // ---- The focus -----------------------------------------------------------------------
 
     private void setFocus(boolean focus) {
@@ -301,8 +328,11 @@ final class AndroidMouse implements MouseLayer.Ears {
         }
     }
 
-    /** Runs this once the app underneath has the focus. */
-    private void lend(Runnable then) {
+    @Override
+    public void lend(Runnable then) {
+        if (layer == null) {
+            return;
+        }
         main.removeCallbacks(takeBack);
         main.postDelayed(takeBack, LENT_MOST_MS);
         waiting.add(then);
@@ -322,7 +352,8 @@ final class AndroidMouse implements MouseLayer.Ears {
         }
     }
 
-    private void takeBackIn(int ms) {
+    @Override
+    public void takeBackIn(int ms) {
         main.removeCallbacks(takeBack);
         main.postDelayed(takeBack, ms);
     }
@@ -340,17 +371,16 @@ final class AndroidMouse implements MouseLayer.Ears {
             return;
         }
         here = has;
-        long now = SystemClock.uptimeMillis();
+        main.removeCallbacks(unheard);
         if (!has) {
-            leftAt = now;
+            main.postDelayed(unheard, COAST_MS);
             if (!waiting.isEmpty()) {
                 handOver();
             }
         }
-        else if (pushed()) {
+        else if (pushed() || !byAxis.isEmpty()) {
             // If it was let go meanwhile nobody says so: no word of it soon, and it is
-            heardBy = now + SILENT_MS;
-            tick();
+            main.postDelayed(unheard, SILENT_MS);
         }
     }
 
@@ -365,16 +395,17 @@ final class AndroidMouse implements MouseLayer.Ears {
         asleep = shown;
         if (shown) {
             main.removeCallbacks(takeBack);
-            letGo();
+            forget();
             rest();
+            if (way != null) {
+                way.rest();
+            }
             if (ours) {
                 setFocus(false);
             }
             layer.fade(0.15f);
         }
         else {
-            movedAt = SystemClock.uptimeMillis();
-            faded = false;
             layer.fade(1f);
             takeBackIn(120);
         }
@@ -396,240 +427,110 @@ final class AndroidMouse implements MouseLayer.Ears {
             ay = MotionEvent.AXIS_RY;
         }
         here = true; // (nobody else would be told)
-        slow = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.35f;
-        fast = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)) > 0.35f;
+        trigger(MouseButton.L2, Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE)));
+        trigger(MouseButton.R2, Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS)));
         float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X);
         float hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-        sticks(e.getAxisValue(MotionEvent.AXIS_X), e.getAxisValue(MotionEvent.AXIS_Y),
-                hx != 0f || hy != 0f ? hx * DPAD : e.getAxisValue(ax),
-                hx != 0f || hy != 0f ? hy * DPAD : e.getAxisValue(ay));
+        axis(MouseButton.LEFT, hx < -0.5f);
+        axis(MouseButton.RIGHT, hx > 0.5f);
+        axis(MouseButton.UP, hy < -0.5f);
+        axis(MouseButton.DOWN, hy > 0.5f);
+        float lx = e.getAxisValue(MotionEvent.AXIS_X);
+        float ly = e.getAxisValue(MotionEvent.AXIS_Y);
+        float rx = e.getAxisValue(ax);
+        float ry = e.getAxisValue(ay);
+        if (rightHand) {
+            sticks(rx, ry, lx, ly);
+        }
+        else {
+            sticks(lx, ly, rx, ry);
+        }
         return true;
     }
 
-    /** Where the sticks are, -1..1 each way (down and right are 1). */
-    void sticks(float leftX, float leftY, float rightX, float rightY) {
-        heardBy = 0;
-        lx = leftX;
-        ly = leftY;
-        rx = rightX;
-        ry = rightY;
+    /** Where the sticks are, the pointer's and the wheel's: -1..1 each way (down and right are 1). */
+    void sticks(float pointX, float pointY, float scrollX, float scrollY) {
+        main.removeCallbacks(unheard);
+        px = pointX;
+        py = pointY;
+        sx = scrollX;
+        sy = scrollY;
         aim();
     }
 
     private boolean pushed() {
-        return StickMotion.share(length(lx, ly)) > 0f || StickMotion.share(length(rx, ry)) > 0f;
+        return StickMotion.share(length(px, py)) > 0f || StickMotion.share(length(sx, sy)) > 0f;
     }
 
     private static float length(float a, float b) {
         return (float) Math.sqrt(a * a + b * b);
     }
 
+    /** The sticks and what else only the focus tells of are as if let go. */
     private void rest() {
-        lx = ly = rx = ry = padX = padY = 0f;
-        heardBy = 0;
-        slow = fast = false;
+        px = py = sx = sy = 0f;
+        for (MouseButton b : EnumSet.copyOf(byAxis)) {
+            axis(b, false);
+        }
         aim();
     }
 
+    @SuppressWarnings("deprecation")
+    private int width() {
+        if (layer.getWidth() > 0) {
+            return layer.getWidth();
+        }
+        if (width == 0) {
+            Point size = new Point();
+            windows.getDefaultDisplay().getRealSize(size);
+            width = size.x;
+        }
+        return width;
+    }
+
     private void aim() {
-        if (layer == null || asleep) {
-            motion.aim(0f, 0f, false);
-            pageX = pageY = 0f;
+        if (way == null || layer == null) {
             return;
         }
-        boolean slowly = slow || slowKey;
-        boolean quickly = !slowly && (fast || fastKey);
-        motion.steer(lx, ly, w * SPEED * speed / 100f * (slowly ? SLOW : quickly ? FAST : 1f), !slowly);
-        float px = padX != 0f || padY != 0f ? padX : rx;
-        float py = padX != 0f || padY != 0f ? padY : ry;
-        float share = StickMotion.share(length(px, py)) * PAGE_SPEED * h * (slowly ? 0.4f : quickly ? 1.6f : 1f);
-        // One way at a time, so a page never drifts sideways; the finger goes against the stick
-        pageX = Math.abs(px) > Math.abs(py) ? -Math.signum(px) * share : 0f;
-        pageY = Math.abs(px) > Math.abs(py) ? 0f : -Math.signum(py) * share;
-        if (!motion.still() || pageX != 0f || pageY != 0f || paging) {
-            tick();
-        }
-    }
-
-    private void tick() {
-        if (!ticking && layer != null) {
-            ticking = true;
-            Choreographer.getInstance().postFrameCallback(frame);
-        }
-    }
-
-    private void onFrame(long at) {
-        ticking = false;
-        if (layer == null) {
+        if (asleep) {
+            way.aim(0f, 0f, false);
+            way.scroll(0f, 0f, 1f, false);
             return;
         }
-        long now = SystemClock.uptimeMillis();
-        float s = last == 0 || at <= last ? 1f / 120f : Math.min(0.05f, (at - last) / 1e9f);
-        last = at;
-        if (pushed() && (!here && now - leftAt > COAST_MS || heardBy != 0 && now > heardBy)) {
-            rest();
-        }
-        motion.step(s);
-        float dx = motion.allX();
-        float dy = motion.allY();
-        if (dx != 0f || dy != 0f) {
-            measure();
-            x = Math.max(0f, Math.min(w - 1, x + dx));
-            y = Math.max(0f, Math.min(h - 1, y + dy));
-            layer.pointer.place(x, y);
-            wake(now);
-        }
-        follow(now);
-        boolean page = page(s);
-        if (page || !motion.still()) {
-            tick();
-        }
-        else {
-            last = 0;
-        }
-    }
-
-    private void wake(long now) {
-        movedAt = now;
-        if (faded) {
-            faded = false;
-            layer.fade(1f);
-            main.postDelayed(fade, FADE_AFTER_MS);
-        }
-    }
-
-    private void fadeWhenStill() {
-        if (layer == null || faded) {
-            return;
-        }
-        long still = SystemClock.uptimeMillis() - movedAt;
-        if (still < FADE_AFTER_MS || held != NOTHING || asleep) {
-            main.postDelayed(fade, Math.max(200, FADE_AFTER_MS - still));
-            return;
-        }
-        faded = true;
-        layer.fade(0.4f);
-    }
-
-    // ---- The finger -----------------------------------------------------------------------
-
-    private float onScreenX(float v) {
-        return v + corner[0];
-    }
-
-    private float onScreenY(float v) {
-        return v + corner[1];
-    }
-
-    private void press(int how, boolean down) {
-        if (!down) {
-            if (held == how) {
-                // A long press counts as one however soon the button is let go
-                long left = stayUntil - SystemClock.uptimeMillis();
-                if (left > 0) {
-                    main.postDelayed(letGo, left);
-                }
-                else {
-                    letGo();
-                }
-            }
-            return;
-        }
-        if (held != NOTHING) {
-            return;
-        }
-        if (paging) {
-            paging = false;
-            finger.up(null);
-        }
-        held = how;
-        dragging = false;
-        pressX = x;
-        pressY = y;
-        stayUntil = how == LONG ? SystemClock.uptimeMillis() + ViewConfiguration.getLongPressTimeout() + 150 : 0;
-        measure();
-        wake(SystemClock.uptimeMillis());
-        layer.pointer.press(true);
-        finger.down(onScreenX(x), onScreenY(y));
-    }
-
-    private void letGo() {
-        main.removeCallbacks(letGo);
-        if (held == NOTHING) {
-            return;
-        }
-        held = NOTHING;
-        if (layer != null) {
-            layer.pointer.press(false);
-        }
-        if (dragging) {
-            finger.up(null);
-            return;
-        }
-        // The end of a tap is what an app acts on: it has the focus by then
-        if (layer != null) {
-            layer.pointer.ring();
-        }
-        lend(() -> finger.up(() -> takeBackIn(AFTER_TAP_MS)));
-    }
-
-    /** With the button held, the finger goes where the pointer does once that is clearly meant. */
-    private void follow(long now) {
-        if (held == NOTHING || now < stayUntil) {
-            return;
-        }
-        if (!dragging && length(x - pressX, y - pressY) > DRAG_DP * d) {
-            dragging = true;
-        }
-        if (dragging) {
-            finger.move(onScreenX(x), onScreenY(y));
-        }
-    }
-
-    /** Scrolls: another finger, that drags the page. False: there is nothing (more) to do. */
-    private boolean page(float s) {
-        boolean wanted = (pageX != 0f || pageY != 0f) && held == NOTHING;
-        if (!paging) {
-            if (!wanted) {
-                return false;
-            }
-            paging = true;
-            pageRest = 0f;
-            takeHold();
-            return true;
-        }
-        if (!wanted) {
-            pageRest += s;
-            if (pageRest >= PAGE_REST_S) {
-                paging = false;
-                finger.up(null);
-                return false;
-            }
-            return true;
-        }
-        pageRest = 0f;
-        boolean out = drag.step(pageX, pageY, s);
-        finger.move(onScreenX(drag.x), onScreenY(drag.y));
-        if (out) {
-            finger.up(null);
-            takeHold();
-        }
-        return true;
-    }
-
-    private void takeHold() {
-        drag.begin(x, y, pageX, pageY, w, h);
-        finger.down(onScreenX(drag.x), onScreenY(drag.y));
-        drag.x += Math.signum(pageX) * SLOP_DP * d;
-        drag.y += Math.signum(pageY) * SLOP_DP * d;
-        finger.move(onScreenX(drag.x), onScreenY(drag.y));
+        boolean slowly = wanted(MouseAction.SLOW);
+        boolean quickly = !slowly && wanted(MouseAction.FAST);
+        float length = length(px, py);
+        float share = StickMotion.share(length);
+        float full = share <= 0f ? 0f : share / length * width() * SPEED * speed / 100f * (slowly ? SLOW : quickly ? FAST : 1f);
+        way.aim(px * full, py * full, !slowly && length >= StickMotion.EDGE);
+        float x = (wanted(MouseAction.WHEEL_RIGHT) ? 1f : 0f) - (wanted(MouseAction.WHEEL_LEFT) ? 1f : 0f);
+        float y = (wanted(MouseAction.WHEEL_DOWN) ? 1f : 0f) - (wanted(MouseAction.WHEEL_UP) ? 1f : 0f);
+        boolean button = x != 0f || y != 0f;
+        // One way at a time, so a page never drifts sideways
+        way.scroll(button ? x : Math.abs(sx) > Math.abs(sy) ? sx : 0f, button ? (x != 0f ? 0f : y) : Math.abs(sx) > Math.abs(sy) ? 0f : sy,
+                slowly ? 0.4f : quickly ? 1.6f : 1f, button);
     }
 
     // ---- The buttons ----------------------------------------------------------------------
 
+    /** The key it counts as: the ones set as M1 and M2 in the settings are those here too. */
+    static int codeOf(Context c, KeyEvent e) {
+        int code = e.getKeyCode();
+        MouseButton plain = MouseButton.of(code);
+        if ((plain == null || plain == MouseButton.M1 || plain == MouseButton.M2) && code != KeyEvent.KEYCODE_BACK) {
+            if (PocketPrefs.matchesHotkey(PocketPrefs.getMenuHotkey(c), e)) {
+                return MouseButton.M1.code;
+            }
+            if (PocketPrefs.matchesHotkey(PocketPrefs.getM2Hotkey(c), e)) {
+                return MouseButton.M2.code;
+            }
+        }
+        return code;
+    }
+
     @Override
     public boolean button(KeyEvent e) {
-        return key(e.getKeyCode(), e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount() > 0);
+        return key(codeOf(context, e), e.getAction() == KeyEvent.ACTION_DOWN, e.getRepeatCount() > 0);
     }
 
     /** A button: true when it is the mouse's (no app gets it then). */
@@ -637,64 +538,210 @@ final class AndroidMouse implements MouseLayer.Ears {
         if (layer == null || asleep) {
             return false;
         }
-        switch (code) {
-            case KeyEvent.KEYCODE_BUTTON_A:
-            case KeyEvent.KEYCODE_BUTTON_R1:
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-                if (!repeat) {
-                    press(TAP, down);
-                }
+        if (code == KeyEvent.KEYCODE_BACK) {
+            // (the handheld's own Back)
+            if (down && !repeat) {
+                act(MouseAction.BACK);
+            }
+            return true;
+        }
+        MouseButton b = MouseButton.of(code);
+        if (b == null) {
+            return false;
+        }
+        if (!repeat) {
+            if (down && byKey.remove(b)) {
+                changed(b, true); // (nobody said that it was let go)
+            }
+            boolean was = isDown(b);
+            if (down) {
+                byKey.add(b);
+            }
+            else {
+                byKey.remove(b);
+            }
+            changed(b, was);
+        }
+        return true;
+    }
+
+    private void trigger(MouseButton b, float how) {
+        axis(b, how > (byAxis.contains(b) ? 0.25f : 0.45f));
+    }
+
+    private void axis(MouseButton b, boolean down) {
+        boolean was = isDown(b);
+        if (down ? byAxis.add(b) : byAxis.remove(b)) {
+            changed(b, was);
+        }
+    }
+
+    private boolean isDown(MouseButton b) {
+        return byKey.contains(b) || byAxis.contains(b);
+    }
+
+    private MouseAction given(MouseButton b, boolean whenHeld) {
+        return MouseButtons.get(PocketPrefs.prefs(context), real, b, whenHeld);
+    }
+
+    /** A button that does this is down. */
+    private boolean wanted(MouseAction a) {
+        for (MouseButton b : MouseButton.values()) {
+            if (isDown(b) && given(b, false) == a) {
                 return true;
-            case KeyEvent.KEYCODE_BUTTON_X:
-                if (!repeat) {
-                    press(LONG, down);
-                }
-                return true;
-            case KeyEvent.KEYCODE_BUTTON_B:
-            case KeyEvent.KEYCODE_BACK:
-                if (down && !repeat) {
-                    lend(() -> {
-                        hands.back();
-                        takeBackIn(AFTER_BACK_MS);
-                    });
-                }
-                return true;
-            case KeyEvent.KEYCODE_BUTTON_Y:
-                if (down && !repeat) {
-                    lend(() -> {
-                        if (!hands.keyboard() && layer != null) {
-                            layer.say(context.getString(R.string.pocket_am_other_keyboard), 3200);
-                        }
-                        takeBackIn(AFTER_KEYBOARD_MS);
-                    });
-                }
-                return true;
-            case KeyEvent.KEYCODE_BUTTON_L1:
-            case KeyEvent.KEYCODE_BUTTON_L2:
-                slowKey = down;
+            }
+        }
+        return false;
+    }
+
+    private void changed(MouseButton b, boolean was) {
+        boolean down = isDown(b);
+        if (down == was || way == null || layer == null || asleep) {
+            return;
+        }
+        if (down && !waiting.isEmpty()) {
+            handOver(); // (what came before goes first)
+        }
+        if (down && MouseShortcut.uses(shortcut, b) && shortcut == MouseShortcut.STICKS
+                && isDown(MouseButton.L3) && isDown(MouseButton.R3)) {
+            // Both sticks: that is how it is switched off, and nothing else
+            undecided = null;
+            stopRepeating();
+            main.removeCallbacks(longer);
+            spent.add(MouseButton.L3);
+            spent.add(MouseButton.R3);
+            return;
+        }
+        if (!down && spent.remove(b)) {
+            return;
+        }
+        boolean switches = MouseShortcut.uses(shortcut, b);
+        MouseAction does = given(b, false);
+        if (does.whileDown()) {
+            int click = does == MouseAction.CLICK ? Way.LEFT : does == MouseAction.MENU ? Way.RIGHT
+                    : does == MouseAction.MIDDLE ? Way.MIDDLE : -1;
+            if (click < 0) {
                 aim();
-                return true;
-            case KeyEvent.KEYCODE_BUTTON_R2:
-                fastKey = down;
-                aim();
-                return true;
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                padY = !down ? 0f : code == KeyEvent.KEYCODE_DPAD_UP ? -DPAD : DPAD;
-                aim();
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                padX = !down ? 0f : code == KeyEvent.KEYCODE_DPAD_LEFT ? -DPAD : DPAD;
-                aim();
-                return true;
-            case KeyEvent.KEYCODE_BUTTON_THUMBL:
-            case KeyEvent.KEYCODE_BUTTON_THUMBR:
-            case KeyEvent.KEYCODE_BUTTON_START:
-            case KeyEvent.KEYCODE_BUTTON_SELECT:
-                return true; // (nothing underneath should answer them)
+            }
+            else if (!switches) {
+                way.button(click, down);
+            }
+            else if (!down) {
+                // Held it switches the mouse off, so it only clicks once it is let go
+                way.click(click, 1);
+            }
+            return;
+        }
+        if (!down) {
+            stopRepeating();
+            if (undecided == b) {
+                undecided = null;
+                main.removeCallbacks(longer);
+                act(does);
+            }
+            return;
+        }
+        boolean alone = shortcut == MouseShortcut.STICKS || !switches; // (one stick held is not the shortcut)
+        boolean hold = alone && given(b, true) != MouseAction.NONE;
+        if (switches || hold) {
+            decide();
+            undecided = b;
+            if (hold) {
+                main.postDelayed(longer, HOLD_MS);
+            }
+            return;
+        }
+        act(does);
+        if (does.repeats()) {
+            repeating = does;
+            main.postDelayed(again, REPEAT_AFTER_MS);
+        }
+    }
+
+    /** Another button is pressed: the one before was only pressed too. */
+    private void decide() {
+        MouseButton before = undecided;
+        undecided = null;
+        main.removeCallbacks(longer);
+        if (before != null) {
+            act(given(before, false));
+        }
+    }
+
+    private void heldLonger() {
+        MouseButton b = undecided;
+        undecided = null;
+        if (b != null && layer != null && !asleep) {
+            act(given(b, true));
+        }
+    }
+
+    private void again() {
+        if (repeating != null && layer != null) {
+            act(repeating);
+            main.postDelayed(again, REPEAT_MS);
+        }
+    }
+
+    private void stopRepeating() {
+        repeating = null;
+        main.removeCallbacks(again);
+    }
+
+    /** Nothing more comes of the buttons that are down. */
+    private void forget() {
+        stopRepeating();
+        undecided = null;
+        main.removeCallbacks(longer);
+        byKey.clear();
+    }
+
+    private void act(MouseAction a) {
+        switch (a) {
+            case NONE:
+                break;
+            case DOUBLE:
+                way.click(Way.LEFT, 2);
+                break;
+            case FORWARD:
+                way.click(Way.FORWARD, 1);
+                break;
+            case GRIP:
+                boolean on = !way.isDown(Way.LEFT);
+                way.button(Way.LEFT, on);
+                layer.say(context.getString(on ? R.string.pocket_am_grip_on : R.string.pocket_am_grip_off), 1600);
+                break;
+            case BACK:
+                lend(() -> {
+                    hands.does(MouseAction.BACK);
+                    takeBackIn(AFTER_BACK_MS);
+                });
+                break;
+            case KEYBOARD:
+                lend(() -> {
+                    if (!hands.keyboard() && layer != null) {
+                        layer.say(context.getString(R.string.pocket_am_other_keyboard), 3200);
+                    }
+                    takeBackIn(AFTER_KEYBOARD_MS);
+                });
+                break;
+            case HELP:
+                layer.hint(12000, hints(context, real, hands.offWith(), true));
+                break;
+            case SWAP:
+                hands.swap();
+                break;
+            case OFF:
+                hands.off();
+                break;
             default:
-                return false;
+                if (a.key != 0) {
+                    way.key(a.modifiers, a.key);
+                }
+                else {
+                    hands.does(a);
+                }
+                break;
         }
     }
 }

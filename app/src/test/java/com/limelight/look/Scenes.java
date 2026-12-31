@@ -26,6 +26,8 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -251,6 +253,8 @@ public final class Scenes {
         s.add(new Scene("settings_buttons", false, 400, kit -> settings(kit, 3)));
         s.add(new Scene("settings_keys", false, 400, kit -> settings(kit, 4)));
         s.add(new Scene("settings_look", false, 400, kit -> settings(kit, 6)));
+        s.add(new Scene("settings_mouse", false, 400, kit -> mouseButtons(kit, false)));
+        s.add(new Scene("settings_mouse_pick", false, 500, kit -> mouseButtons(kit, true)));
         s.add(new Scene("setup", false, 600, kit -> kit.start(OnboardingActivity.class,
                 new Intent(kit.app, OnboardingActivity.class).putExtra(OnboardingActivity.EXTRA_RERUN, true)).getWindow()));
         s.add(new Scene("your_play", false, 400, kit -> {
@@ -294,7 +298,8 @@ public final class Scenes {
         s.add(new Scene("keyboard_held", false, 400, kit -> keyboard(kit, KeyboardScenes::held)));
         s.add(new Scene("keyboard_symbols", false, 400, kit -> keyboard(kit, KeyboardScenes::symbols)));
         s.add(new Scene("keyboard_tv", false, 400, kit -> keyboard(kit, KeyboardScenes::onATv)));
-        s.add(new Scene("android_mouse", false, 400, Scenes::androidMouse));
+        s.add(new Scene("android_mouse", false, 400, kit -> androidMouse(kit, false)));
+        s.add(new Scene("android_mouse_real", false, 400, kit -> androidMouse(kit, true)));
         s.add(new Scene("notice", false, 400, Scenes::notices));
         s.add(new Scene("connecting", true, 1500, Scenes::connecting));
         s.add(new Scene("resume", false, 300, Scenes::resume));
@@ -392,10 +397,57 @@ public final class Scenes {
     }
 
     private static Window settings(Kit kit, int tab) {
+        return settingsOn(kit, tab).getWindow();
+    }
+
+    private static Activity settingsOn(Kit kit, int tab) {
         Activity a = kit.start(QuickSettingsActivity.class, null);
         ViewGroup tabs = a.findViewById(R.id.pocketTabs);
         if (tab > 0) {
             tabs.getChildAt(tab).performClick();
+        }
+        return a;
+    }
+
+    /** The row that says this, or null. */
+    private static View row(Activity a, String words) {
+        ArrayList<View> found = new ArrayList<>();
+        a.getWindow().getDecorView().findViewsWithText(found, words, View.FIND_VIEWS_WITH_TEXT);
+        for (View v : found) {
+            if (v instanceof TextView && words.contentEquals(((TextView) v).getText())) {
+                View at = v;
+                while (at != null && !at.isClickable()) {
+                    at = at.getParent() instanceof View ? (View) at.getParent() : null;
+                }
+                if (at != null) {
+                    return at;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** What each button does with the mouse for Android on, and (pick) the choices for one of them. */
+    private static Window mouseButtons(Kit kit, boolean pick) {
+        Activity a = settingsOn(kit, 4);
+        kit.run(64);
+        View fold = row(a, a.getString(R.string.pocket_am_buttons));
+        if (fold == null) {
+            throw new IllegalStateException("No row for the mouse's buttons");
+        }
+        fold.requestFocus();
+        fold.performClick();
+        kit.run(64);
+        ScrollView all = a.findViewById(R.id.pocketRowsScroll);
+        all.scrollTo(0, Math.max(0, fold.getTop() - fold.getHeight()));
+        kit.run(32);
+        if (pick) {
+            View x = row(a, a.getString(R.string.pocket_am_button, "X"));
+            if (x == null) {
+                throw new IllegalStateException("No row for X");
+            }
+            x.requestFocus();
+            x.performClick();
         }
         return a.getWindow();
     }
@@ -642,8 +694,8 @@ public final class Scenes {
         return a.getWindow();
     }
 
-    /** The mouse over another app: half of it light, half dark. */
-    private static Window androidMouse(Kit kit) {
+    /** The mouse over another app: half of it light, half dark. real: Android's own, with all its buttons told. */
+    private static Window androidMouse(Kit kit, boolean real) {
         Stage a = kit.start(Stage.class, null);
         View page = new View(a);
         page.setBackgroundColor(0xFFF4F4F6);
@@ -653,7 +705,10 @@ public final class Scenes {
         MouseLayer mouse = new MouseLayer(a, null);
         a.room.addView(mouse, full());
         kit.run(32);
-        mouse.hint(600000, AndroidMouseService.hints(a, MouseShortcut.STICKS));
+        mouse.hint(600000, AndroidMouseService.hints(a, real, MouseShortcut.STICKS, real));
+        if (real) {
+            mouse.pointer.setVisibility(View.INVISIBLE); // (Android draws its own)
+        }
         mouse.pointer.setSize(1.1f);
         mouse.pointer.place(a.room.getWidth() / 2f - 20, a.room.getHeight() * 0.4f);
         return a.getWindow();

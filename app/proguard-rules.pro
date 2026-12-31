@@ -43,3 +43,9 @@
 # MPAndroidChart
 -keep class com.github.mikephil.charting.** { *; }
 -dontwarn com.github.mikephil.charting.**
+
+# The real mouse's helper: Shizuku makes it by name, the handheld's own service runs its main
+-keep class com.limelight.pocket.mouse.MouseHelper {
+    public <init>();
+    public static void main(java.lang.String[]);
+}

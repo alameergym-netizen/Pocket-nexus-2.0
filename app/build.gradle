@@ -263,6 +263,9 @@ dependencies {
     implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
     // Lossless Scaling frame generation, built in (Android 10+, on the user's own Lossless.dll)
     implementation project(':framegen')
+    // The way to a real mouse for Android where the handheld's maker has none (pocket/mouse/RealMouse)
+    implementation 'dev.rikka.shizuku:api:13.1.5'
+    implementation 'dev.rikka.shizuku:provider:13.1.5'
 
     // Unit test dependencies
     testImplementation 'junit:junit:4.13.2'

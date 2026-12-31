@@ -8,12 +8,13 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.util.SparseBooleanArray;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -37,21 +38,31 @@ import com.limelight.pocket.keyboard.PocketKeyboardService;
 @RequiresApi(Build.VERSION_CODES.N)
 public class AndroidMouseService extends AccessibilityService implements AndroidMouse.Hands {
 
+    /** What it is: a real mouse where the handheld lets one be made, or a finger. */
+    public static final String KEY_KIND = "pocket_amouse_kind";
+    public static final int KIND_REAL = 0;
+    public static final int KIND_TOUCH = 1;
     public static final String KEY_SHORTCUT = "pocket_amouse_shortcut";
     public static final String KEY_SPEED = "pocket_amouse_speed";
+    /** The stick that moves it (0: the left one); the other one scrolls. */
+    public static final String KEY_STICK = "pocket_amouse_stick";
     public static final String KEY_SIZE = "pocket_amouse_size";
     static final String KEY_SEEN = "pocket_amouse_seen";
+    static final String KEY_SEEN_REAL = "pocket_amouse_seen_real";
     public static final int[] SPEEDS = {40, 60, 80, 100, 125, 150, 200};
+    private static final int TWICE_MS = 260;
 
     private static AndroidMouseService running;
     private static boolean streamInFront;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final MouseShortcut shortcut = new MouseShortcut();
-    /** Buttons whose press went to the app: their release goes there too. */
-    private final SparseBooleanArray theirs = new SparseBooleanArray();
+    /** Buttons that are down, and whether their press was the mouse's: their release goes the same way. */
+    private final SparseBooleanArray taken = new SparseBooleanArray();
     private final Runnable hold = AndroidMouseService::toggle;
     private AndroidMouse mouse;
+    private RealMouse real;
+    private boolean realWanted;
     private Boolean filtering;
 
     private final BroadcastReceiver told = new BroadcastReceiver() {
@@ -99,6 +110,11 @@ public class AndroidMouseService extends AccessibilityService implements Android
         return running != null && running.mouse != null && running.mouse.isOn();
     }
 
+    /** Whether it should be a real one (it is the finger until that works). */
+    public static boolean wantsReal(Context context) {
+        return PocketPrefs.prefs(context).getInt(KEY_KIND, KIND_REAL) == KIND_REAL;
+    }
+
     /** Switches the mouse on or off; false when its service isn't there to do it. */
     public static boolean toggle() {
         if (running == null || running.mouse == null) {
@@ -108,14 +124,44 @@ public class AndroidMouseService extends AccessibilityService implements Android
         return true;
     }
 
-    /** The shortcut, the speed or the size was changed in Settings. */
+    /** Something about it was changed in Settings. */
     public static void settingsChanged() {
         if (running != null) {
             if (running.mouse != null) {
                 running.mouse.readPrefs(PocketPrefs.prefs(running));
+                running.settle();
             }
             running.shortcut.forget();
             running.listen();
+        }
+    }
+
+    /** While it is on it becomes the kind that was chosen now. */
+    private void settle() {
+        boolean wants = wantsReal(this);
+        if (!mouse.isOn() || wants == realWanted) {
+            return;
+        }
+        realWanted = wants;
+        if (wants) {
+            real.show();
+        }
+        else {
+            real.hide();
+            mouse.use(null, 0);
+        }
+    }
+
+    /** There may be a real mouse now where there was none: a try went well, or Shizuku said yes. */
+    public static void tryAgain() {
+        if (running != null && running.mouse != null && isOn() && running.realWanted && !running.mouse.isReal()) {
+            running.real.show();
+        }
+    }
+
+    private void heard(RealMouse.Link link, String wrong) {
+        if (mouse != null && mouse.isOn()) {
+            mouse.use(link, link != null ? 0 : mouse.isReal() ? R.string.pocket_am_real_lost : R.string.pocket_am_no_real);
         }
     }
 
@@ -136,10 +182,14 @@ public class AndroidMouseService extends AccessibilityService implements Android
             return;
         }
         if (on) {
-            mouse.start();
+            realWanted = wantsReal(this);
+            if (mouse.start(realWanted) && realWanted) {
+                real.show();
+            }
         }
         else {
             mouse.stop();
+            real.hide();
         }
         listen();
     }
@@ -174,6 +224,7 @@ public class AndroidMouseService extends AccessibilityService implements Android
         filtering = null;
         if (supported() && mouse == null) {
             mouse = new AndroidMouse(this, this);
+            real = new RealMouse(this, this::heard);
             IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_OFF);
             filter.addAction(PocketKeyboardService.ACTION_STATE);
             ContextCompat.registerReceiver(this, told, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -198,6 +249,7 @@ public class AndroidMouseService extends AccessibilityService implements Android
         if (mouse != null) {
             mouse.stop();
             mouse = null;
+            real.close();
             try {
                 unregisterReceiver(told);
             } catch (RuntimeException ignored) {
@@ -210,11 +262,12 @@ public class AndroidMouseService extends AccessibilityService implements Android
 
     @Override
     public boolean onKeyEvent(KeyEvent e) {
-        int code = e.getKeyCode();
-        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
-        if (streamInFront) {
-            return false;
+        InputDevice from = e.getDevice();
+        if (streamInFront || from != null && Uhid.KEYS_NAME.equals(from.getName())) {
+            return false; // (the second are the keys that the real mouse presses itself)
         }
+        int code = AndroidMouse.codeOf(this, e);
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         if (e.getRepeatCount() == 0) {
             shortcut.key(code, down);
             int which = chosenShortcut();
@@ -223,15 +276,23 @@ public class AndroidMouseService extends AccessibilityService implements Android
                 main.postDelayed(hold, MouseShortcut.holdMs(which));
             }
         }
-        if (!down && theirs.get(code)) {
-            theirs.delete(code);
-            return false;
+        int known = taken.indexOfKey(code);
+        if (known >= 0 && !(down && e.getRepeatCount() == 0)) {
+            // Held on, or let go: as it was with the press, whatever was switched since
+            boolean mine = taken.valueAt(known);
+            if (!down) {
+                taken.delete(code);
+            }
+            if (mine && mouse != null) {
+                mouse.key(code, down, down);
+            }
+            return mine;
         }
-        boolean taken = mouse != null && mouse.key(code, down, e.getRepeatCount() > 0);
-        if (down && !taken) {
-            theirs.put(code, true);
+        boolean mine = mouse != null && mouse.key(code, down, e.getRepeatCount() > 0);
+        if (down) {
+            taken.put(code, mine);
         }
-        return taken;
+        return mine;
     }
 
     @Override
@@ -255,8 +316,91 @@ public class AndroidMouseService extends AccessibilityService implements Android
     }
 
     @Override
-    public void back() {
-        performGlobalAction(GLOBAL_ACTION_BACK);
+    public void does(MouseAction action) {
+        switch (action) {
+            case BACK:
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                break;
+            case HOME:
+                performGlobalAction(GLOBAL_ACTION_HOME);
+                break;
+            case RECENTS:
+                performGlobalAction(GLOBAL_ACTION_RECENTS);
+                break;
+            case LAST_APP:
+                // Twice in a row goes to the app before
+                performGlobalAction(GLOBAL_ACTION_RECENTS);
+                main.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_RECENTS), TWICE_MS);
+                break;
+            case NOTIFICATIONS:
+                performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS);
+                break;
+            case QUICK_PANEL:
+                performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS);
+                break;
+            case SPLIT:
+                performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN);
+                break;
+            case POWER:
+                performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
+                break;
+            case SCREENSHOT:
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT);
+                }
+                break;
+            case LOCK:
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+                }
+                break;
+            case VOLUME_UP:
+                volume(AudioManager.ADJUST_RAISE);
+                break;
+            case VOLUME_DOWN:
+                volume(AudioManager.ADJUST_LOWER);
+                break;
+            case MUTE:
+                volume(AudioManager.ADJUST_TOGGLE_MUTE);
+                break;
+            case PLAY_PAUSE:
+                media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                break;
+            case NEXT_TRACK:
+                media(KeyEvent.KEYCODE_MEDIA_NEXT);
+                break;
+            case PREV_TRACK:
+                media(KeyEvent.KEYCODE_MEDIA_PREVIOUS);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void volume(int how) {
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        try {
+            audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, how, AudioManager.FLAG_SHOW_UI);
+        } catch (RuntimeException e) {
+            LimeLog.warning("Android mouse: " + e);
+        }
+    }
+
+    private void media(int key) {
+        AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+    }
+
+    @Override
+    public void off() {
+        main.post(() -> turn(false)); // (the button that said so is still being dealt with)
+    }
+
+    @Override
+    public void swap() {
+        PocketPrefs.prefs(this).edit().putInt(KEY_KIND, wantsReal(this) ? KIND_TOUCH : KIND_REAL).apply();
+        main.post(AndroidMouseService::settingsChanged);
     }
 
     @Override
@@ -274,9 +418,9 @@ public class AndroidMouseService extends AccessibilityService implements Android
         return shortcutName(this, chosenShortcut());
     }
 
-    /** The buttons and what they do, as the note at the foot of the screen shows them. */
-    public static String[] hints(Context c, int which) {
-        return AndroidMouse.hints(c, shortcutName(c, which));
+    /** The buttons and what they do, as the note at the foot of the screen shows them; all: every one. */
+    public static String[] hints(Context c, boolean real, int which, boolean all) {
+        return AndroidMouse.hints(c, real, shortcutName(c, which), all);
     }
 
     /** A shortcut in words; null: none. */

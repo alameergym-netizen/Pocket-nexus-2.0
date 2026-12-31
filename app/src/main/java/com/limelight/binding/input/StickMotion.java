@@ -10,7 +10,7 @@ public final class StickMotion {
     /** A small dead zone, so a stick at rest never makes the pointer creep. */
     static final float DEADZONE = 0.08f;
     /** Pushed this far, the stick is held all the way over (few sticks quite reach 1). */
-    static final float EDGE = 0.95f;
+    public static final float EDGE = 0.95f;
     /** How closely the speed follows the stick (seconds to get most of the way there). */
     static final float EASE_S = 0.008f;
     /** Held all the way over this long, it starts to pick up speed... */

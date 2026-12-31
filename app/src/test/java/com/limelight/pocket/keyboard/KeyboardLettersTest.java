@@ -62,6 +62,32 @@ public class KeyboardLettersTest {
         assertEquals(what + ", all in all", 0.53f, middles / keys.size(), 0.05f);
     }
 
+    /** The signs of the emoji's groups can't be cut short like words: they were blank with little room. */
+    @Test public void everyGroupOfEmojiShowsItsSign() {
+        float d = app.getResources().getDisplayMetrics().density;
+        for (int tv = 0; tv < 2; tv++) {
+            for (int size = 0; size < 3; size++) {
+                KeyboardView v = open("en", size);
+                KeyboardPlace place = new KeyboardPlace(tv == 1, 24f);
+                place.size(size);
+                v.usePlace(place);
+                v.toggleEmoji();
+                v.measure(View.MeasureSpec.makeMeasureSpec(app.getResources().getDisplayMetrics().widthPixels, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(app.getResources().getDisplayMetrics().heightPixels, View.MeasureSpec.AT_MOST));
+                v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+                v.layNow();
+                List<KeyboardView.Key> signs = v.onStrip();
+                assertEquals("recent, and every group", Emoji.groups(app).size() + 1, signs.size());
+                for (KeyboardView.Key k : signs) {
+                    String what = (tv == 1 ? "TV " : "") + size + ", " + Integer.toHexString(k.label.codePointAt(0));
+                    assertEquals(what, k.label, v.shownOn(k, k.r.width(), 0f));
+                    float wide = v.widthOn(k);
+                    assertTrue(what + ": " + wide + " of " + k.r.width(), wide > 9 * d && wide < k.r.width());
+                }
+            }
+        }
+    }
+
     @Test public void lettersStandInsideTheirKeys() {
         PocketFonts.choose(app, PocketFonts.INTER);
         for (int size = 0; size < 3; size++) {

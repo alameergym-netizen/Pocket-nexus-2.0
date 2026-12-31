@@ -2,8 +2,10 @@ package com.limelight.pocket.mouse;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -162,6 +164,15 @@ public final class MouseLayer extends FrameLayout {
     }
 
     // ---- What the window is told -----------------------------------------------------------
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Told of the sticks at once, not with the next picture
+            requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK);
+        }
+    }
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent e) {
