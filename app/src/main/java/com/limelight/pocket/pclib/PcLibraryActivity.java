@@ -1705,8 +1705,14 @@ public class PcLibraryActivity extends ConsoleActivity implements CarouselAdapte
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
-            View card = convertView != null ? convertView
-                    : LayoutInflater.from(PcLibraryActivity.this).inflate(R.layout.app_grid_item, parent, false);
+            final View card;
+            if (convertView != null) {
+                card = convertView;
+            }
+            else {
+                card = LayoutInflater.from(PcLibraryActivity.this).inflate(R.layout.app_grid_item, parent, false);
+                com.limelight.pocket.ui.PocketFonts.dress(card);
+            }
             final PcGame g = games.get(position);
             final ImageView image = card.findViewById(R.id.grid_image);
             final TextView text = card.findViewById(R.id.grid_text);

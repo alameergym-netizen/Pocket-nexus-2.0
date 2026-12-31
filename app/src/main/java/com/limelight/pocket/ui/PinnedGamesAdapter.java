@@ -94,7 +94,11 @@ public class PinnedGamesAdapter extends BaseAdapter {
 
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
-        View card = convertView != null ? convertView : inflater.inflate(R.layout.app_grid_item, parent, false);
+        View card = convertView;
+        if (card == null) {
+            card = inflater.inflate(R.layout.app_grid_item, parent, false);
+            PocketFonts.dress(card);
+        }
         Entry entry = entries.get(position);
         final ImageView image = card.findViewById(R.id.grid_image);
         final TextView text = card.findViewById(R.id.grid_text);

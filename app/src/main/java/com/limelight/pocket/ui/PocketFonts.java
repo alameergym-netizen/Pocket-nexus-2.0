@@ -1,16 +1,27 @@
 package com.limelight.pocket.ui;
 
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Typeface;
+import android.graphics.fonts.Font;
+import android.graphics.fonts.FontFamily;
+import android.os.Build;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
+import androidx.annotation.RequiresApi;
 import androidx.core.content.res.ResourcesCompat;
 
 import com.limelight.R;
 
+import java.io.IOException;
+
 /**
  * The interface's typeface: Inter (a clean, modern grotesque in the spirit of Apple's system
- * font, SIL Open Font License), in the weights the console uses. Arabic and other scripts fall
- * back to the system's font for their letters.
+ * font), in the weights the console uses, with IBM Plex Sans Arabic for Arabic letters in the same
+ * weights (both SIL Open Font License, see assets/licenses). Other scripts, and Arabic before
+ * Android 10, come from the system's own fonts.
  */
 public final class PocketFonts {
     private PocketFonts() {}
@@ -69,20 +80,78 @@ public final class PocketFonts {
             display = bold;
             return;
         }
-        regular = load(c, R.font.inter_regular, Typeface.create("sans-serif", Typeface.NORMAL));
-        medium = load(c, R.font.inter_medium, Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        semibold = load(c, R.font.inter_semibold, Typeface.create("sans-serif-medium", Typeface.BOLD));
-        bold = load(c, R.font.inter_bold, Typeface.create("sans-serif", Typeface.BOLD));
-        display = load(c, R.font.inter_display, bold);
+        regular = load(c, R.font.inter_regular, R.font.plex_arabic_regular, Typeface.create("sans-serif", Typeface.NORMAL));
+        medium = load(c, R.font.inter_medium, R.font.plex_arabic_medium, Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        semibold = load(c, R.font.inter_semibold, R.font.plex_arabic_semibold, Typeface.create("sans-serif-medium", Typeface.BOLD));
+        bold = load(c, R.font.inter_bold, R.font.plex_arabic_bold, Typeface.create("sans-serif", Typeface.BOLD));
+        display = load(c, R.font.inter_display, R.font.plex_arabic_semibold, bold);
     }
 
-    private static Typeface load(Context c, int id, Typeface fallback) {
+    private static Typeface load(Context c, int latin, int arabic, Typeface fallback) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                return Pair.of(c.getResources(), latin, arabic);
+            } catch (IOException | RuntimeException e) {
+                // Inter alone, then: Arabic is the device's
+            }
+        }
         try {
-            Typeface t = ResourcesCompat.getFont(c, id);
+            Typeface t = ResourcesCompat.getFont(c, latin);
             return t != null ? t : fallback;
         } catch (RuntimeException e) {
             return fallback;
         }
+    }
+
+    /** Two fonts as one: the second gives the letters the first doesn't have (Android 10 and up). */
+    @RequiresApi(29)
+    private static final class Pair {
+        static Typeface of(Resources r, int latin, int arabic) throws IOException {
+            Font first = new Font.Builder(r, latin).build();
+            Font second = new Font.Builder(r, arabic).build();
+            return new Typeface.CustomFallbackBuilder(new FontFamily.Builder(first).build())
+                    .addCustomFallback(new FontFamily.Builder(second).build())
+                    .setSystemFallback("sans-serif")
+                    .setStyle(first.getStyle())
+                    .build();
+        }
+    }
+
+    /**
+     * Puts every text in a view in the interface's typeface, each in the weight it has. What a
+     * layout file or a style names is Inter alone: Arabic in it would be the device's own, and the
+     * typeface chosen in the settings wouldn't reach it.
+     */
+    public static void dress(View v) {
+        if (regular == null || v == null) {
+            return;
+        }
+        if (v instanceof TextView) {
+            TextView t = (TextView) v;
+            Typeface own = inOurs(t.getTypeface());
+            if (own != null) {
+                t.setTypeface(own);
+            }
+        }
+        else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                dress(g.getChildAt(i));
+            }
+        }
+    }
+
+    /** The interface's typeface in this one's weight; null when it is one of ours, or not for reading. */
+    private static Typeface inOurs(Typeface t) {
+        if (t == null) {
+            return regular;
+        }
+        if (t == regular || t == medium || t == semibold || t == bold || t == display
+                || t.isItalic() || t.equals(Typeface.MONOSPACE)) {
+            return null;
+        }
+        int weight = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? t.getWeight() : t.isBold() ? 600 : 400;
+        return weight >= 650 ? bold : weight >= 550 ? semibold : weight >= 450 ? medium : regular;
     }
 
     public static Typeface regular() {

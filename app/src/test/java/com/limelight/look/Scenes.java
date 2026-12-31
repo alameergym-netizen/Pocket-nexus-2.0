@@ -335,6 +335,22 @@ public final class Scenes {
             Dialog d = ShadowDialog.getLatestDialog();
             return d.getWindow();
         }));
+        // Names in Arabic, among the English ones
+        s.add(new Scene("games_arabic", false, 600, kit -> {
+            arabicNames = true;
+            try {
+                return games(kit, LibraryLayout.MODE_XMB, LibraryLayout.STYLE_ICON, true).getWindow();
+            } finally {
+                arabicNames = false;
+            }
+        }));
+        s.add(new Scene("search_arabic", false, 400, kit -> {
+            Activity a = games(kit, LibraryLayout.MODE_GRID, LibraryLayout.STYLE_COVER, true);
+            TextPrompt.show(a, "Find a game", "Part of its name is enough", ARABIC[0], "Name", text -> { });
+            kit.run(100);
+            Dialog d = ShadowDialog.getLatestDialog();
+            return d.getWindow();
+        }));
         return s;
     }
 
@@ -401,13 +417,21 @@ public final class Scenes {
             "Ember & Ash: Definitive Edition", "Paper Kingdoms", "Drift Circuit", "Moss", "Winter Protocol",
             "Tidebreaker", "Cobalt", "Quiet Forest", "Iron Ledger", "Star Courier"};
 
+    /** Some of the games have Arabic names (made up, like the others). */
+    private static boolean arabicNames;
+    private static final String[] ARABIC = {"\u0641\u0627\u0631\u0633 \u0627\u0644\u0635\u062d\u0631\u0627\u0621",
+            "\u0645\u062f\u064a\u0646\u0629 \u0627\u0644\u0636\u0628\u0627\u0628",
+            "\u0633\u0628\u0627\u0642 \u0627\u0644\u062e\u0644\u064a\u062c",
+            "\u0622\u062e\u0631 \u0642\u0644\u0639\u0629"};
+
     private static List<PcGame> gameList() {
         List<PcGame> out = new ArrayList<>();
         long now = System.currentTimeMillis() / 1000;
         for (int i = 0; i < NAMES.length; i++) {
+            String name = arabicNames && i < ARABIC.length ? ARABIC[i] : NAMES[i];
             String store = i % 5 == 3 ? PcGame.EPIC : i % 7 == 5 ? PcGame.GOG : PcGame.STEAM;
             String state = i == 6 ? PcGame.INSTALLING : i % 3 == 2 ? PcGame.NOT_INSTALLED : PcGame.INSTALLED;
-            PcGame g = new PcGame(store, String.valueOf(900000 + i), NAMES[i], state);
+            PcGame g = new PcGame(store, String.valueOf(900000 + i), name, state);
             g.progress = i == 6 ? 42 : -1;
             g.sizeMb = 8000 + i * 5230L;
             g.lastPlayed = i < 9 ? now - i * 40L * 3600 : 0;

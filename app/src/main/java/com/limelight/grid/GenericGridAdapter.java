@@ -61,6 +61,7 @@ public abstract class GenericGridAdapter<T> extends BaseAdapter {
     public View getView(int i, View convertView, ViewGroup viewGroup) {
         if (convertView == null) {
             convertView = inflater.inflate(layoutId, viewGroup, false);
+            com.limelight.pocket.ui.PocketFonts.dress(convertView);
         }
 
         ImageView imgView = convertView.findViewById(R.id.grid_image);

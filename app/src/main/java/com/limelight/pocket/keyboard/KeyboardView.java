@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RadialGradient;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -167,6 +168,10 @@ public final class KeyboardView extends View {
     private final Paint fade = new Paint();
     private final Matrix stretched = new Matrix();
     private final RectF tmp = new RectF();
+    /** The box a letter's ink fills. */
+    private final Rect inkBox = new Rect();
+    /** How large Arabic letters are drawn, for the Latin ones' size. */
+    private float arabicSize = 1f;
     private final RectF at = new RectF();
     private final RectF pill = new RectF();
     private final RectF panel = new RectF();
@@ -289,8 +294,6 @@ public final class KeyboardView extends View {
         keyEdge.setStyle(Paint.Style.STROKE);
         keyEdge.setStrokeWidth(Math.max(1f, 0.8f * d));
         text.setTextAlign(Paint.Align.CENTER);
-        small.setTypeface(plain(PocketFonts.medium()));
-        cardText.setTypeface(plain(PocketFonts.regular()));
         cardText.setTextSize(12.5f * d);
         fade.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
         setHapticFeedbackEnabled(true);
@@ -308,6 +311,9 @@ public final class KeyboardView extends View {
         SharedPreferences p = PocketKeyboardService.prefs(getContext());
         haptics = p.getBoolean(PocketPrefs.KEY_HAPTICS, true);
         animations = p.getBoolean(PocketPrefs.KEY_ANIMATIONS, true);
+        small.setTypeface(plain(PocketFonts.medium()));
+        cardText.setTypeface(plain(PocketFonts.regular()));
+        arabicSize = arabicSize();
         wear(Skin.of(getContext()));
         int saved = p.getInt(PocketKeyboardService.KEY_DOCK, DOCK_CENTER);
         int size = Math.max(0, Math.min(2, p.getInt(PocketKeyboardService.KEY_SIZE, 1)));
@@ -1585,6 +1591,60 @@ public final class KeyboardView extends View {
         return cy - (p.descent() + p.ascent()) / 2f;
     }
 
+    /**
+     * The line a text stands on to be in the middle of cy. Arabic letters reach further down than
+     * Latin ones, so its words stand a little higher; and a letter alone on its key goes half the
+     * way to its own middle (or ya would touch the key's foot, and alef its head).
+     */
+    private float middle(float cy, Paint p, String s) {
+        if (!arabic(s)) {
+            return middle(cy, p);
+        }
+        float words = cy + 0.25f * p.getTextSize();
+        if (s.length() > 1) {
+            return words;
+        }
+        p.getTextBounds(s, 0, 1, inkBox);
+        return inkBox.isEmpty() ? words : (words + cy + 0.02f * p.getTextSize() - inkBox.exactCenterY()) / 2f;
+    }
+
+    /** Arabic letters are as tall as the capitals, whatever font they come from. */
+    private float arabicSize() {
+        text.setTypeface(PocketFonts.medium());
+        text.setTextSize(100f);
+        text.getTextBounds("\u0627", 0, 1, inkBox);
+        float alef = inkBox.height();
+        text.getTextBounds("H", 0, 1, inkBox);
+        return alef > 0 && inkBox.height() > 0 ? Math.max(0.9f, Math.min(1.2f, inkBox.height() / alef)) : 1f;
+    }
+
+    /** The size of a key's letter (or its emoji), on a key this tall. */
+    private float letterSize(Key k, float h) {
+        return Math.min((k.scrolls ? 21f : LETTERS[sizeStep] * (arabic(k.text) ? arabicSize : 1f)) * d, h * (k.scrolls ? 0.72f : 0.68f));
+    }
+
+    /** Where the ink of a letter is on its key, from the key's top (0) to its foot (1): for the tests. */
+    float[] inkOf(Key k) {
+        text.setTypeface(PocketFonts.medium());
+        text.setTextSize(letterSize(k, k.r.height()));
+        float base = middle(k.r.height() / 2f, text, k.label);
+        text.getTextBounds(k.label, 0, k.label.length(), inkBox);
+        return new float[]{(base + inkBox.top) / k.r.height(), (base + inkBox.bottom) / k.r.height()};
+    }
+
+    /** The letters there are now, for the tests. */
+    List<Key> letters() {
+        List<Key> all = new ArrayList<>();
+        for (Line line : lines) {
+            for (Key k : line.keys) {
+                if (k.type == CHAR && !k.scrolls) {
+                    all.add(k);
+                }
+            }
+        }
+        return all;
+    }
+
     /** The panel: a deep shadow, solid glass, a breath of both colours from below, a grip on top. */
     private void drawPanel(Canvas c) {
         float r = skin.corner(20) * d;
@@ -1795,7 +1855,7 @@ public final class KeyboardView extends View {
         text.setTextSize((19f - 5f * e) * d);
         text.setColor(withAlpha(WHITE, Math.round(230 * (1f - f * f))));
         float y = flyY + (field.centerY() - flyY) * e;
-        c.drawText(flyText, flyX + (cursorX - flyX) * e, middle(y, text), text);
+        c.drawText(flyText, flyX + (cursorX - flyX) * e, middle(y, text, flyText), text);
     }
 
     /** The box with what's typed: the language, the text, the cursor. */
@@ -1818,7 +1878,7 @@ public final class KeyboardView extends View {
         fill(skin.tile);
         c.drawRoundRect(pill, in, in, paint);
         text.setColor(skin.text);
-        c.drawText(badge, pill.centerX(), middle(cy, text), text);
+        c.drawText(badge, pill.centerX(), middle(cy, text, badge), text);
         if (shifted() && page == PAGE_LETTERS) {
             pill.set(pill.right + 4 * d, cy - half, pill.right + 28 * d, cy + half);
             fill(caps ? WHITE : skin.tile);
@@ -1969,12 +2029,10 @@ public final class KeyboardView extends View {
                 drawChip(c, k, w, cy, ink, faded);
                 break;
             case CHAR: {
-                float size = Math.min((k.scrolls ? 21f : arabic(k.text) ? LETTERS[sizeStep] + 1.5f : LETTERS[sizeStep]) * d,
-                        h * (k.scrolls ? 0.72f : 0.68f));
                 text.setTypeface(PocketFonts.medium());
-                text.setTextSize(size);
+                text.setTextSize(letterSize(k, h));
                 text.setColor(ink);
-                c.drawText(k.label, cx, middle(cy, text) - (arabic(k.text) ? 0.5f * d : 0f), text);
+                c.drawText(k.label, cx, middle(cy, text, k.label), text);
                 if (k.number != null) {
                     // Held, it types its number
                     text.setTypeface(PocketFonts.semibold());
@@ -2028,7 +2086,7 @@ public final class KeyboardView extends View {
             text.setTextSize(size);
             // The space bar only says its language, quietly
             text.setColor(k.type == SPACE ? withAlpha(full, Math.round(alpha * 0.6f)) : ink);
-            c.drawText(k.label, cx, middle(cy, text), text);
+            c.drawText(k.label, cx, middle(cy, text, k.label), text);
             return;
         }
         switch (k.type) {
@@ -2055,7 +2113,7 @@ public final class KeyboardView extends View {
                 text.setTypeface(PocketFonts.semibold());
                 text.setTextSize(11f * d);
                 text.setColor(ink);
-                c.drawText(k.label, cx + own / 2f - letters / 2f, middle(cy, text), text);
+                c.drawText(k.label, cx + own / 2f - letters / 2f, middle(cy, text, k.label), text);
                 break;
             default:
                 icons.enter(c, cx, cy, glyph, ink);
@@ -2082,7 +2140,7 @@ public final class KeyboardView extends View {
         small.setTypeface(plain(PocketFonts.medium()));
         text.setColor(ink);
         float cx = (w - (button != null ? bw + 5 * d : 0f) + (clip ? 17 * d : 0f)) / 2f;
-        c.drawText(shown, cx, middle(cy, text), text);
+        c.drawText(shown, cx, middle(cy, text, shown), text);
         if (clip) {
             icons.clipboard(c, cx - own / 2f - 10 * d, cy, 12 * d, ink);
         }
@@ -2171,7 +2229,7 @@ public final class KeyboardView extends View {
             text.setTypeface(PocketFonts.medium());
             text.setTextSize((forms[i].length() > 1 ? 17f : 19f) * d);
             text.setColor(withAlpha(on ? skin.onPrimary : 0xF2FFFFFF, alpha));
-            c.drawText(forms[i], tmp.centerX(), middle(tmp.centerY(), text), text);
+            c.drawText(forms[i], tmp.centerX(), middle(tmp.centerY(), text, forms[i]), text);
         }
         c.restoreToCount(saved);
         return in < 1f;

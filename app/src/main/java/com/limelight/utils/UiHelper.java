@@ -135,6 +135,7 @@ public class UiHelper {
             com.limelight.pocket.ConsoleActivity.hideSystemBars(activity);
             return;
         }
+        com.limelight.pocket.ui.PocketFonts.dress(rootView);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Allow this non-streaming activity to layout under notches.

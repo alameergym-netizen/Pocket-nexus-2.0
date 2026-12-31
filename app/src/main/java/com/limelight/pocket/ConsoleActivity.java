@@ -139,6 +139,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     @Override
     public void setContentView(int layoutResID) {
         super.setContentView(layoutResID);
+        com.limelight.pocket.ui.PocketFonts.dress(findViewById(android.R.id.content));
         installLiveGlass();
         applyHeroLogoSize();
     }
@@ -147,6 +148,7 @@ public abstract class ConsoleActivity extends AppCompatActivity {
     @Override
     public void setContentView(View view) {
         super.setContentView(view);
+        com.limelight.pocket.ui.PocketFonts.dress(view);
         installLiveGlass();
     }
 

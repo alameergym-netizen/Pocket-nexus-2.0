@@ -57,6 +57,7 @@ public final class GlassDialog {
         boolean blurred = blurBehind(dialog);
         Skin.Face face = skin.panelFace(c, 22, blurred, true);
         w.setBackgroundDrawable(new InsetDrawable(face, Math.round(MARGIN_DP * d)));
+        PocketFonts.dress(w.getDecorView());
 
         TextView title = titleOf(dialog, c);
         if (title != null) {
@@ -151,6 +152,17 @@ public final class GlassDialog {
         list.setVerticalScrollBarEnabled(false);
         list.setPadding(Math.round(8 * d), list.getPaddingTop(), Math.round(8 * d), list.getPaddingBottom());
         list.setClipToPadding(false);
+        // Its rows are made as they come into view
+        list.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
+            @Override
+            public void onChildViewAdded(View parent, View child) {
+                PocketFonts.dress(child);
+            }
+
+            @Override
+            public void onChildViewRemoved(View parent, View child) {
+            }
+        });
     }
 
     /** Text fields inside it: sunk into the glass, like everywhere else. */

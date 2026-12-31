@@ -34,6 +34,7 @@ public class ProfilesAdapter extends RecyclerView.Adapter<ProfilesAdapter.Profil
     @Override
     public ProfileViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(context).inflate(R.layout.row_profile, parent, false);
+        com.limelight.pocket.ui.PocketFonts.dress(view);
         return new ProfileViewHolder(view);
     }
 
